@@ -11,10 +11,15 @@ import HomeScreen from './navigation/HomeScreen';
 import DashBoard from './navigation/DashBoard'
 import Profile from './navigation/Profile';
 import Message from './navigation/Message'
+import PaymentPage from './navigation/PaymentPage';
 import AgentSearch from './navigation/AgentSearch';
 import Post from './navigation/Post';
+import NotificationDetails from './navigation/NotificationDetails';
 import Boarding from './navigation/Boarding';
+import SkillMatching from './navigation/SkillMatching';
 import AgentBoarding from './navigation/AgentBoarding';
+import TermsAndConditions from './navigation/TermsAndConditions';
+import Interview from './navigation/Interview';
 import EditPro from './navigation/EditPro';
 import EditPersonal from './navigation/EditPersonal'
 import Notification from './navigation/Notification';
@@ -28,6 +33,7 @@ import PostType from './navigation/PostType'
 import Comission from './navigation/Comission';
 import ReportEmployer from './navigation/ReportEmployer';
 import NotificationRing from './navigation/NotificationRing';
+import ChooseSpeciality from './navigation/ChooseSpeciality';
 import CandidatesList from './navigation/CandidatesList';
 import BottomNav from './navigation/BottomNav';
 import Match from './navigation/Match';
@@ -36,6 +42,7 @@ import SeeCandidate from './navigation/SeeCandidates';
 import FeedBack from './navigation/FeedBack';
 import Filter from './navigation/Filter'
 import MatchInterview from './navigation/MatchInterview';
+import AddDefaultJob from './navigation/AddDefaultJob';
 import JobDetails from './navigation/JobDetails';
 import Jobs from './navigation/Jobs';
 import { NativeBaseProvider, Box } from "native-base";
@@ -62,6 +69,54 @@ export default function App() {
             tabBarButton: () => null,
             headerShown: false,
           })} />
+
+    <Stack.Screen name="skillm" component={SkillMatching} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+   <Stack.Screen name="ndetail" component={NotificationDetails} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+
+
+
+    <Stack.Screen name="choose" component={ChooseSpeciality} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+
+<Stack.Screen name="payment" component={PaymentPage} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+    <Stack.Screen name="interview" component={Interview} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+
+          
+   
       <Stack.Screen name="launch" component={LaunchScreen}
            options={() => ({
             tabBarStyle: {
@@ -303,6 +358,24 @@ export default function App() {
             tabBarButton: () => null,
             headerShown: false,
           })} />
+
+<Stack.Screen name="terms" component={TermsAndConditions} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+          <Stack.Screen name="adddefault" component={AddDefaultJob} options={() => ({
+            tabBarStyle: {
+              display: "none",
+            },
+  
+            tabBarButton: () => null,
+            headerShown: false,
+          })} />
+         
               
     </Stack.Navigator>
   </NavigationContainer>
