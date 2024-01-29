@@ -1,0 +1,48 @@
+account types={[
+                {id: 1, name: 'agency'},
+                {id: 2, name: 'broker'},
+                {id: 3, name: 'BPO'},
+              ]}
+
+liscence_type={[
+                {id: 1, name: 'local'},
+                {id: 2, name: 'internatinal'},
+]}  
+
+creante new account agency 
+        account=({
+            account_type: {id: 1, name: 'agency'},
+            agency_name: '',
+            phone_number: '',
+            region: '',
+            city: '',
+            liscence: 'image upload',
+            logo: 'image upload',
+            liscence_type: {id: 1, name: 'local'},
+            liscence_number:'',
+            email:'',
+            password:''
+        });
+
+
+
+creante new account broker 
+    account=({        
+            first_name: '',
+            last_name: '',
+            phone_number: '',
+            address: '',
+            email:'',
+            password:''
+        });
+
+
+creante new account agecy 
+    account=({        
+            first_name: '',
+            last_name: '',
+            phone_number: '',
+            address: '',
+            email:'',
+            password:''
+        });

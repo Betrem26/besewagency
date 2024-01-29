@@ -1,0 +1,28 @@
+{
+    "language": "language",
+    "changepassword":"Change Password",
+    "currency":"Currency",
+
+    "agency/broker":"agency/broker",
+    "are_you_an":"are you an",
+    "employee":"employee",
+    "english":"english",
+    "amharic":"amharic",
+    "wellcome_message":"simplify your job placement and manage your candidates",
+    "welcome_to_besew":"welcome to besew",
+
+
+    "get_started_now":"get started now",
+   
+
+    "sign_in":"Sign In",
+    "create_an_account":"create an account",
+    "agency_name":"agency_name",
+    "first_name":"first name",
+    "last_name":"last name",
+    "bpo":"BPO",
+    "agency":"Agency",
+    "broker":"Broker",
+    "please_select_account_number":"please select account number",
+    "please_insert_agency_name":"please_insert_agency name",
+}

@@ -1,0 +1,50 @@
+{
+
+    "choose_language":"ቋንቋ ይምረጡ",
+    "amharic":"አማርኛ",
+  "select_account_type":"የሚፈልጉትን የአካውንት አይነት ይምረጡ",
+  "agent":"ደላላ",
+  "employee":"ተቀጣሪ ሰራተኛ",
+  "welcome_to_besew":"እንኳን በደህና መጡ",
+  "wellcome_message":"የሰራተኛ ምደባን እንዲሁም የደንበኛ አያያዞትን ያቅልሉ",
+  "get_started_now!":"አሁኑኑ ይቀላቀሉን !!",
+  "sign_in":"ግባ",
+  "create_an_account":"አዲስ ማህደር ፍጠር",
+  "employees":"ሰራተኞች",
+  "company":"ድርጅት",
+  "vacancies":"ክፍት ስራዎች",
+  "overview":"ሁኔታ",
+  "Employees":"ቀጣሪዎች",
+  "companies":"ድርጅቶች",
+  "jobs":"ስራዎች",
+  "job_title":"የስራ መደቡ መጠሪያ",
+  "post_job":"አዲስ ስራ ማስታወቂያ",
+"job_catagory":"የስራ መደብ",
+"open_positions":"ተፈላጊ ሰው ብዛት",
+"job_location":"የስራ ቦታ",
+"job_type":"የስራ ጊዜ",
+"working_location":"የመስሪያ ቦታ",
+"education_level":"የትምህርት ደረጃ",
+"education":"ትምህርት",
+"experience_level":"የስራ ልምድ ",
+"min":"ከ",
+"max":"እስከ",
+"professional_skills":"ተፈላጊ የሙያ ብቃቶች",
+"personal_skills":"ተፈላጊ የግል ብቃቶች",
+"which_best_describes_your_company":"ድርጅቱን በይበልጥ የሚገልጹትን ይምረጡ",
+"applicant_need_to_be":"የሚፈለገው ሰራተኛ",
+"punctual":"ሰአት አክባሪ",
+"hard_working":"ጠንካራ ሰራተኛ",
+"easy_to_learn":"በቀላሉ የሚማር",
+"team_player":"የቡድን ክህሎት ያለው",
+"creative":"የፈጠራ ክህሎት ያለው",
+"loyal":"ታማኝ",
+"smart":"ብቁ",
+
+
+
+"bpo":"BPO"
+
+
+
+}

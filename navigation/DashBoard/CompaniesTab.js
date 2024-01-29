@@ -5,7 +5,7 @@ const screenHeight = Dimensions.get('window').height
 import { Table, Row, Rows } from 'react-native-table-component';
 import { IndexPath, Layout, Select, SelectItem ,Input} from '@ui-kitten/components';
 import { Pressable } from "react-native";
-import Constants from 'expo-constants';
+
 import {
   LineChart,
   BarChart,

@@ -1,0 +1,112 @@
+--for job data
+--for display jobs 
+     const All = [
+     {
+       id: 1,
+       company_id: 1,
+       job_id: 1,
+       company: 'Global Services Inc.',
+       job_catagory: 'Services',
+       job_title: 'cleaner',
+       job_location: 'Office',
+       appplicants_needed: '10',
+       job_type: 'Full Time',
+       working_location: 'Addis Ababa',
+       education_level: '',
+       education: '',
+       min_experience: '1',
+       max_experience: '2',
+       professional_skills: ['punctuality','transparency', 'self-learner'],
+       personal_skills: ['punctuality','transparency', 'self-learner'],
+
+       company_keywords: ['punctuality','transparency', 'self-learner'],
+       applicant_keywords: ['punctuality','transparency', 'self-learner'],
+       company_background: '',
+       min_salary: '5000',
+       max_salary: '10000',
+       deadline: 'Nov 10',
+       isInterviewd: true,
+       payment_type: 'monthly',
+       currency: 'ETB',
+        verified: [{status:true},{verfied_date:'nov 10'}, {reference:"REF:00000125412"},{verified_by:"jsdhv2565g65fg656g56fn5g1n6g16fn16g51n651g6n5f"}],
+       posted: true,
+       description:
+         'Customer service representatives help customers with complaints and questions, give customers information about products and services, take orders, and process returns. By helping customers understand the product and answering questions about their reservations, they are sometimes seen as having a role in sales.',
+       contact: '+251955446688',
+       
+     },
+     {
+       id: 1,
+       company_id: 1,
+       job_id: 1,
+       company: 'Global Services Inc.',
+       job_catagory: 'Services',
+       job_title: 'Customer Service Representative',
+       job_location: 'Office',
+       appplicants_needed: '10',
+       job_type: 'Full Time',
+       working_location: 'Addis Ababa',
+       education_level: '',
+       education: '',
+       min_experience: '',
+       max_experience: '',
+       professional_skills: ['punctuality','transparency', 'self-learner'],
+       personal_skills: 'punctuality','transparency', 'self-learner'[],
+
+       company_keywords: [],
+       applicant_keywords: [],
+       company_background: '',
+       min_salary: '1000',
+       max_salary: '',
+       deadline: 'Nov 10',
+       isInterviewd: true,
+       payment_type: 'month',
+       currency: 'ETB',
+        verified: [{status:true},{verfied_date:'nov 10'}, {reference:"REF:00000125412"},{verified_by:"jsdhv2565g65fg656g56fn5g1n6g16fn16g51n651g6n5f"}],
+       posted: true,
+       description:
+         'Customer service representatives help customers with complaints and questions, give customers information about products and services, take orders, and process returns. By helping customers understand the product and answering questions about their reservations, they are sometimes seen as having a role in sales.',
+     }
+   ];
+
+   --for add job
+     const jobData={
+        vacancy_id:''
+        job_template_id:'',
+        job_catagory: '',
+        job_title: '',
+        education: '',
+        professional_skills: '',
+        personal_skills: '',
+        description: ''
+        }
+
+
+  --for add vacancy
+     const jobData=[
+        vacancy_id:''
+        company_data:[
+            company_name:'',
+            company_location:{id:'1',name:'local'},
+            liscence_number:'',
+            phone_code:'',
+            phone_number:'',
+            flag:'',
+            logo:'',
+            region:'',
+            city:'',
+            curren_location:{},
+        ],
+        personal_data:{
+            employer:'',
+            first_name:'',
+            last_name:'',
+            phone_code:'',
+            phone_number:'',
+            flag:'',
+            region:'',
+            city:'',
+            id_type:{id:1,type:'kebele'},
+            id_number:''
+        }
+     ]

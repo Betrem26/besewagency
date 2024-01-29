@@ -1,0 +1,268 @@
+add_new_company
+  const companyData={
+    company_name:'',
+    company_location:{id: 1, name: 'local'},
+    liscence_number:'',
+    phone_number:'',
+    logo:'',
+    region:'',
+    city:'',
+    location:'',
+  }
+
+
+get_All_company
+ const companyData=[{
+    company_id:'',
+    company_name:'',
+    company_location:{id: 1, name: 'local'},
+    liscence_number:'',
+    phone_number:'',
+    logo:'',
+    region:'',
+    city:'',
+    location:'',
+  },{
+    company_id:'',
+    company_name:'',
+    company_location:{id: 1, name: 'local'},
+    liscence_number:'',
+    phone_number:'',
+    logo:'',
+    region:'',
+    city:'',
+    location:'',
+  },{
+    company_id:'',
+    company_name:'',
+    company_location:{id: 1, name: 'local'},
+    liscence_number:'',
+    phone_number:'',
+    logo:'',
+    region:'',
+    city:'',
+    location:'',
+  }]
+
+  add_new_personal_employer
+  const employerPersonData={
+    first_name:'',
+    last_name:'',
+    phone_number:'',
+    region:'',
+    city:'',
+    id_type:'',
+    id_number:'',
+  }
+
+  get_All_personal_employer
+   const AllemployerPersonData=[{
+    employer_id:'',
+    first_name:'',
+    last_name:'',
+    phone_number:'',
+    region:'',
+    city:'',
+    id_type:'',
+    id_number:'',
+  },{
+    employer_id:'',
+    first_name:'',
+    last_name:'',
+    phone_number:'',
+    region:'',
+    city:'',
+    id_type:'',
+    id_number:'',
+  },{
+    employer_id:'',
+    first_name:'',
+    last_name:'',
+    phone_number:'',
+    region:'',
+    city:'',
+    id_type:'',
+    id_number:'',
+  }]
+
+
+add_new_job
+job={
+    company_data:{company_id:'6516516156', name:'awash bank'},
+    job_catagory: '',
+    job_title: '',
+    job_description:'', ---not required
+    job_level:{id:1,name:'entry_level'},
+    education_level: '',
+    education: '',
+    skills: [],
+    attitude: [],
+}
+
+get_all_job
+  job=[{
+    company_data:{company_id:'6516516156', name:'awash bank'},
+    job_catagory: '',
+    job_title: '',
+    job_description:'',
+    job_level:'',
+    education_level: '',
+    education: '',
+    skills: [],
+    attitude: [],
+},{
+    company_data:{company_id:'6516516156', name:'awash bank'},
+    job_catagory: '',
+    job_title: '',
+    job_level:'',
+    job_description:'',
+    education_level: '',
+    education: '',
+    skills: [],
+    attitude: [],
+},{
+    company_data:{company_id:'6516516156', name:'awash bank'},
+    job_catagory: '',
+    job_title: '',
+    job_level:'',
+    job_description:'',
+    education_level: '',
+    education: '',
+    skills: [],
+    attitude: [],
+}]
+
+
+
+
+
+
+  add_new_vacancy
+  vacancy={
+    employer_type: {id: 1, name: 'Company'},
+    employer:'',
+    job_data:'',---it holds job_id and job_title
+    company_data:{company_id:'6516516156'},
+    job_catagory: '',
+    job_title: '',
+    job_location: '',
+    job_level:{id:1,name:'entry_level'},
+    appplicants_needed: '',
+    job_type: '',
+    working_location: '',
+    education_level: '',
+    education: '',
+    min_experience: '',
+    max_experience: '',
+    skills: [],
+    attitude: [],
+    job_description: '',
+    company_location: {id: 1, name: 'local'},
+    verified:false,
+    posted:false,
+    schedule_interval:'',
+    schedule_start_date:'',
+    schedule_end_date:'',
+  }
+
+
+get_all_vacancy
+ add_new_vacancy
+  vacancy=[{
+    employer_type: {id: 1, name: 'Company'},
+    employer:'',
+    job_data:'',---it holds job_id and job_title
+    company_data:{company_id:'6516516156'},
+    job_catagory: '',
+    job_title: '',
+    appplicants_needed: '',
+    job_type: '',
+    job_level:{id:1,name:'entry_level'},
+    working_location: '',
+    education_level: '',
+    education: '',
+    min_experience: '',
+    max_experience: '',
+    skills: [],
+    attitude: [],
+    job_description: '',
+    company_location: {id: 1, name: 'local'},
+    verified:boolean,
+    posted:boolean,
+    schedule_interval:{id:1, name:"monthly"},
+    schedule_start_date:date,
+    schedule_end_date:date,
+  },{
+    employer_type: {id: 1, name: 'Company'},
+    employer:'',
+    job_data:'',---it holds job_id and job_title
+    company_data:{company_id:'6516516156'},
+    job_catagory: '',
+    job_title: '',
+    appplicants_needed: '',
+    job_level:{id:1,name:'entry_level'},
+    job_type: '',
+    working_location: '',
+    education_level: '',
+    education: '',
+    min_experience: '',
+    max_experience: '',
+    skills: [],
+    attitude: [],
+    job_description: '',
+    company_location: {id: 1, name: 'local'},
+    verified:boolean,
+    posted:boolean,
+    schedule_interval:{id:1, name:"monthly"},
+    schedule_start_date:date,
+    schedule_end_date:date,
+  },{
+    employer_type: {id: 1, name: 'Company'},
+    employer:'',
+    job_data:'',---it holds job_id and job_title
+    company_data:{company_id:'6516516156'},
+    job_catagory: '',
+    job_title: '',
+    appplicants_needed: '',
+    job_level:{id:1,name:'entry_level'},
+    job_type: '',
+    working_location: '',
+    education_level: '',
+    education: '',
+    min_experience: '',
+    max_experience: '',
+    skills: [],
+    attitude: [],
+    job_description: '',
+    company_location: {id: 1, name: 'local'},
+    verified:boolean,
+    posted:boolean,
+    schedule_interval:{id:1, name:"monthly"},
+    schedule_start_date:date,
+    schedule_end_date:date,
+  },{
+    employer_type: {id: 1, name: 'Company'},
+    employer:'',
+    job_data:'',---it holds job_id and job_title
+    company_data:{company_id:'6516516156'},
+    job_catagory: '',
+    job_title: '',
+    appplicants_needed: '',
+    job_level:{id:1,name:'entry_level'},
+    job_type: '',
+    working_location: '',
+    education_level: '',
+    education: '',
+    min_experience: '',
+    max_experience: '',
+    skills: [],
+    attitude: [],
+    job_description: '',
+    company_location: {id: 1, name: 'local'},
+    verified:boolean,
+    posted:boolean,
+    schedule_interval:{id:1, name:"monthly"},
+    schedule_start_date:date,
+    schedule_end_date:date,
+  },]
+

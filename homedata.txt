@@ -1,0 +1,83 @@
+--for home page dash board  
+      total employees
+
+
+--for home page dash board  scheduled
+      title={'scheduled'}
+      data={[
+        {title: 'transfered', amount: 12, color: '#00A36C'},
+        {title: 'hired', amount: 19, color: '#FFC300'},
+        {title: 'matched', amount: 22, color: '#ECA4F8'},
+      ]}
+
+--for home page dash board  jobs
+    title={'jobs'}
+    data={[
+      {title: 'verified', amount: 19, color: '#FFC300'},
+      {title: 'scheduled', amount: 12, color: '#00A36C'},
+      {title: 'unverified', amount: 22, color: '#ECA4F8'},
+      {title: 'transfer_requests', amount: 16, color: '#36A7F8'},
+      {title: 'new_added_jobs', amount: 22, color: '#014E85'},
+    ]}
+  />
+
+
+--for home page dash board  candidates
+   title={'candidates'}
+    data={[
+      {title: 'applied', amount: 12, color: '#00A36C'},
+      {title: 'selected', amount: 19, color: '#FFC300'},
+      {title: 'matched', amount: 22, color: '#ECA4F8'},
+      {title: 'interviewed', amount: 16, color: '#36A7F8'},
+      {title: 'employed', amount: 22, color: '#014E85'},
+    ]}
+
+--for home page companies----
+--for home page companies 
+  data = [
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:'/jshdubye.jpg', hires:15, favorite:true},
+  ];
+
+
+--for home page graph
+ dataCollection={[
+            {
+              daily: [
+                {target: 100, achieved: 60, date: 10},
+                {target: 80, achieved: 50, date: 11},
+                {target: 94, achieved: 30, date: 12},
+                {target: 30, achieved: 40, date: 13},
+                {target: 70, achieved: 40, date: 14},
+                {target: 90, achieved: 40, date: 15},
+                {target: 50, achieved: 40, date: 16},
+              ],
+            },
+            {
+              weekly: [
+                {target: 100, achieved: 60, date: 'week 1'},
+                {target: 80, achieved: 50, date: 'week 2'},
+                {target: 94, achieved: 30, date: 'week 3'},
+                {target: 30, achieved: 40, date: 'week 4'},
+              ],
+            },
+            {
+              monthly: [
+                {target: 400, achieved: 200, date: 'dec'},
+                {target: 600, achieved: 400, date: 'jan'},
+                {target: 450, achieved: 30, date: 'feb'},
+                {target: 550, achieved: 40, date: 'mar'},
+                {target: 660, achieved: 40, date: 'apr'},
+                {target: 300, achieved: 40, date: 'may'},
+              ],
+            },
+          ]}
+          ranges={['daily', 'weekly', 'monthly']}
+          image={
+            'https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1'
+          }
+          name={'kirubel'}
