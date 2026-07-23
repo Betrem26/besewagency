@@ -12,12 +12,30 @@ import {
   REACT_NATIVE_GET_ACCOUNTS,
 } from '@env';
 
-// ── Role mapping from API account_type ───────────────────────────────────────
+// ── Role mapping (Account API role + app account_type) ───────────────────────
+// Account Service roles: user | agency | employee
+// App navigates: agent | broker | household
 const getRoleFromAccountType = (accountType) => {
-  if (accountType == 1 || accountType == 3) return 'agent';     // Agency / BPO
-  if (accountType == 2)                     return 'broker';    // Licensed Broker
-  if (accountType == 4)                     return 'household'; // Household employer
-  return 'agent'; // Default — no employee role
+  if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
+  if (accountType == 2 || accountType === 'broker') return 'broker';
+  if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
+  return 'agent';
+};
+
+/** Normalize Ethiopian / E.164 phone for Account OTP + auth */
+const normalizePhone = (phone) => {
+  if (!phone) return '';
+  let p = String(phone).replace(/[\s\-()]/g, '');
+  if (p.startsWith('0') && p.length >= 9) p = `+251${p.slice(1)}`;
+  if (p.startsWith('251') && !p.startsWith('+')) p = `+${p}`;
+  if (!p.startsWith('+') && /^9\d{8}$/.test(p)) p = `+251${p}`;
+  return p;
+};
+
+/** Map signup UI role → Account API CreateAccountDto.role */
+const toAccountApiRole = (appRoleKey) => {
+  if (appRoleKey === 'agency' || appRoleKey === 'bpo') return 'agency';
+  return 'user'; // broker + household
 };
 
 export const AuthContext = createContext();
@@ -226,95 +244,177 @@ export const AuthProvider = ({children}) => {
     setLoggedIn('true');
     setWellcomeShown('true');
 
-    const role = getRoleFromAccountType(data.account_type);
+    // Prefer explicit app role (broker/household/agent) then Account API role / legacy account_type
+    const storedAppRole = data.appRole || (await AsyncStorage.getItem('appRole'));
+    const role = storedAppRole
+      || getRoleFromAccountType(data.account_type)
+      || getRoleFromAccountType(data.role);
     await AsyncStorage.setItem('accountType', role);
     setaccountType(role);
 
-    if (data.token || data.accessToken) {
-      const token = data.token || data.accessToken;
+    const token = data.access_token || data.token || data.accessToken;
+    if (token) {
       await AsyncStorage.setItem('userToken', token);
       setUserToken(token);
     }
-    // Store partyId if returned from API
-    if (data.partyId || data._id) {
-      const partyId = data.partyId || data._id;
+    if (data.refresh_token) {
+      await AsyncStorage.setItem('refreshToken', data.refresh_token);
+    }
+    const partyId = data.party_id || data.partyId || data._id;
+    if (partyId) {
       await AsyncStorage.setItem('partyId', String(partyId));
     }
   };
 
-  // ── Real API login ─────────────────────────────────────────────────────────
-  const loginWithAPI = async (email, password) => {
+  // ── Real API login — Account Service SecureLoginResponseDto ───────────────
+  // Body: { email OR phonenumber, password } → { access_token, refresh_token, user }
+  const loginWithAPI = async (identifier, password) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/auth/login';
+      const trimmed = String(identifier || '').trim();
+      const isPhone = trimmed.startsWith('+') || /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
+      const body = isPhone
+        ? {phonenumber: normalizePhone(trimmed), password}
+        : {email: trimmed.toLowerCase(), password};
+
       const response = await fetch(url, {
         method: 'POST',
-        headers: {'Content-Type':'application/json', Accept:'application/json'},
-        body: JSON.stringify({email, password}),
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify(body),
       });
       const data = await response.json();
       setIsloading(false);
       if (!response.ok) {
-        return {success:false, message: data.message || data.msg || 'Invalid credentials'};
+        return {
+          success: false,
+          message: data.message || data.msg || data.error || 'Invalid credentials',
+        };
       }
-      const userObject = data.user || data.account || data;
+
+      const userObject = data.user || data.account || {};
+      const storedAppRole = await AsyncStorage.getItem('appRole');
+      let appRole = storedAppRole;
+      if (!appRole) {
+        if (userObject.role === 'agency') appRole = 'agent';
+        else if (userObject.role === 'user') appRole = 'household';
+        else appRole = 'agent';
+      }
+
       await login({
         ...userObject,
-        token: data.token || data.accessToken,
-        account_type: userObject.accountType || userObject.account_type,
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        token: data.access_token,
+        party_id: userObject.party_id,
+        profile_name: userObject.profile_name,
+        role: userObject.role,
+        status: userObject.status,
+        appRole,
+        account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
       });
-      return {success:true};
+      return {success: true, data};
     } catch {
       setIsloading(false);
-      return {success:false, message:'Network error. Please check your connection.'};
+      return {success: false, message: 'Network error. Please check your connection.'};
     }
   };
 
-  // ── Real API register ─────────────────────────────────────────────────────
-  const registerWithAPI = async (formData) => {
+  // ── Real API register — CreateAccountDto ──────────────────────────────────
+  // Required: profile_name, password, role (user|agency|employee), country
+  const registerWithAPI = async ({
+    profile_name,
+    password,
+    email,
+    phonenumber,
+    role, // Account API: user | agency | employee
+    country = 'Ethiopia',
+    appRole, // App nav: agent | broker | household
+  }) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
+      const payload = {
+        profile_name: String(profile_name || '').trim(),
+        password,
+        role: role || 'user',
+        country: country || 'Ethiopia',
+        phonenumber: normalizePhone(phonenumber),
+        ...(email ? {email: String(email).trim().toLowerCase()} : {}),
+      };
+
       const response = await fetch(url, {
         method: 'POST',
-        headers: {'Content-Type':'application/json', Accept:'application/json'},
-        body: JSON.stringify(formData),
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify(payload),
       });
       const data = await response.json();
       setIsloading(false);
       if (!response.ok) {
-        return {success:false, message: data.message || data.msg || 'Registration failed'};
+        return {
+          success: false,
+          message: data.message || data.msg || data.error || 'Registration failed',
+          data,
+        };
       }
-      return {success:true, data};
+      if (appRole) await AsyncStorage.setItem('appRole', appRole);
+      await AsyncStorage.setItem(
+        'pendingRegistration',
+        JSON.stringify({...payload, ...data, appRole}),
+      );
+      return {success: true, data};
     } catch {
       setIsloading(false);
-      return {success:false, message:'Network error'};
+      return {success: false, message: 'Network error'};
     }
   };
 
-  // ── OTP ───────────────────────────────────────────────────────────────────
+  // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
       const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/account/otp/send';
+      const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({phoneNumber}),
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({phonenumber}),
       });
       const data = await res.json();
-      return {success: res.ok, message: data.message || data.msg};
-    } catch { return {success:false, message:'Could not send OTP'}; }
+      return {success: res.ok, message: data.message || data.msg, data};
+    } catch {
+      return {success: false, message: 'Could not send OTP'};
+    }
   };
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
       const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/account/otp/verify';
+      const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({phoneNumber, otp}),
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({phonenumber, otp: String(otp)}),
+      });
+      const data = await res.json();
+      return {success: res.ok, message: data.message || data.msg, data};
+    } catch {
+      return {success: false, message: 'Could not verify OTP'};
+    }
+  };
+
+  const resendOTP = async (phoneNumber) => {
+    try {
+      const phonenumber = normalizePhone(phoneNumber);
+      const res = await fetch('https://account.besewonline.com/account/otp/resend', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({phonenumber}),
       });
       const data = await res.json();
       return {success: res.ok, message: data.message || data.msg};
-    } catch { return {success:false, message:'Could not verify OTP'}; }
+    } catch {
+      return {success: false, message: 'Could not resend OTP'};
+    }
   };
 const setwellcomeShown = async (val) => {
   const value = val === false || val === 'false' ? 'false' : 'true';
@@ -343,6 +443,9 @@ const setwellcomeShown = async (val) => {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${token}`,
             },
+            body: JSON.stringify({
+              refresh_token: await AsyncStorage.getItem('refreshToken'),
+            }),
           },
         ).catch(() => {}); // fire-and-forget — don't block UI
       }
@@ -355,8 +458,11 @@ const setwellcomeShown = async (val) => {
       AsyncStorage.removeItem('loggedIn'),
       AsyncStorage.removeItem('accountType'),
       AsyncStorage.removeItem('userToken'),
+      AsyncStorage.removeItem('refreshToken'),
       AsyncStorage.removeItem('partyId'),
       AsyncStorage.removeItem('partyProfile'),
+      AsyncStorage.removeItem('appRole'),
+      AsyncStorage.removeItem('pendingRegistration'),
       AsyncStorage.setItem('wellcomeShown', 'false'),
     ]);
     setIsloading(false);
@@ -413,6 +519,7 @@ const setwellcomeShown = async (val) => {
         registerWithAPI,
         sendOTP,
         verifyOTP,
+        resendOTP,
         logout,
         isloading,
         userToken,

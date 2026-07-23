@@ -26,9 +26,13 @@ export const PartyProvider = ({children}) => {
   const [companyProfile, setCompanyProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Use a ref to always have the latest token without causing re-renders
+  const tokenRef = React.useRef(userToken);
+  React.useEffect(() => { tokenRef.current = userToken; }, [userToken]);
+
   // ── Helper: authenticated fetch ──────────────────────────────────────────
   const authFetch = useCallback(async (url, options = {}) => {
-    const token = userToken || await AsyncStorage.getItem('userToken');
+    const token = tokenRef.current || await AsyncStorage.getItem('userToken');
     return fetch(url, {
       ...options,
       headers: {
@@ -38,7 +42,7 @@ export const PartyProvider = ({children}) => {
         ...(options.headers || {}),
       },
     });
-  }, [userToken]);
+  }, []); // stable — uses ref, no deps
 
   // ── Get my party profile ─────────────────────────────────────────────────
   const getMyPartyProfile = useCallback(async () => {
@@ -65,6 +69,31 @@ export const PartyProvider = ({children}) => {
       if (res.ok) return {success: true, data};
       return {success: false, message: data.message};
     } catch { return {success: false, message: 'Network error'}; }
+  }, [authFetch]);
+
+  // ── Simplified registration (Party Service) after Account auth ───────────
+  const simpleRegister = useCallback(async (payload) => {
+    setIsLoading(true);
+    try {
+      const res = await authFetch(`${PARTY_BASE}/party-profiles/simple-registration`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPartyProfile(data);
+        if (data?.party_id) {
+          await AsyncStorage.setItem('partyId', String(data.party_id));
+        }
+        await AsyncStorage.setItem('partyProfile', JSON.stringify(data));
+        return {success: true, data};
+      }
+      return {success: false, message: data.message || data.msg || 'Party registration failed'};
+    } catch {
+      return {success: false, message: 'Network error'};
+    } finally {
+      setIsLoading(false);
+    }
   }, [authFetch]);
 
   // ── Create party profile after registration ──────────────────────────────
@@ -218,6 +247,7 @@ export const PartyProvider = ({children}) => {
       isLoading,
       getMyPartyProfile,
       getPartyProfileById,
+      simpleRegister,
       createPartyProfile,
       updatePartyProfile,
       getProfilesByType,

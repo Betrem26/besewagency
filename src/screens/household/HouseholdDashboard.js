@@ -43,10 +43,17 @@ export default function HouseholdDashboard({navigation}) {
                  userInfo?.agency_name || userInfo?.name || 'Household';
 
   useEffect(() => {
-    loadRequests(hhId);
-    loadContracts();
-    getMyPartyProfile().catch(()=>{}); // load from Party Service
-  }, [hhId]);
+    let mounted = true;
+    const load = async () => {
+      if (mounted) {
+        loadRequests(hhId);
+        loadContracts();
+        try { await getMyPartyProfile(); } catch(_) {}
+      }
+    };
+    load();
+    return () => { mounted = false; };
+  }, []); // run once on mount
 
   const onRefresh = async () => {
     setRefreshing(true);

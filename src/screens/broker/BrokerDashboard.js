@@ -52,11 +52,17 @@ export default function BrokerDashboard({navigation}) {
   const openReqs   = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
 
   useEffect(() => {
-    loadRequests('broker_demo');
-    // Load party profile from Party Service API
-    getMyPartyProfile().catch(()=>{});
-    getMyCompany().catch(()=>{});
-  }, []);
+    let mounted = true;
+    const load = async () => {
+      if (mounted) {
+        loadRequests('broker_demo');
+        try { await getMyPartyProfile(); } catch(_) {}
+        try { await getMyCompany(); } catch(_) {}
+      }
+    };
+    load();
+    return () => { mounted = false; };
+  }, []); // run once on mount
 
   const onRefresh = async () => {
     setRefreshing(true);

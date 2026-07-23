@@ -30,28 +30,15 @@ export default function LogIn({navigation}) {
     setModal({visible:true, fail:true, title:'Sign In Failed', message:msg});
 
   const handleLogin = async () => {
-    if (!email.trim())    { showError('Please enter your email address.'); return; }
+    if (!email.trim())    { showError('Please enter your email or phone number.'); return; }
     if (!password.trim()) { showError('Please enter your password.'); return; }
+    if (password.trim().length < 6) { showError('Password must be at least 6 characters.'); return; }
     setLoading(true);
-    // 1. Real Account Service API
     const result = await loginWithAPI(email.trim(), password);
-    if (result.success) { setLoading(false); return; }
-    // 2. Fallback — legacy agency profiles
-    try {
-      const res  = await fetch('https://agency.besewonline.com/agency-profiles', {
-        method:'GET', headers:{Accept:'application/json'},
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const user = data.find(u => u.email === email.trim());
-        if (!user)                          showError('No account found with this email.');
-        else if (user.password !== password) showError('Incorrect password. Please try again.');
-        else                                 login(user);
-      } else {
-        showError(result.message || 'Sign in failed. Please try again.');
-      }
-    } catch { showError('Network error. Please check your connection.'); }
     setLoading(false);
+    if (!result.success) {
+      showError(result.message || 'Sign in failed. Please try again.');
+    }
   };
 
   const DEMO_ROLES = [
@@ -81,13 +68,13 @@ export default function LogIn({navigation}) {
           <Text style={s.title}>Welcome back</Text>
           <Text style={s.subtitle}>Sign in to continue</Text>
 
-          {/* Email field */}
-          <Text style={s.label}>Email Address</Text>
+          {/* Email / phone field */}
+          <Text style={s.label}>Email or Phone</Text>
           <View style={s.field}>
-            <MaterialCommunityIcons name="email-outline" size={20} color="#9CA3AF"/>
+            <MaterialCommunityIcons name="account-outline" size={20} color="#9CA3AF"/>
             <TextInput
               style={s.input}
-              placeholder="your@email.com"
+              placeholder="email@example.com or +2519…"
               placeholderTextColor="#9CA3AF"
               value={email}
               onChangeText={setEmail}

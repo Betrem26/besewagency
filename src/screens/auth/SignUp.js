@@ -14,10 +14,9 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {PartyContext} from '../../Hooks/useContext/PartyContext';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const BASE = 'https://account.besewonline.com';
 
 // ── Role definitions ──────────────────────────────────────────────────────────
 const ROLES = [
@@ -28,8 +27,9 @@ const ROLES = [
     sub: 'Staffing agency / BPO company',
     icon: 'office-building-outline',
     color: '#3680E1',
-    accountType: 1,
-    requiresLicense: true,
+    appRole: 'agent',
+    accountApiRole: 'agency',
+    partyType: 2, // Agency
   },
   {
     id: 2,
@@ -38,8 +38,9 @@ const ROLES = [
     sub: 'Licensed individual broker',
     icon: 'handshake-outline',
     color: '#9C27B0',
-    accountType: 2,
-    requiresLicense: false,
+    appRole: 'broker',
+    accountApiRole: 'user',
+    partyType: 1, // Individual
   },
   {
     id: 3,
@@ -48,8 +49,9 @@ const ROLES = [
     sub: 'Business process outsourcing',
     icon: 'domain',
     color: '#00897B',
-    accountType: 3,
-    requiresLicense: true,
+    appRole: 'agent',
+    accountApiRole: 'agency',
+    partyType: 2,
   },
   {
     id: 4,
@@ -58,21 +60,24 @@ const ROLES = [
     sub: 'Home employer hiring domestic workers',
     icon: 'home-heart',
     color: '#E91E63',
-    accountType: 4,
-    requiresLicense: false,
+    appRole: 'household',
+    accountApiRole: 'user',
+    partyType: 1,
   },
 ];
 
 const STEPS = ['Role', 'Details', 'Security', 'Verify'];
 
 export default function SignUp({navigation}) {
-  const {login, sendOTP, verifyOTP} = useContext(AuthContext);
+  const {loginWithAPI, registerWithAPI, sendOTP, verifyOTP, resendOTP} = useContext(AuthContext);
+  const {simpleRegister} = useContext(PartyContext);
 
   const [step,        setStep]       = useState(0);
   const [role,        setRole]       = useState(null);
   const [isLoading,   setLoading]    = useState(false);
   const [showPass,    setShowPass]   = useState(false);
   const [otpSent,     setOtpSent]    = useState(false);
+  const [resendIn,    setResendIn]   = useState(0);
   const [modal,       setModal]      = useState({visible:false,fail:false,title:'',message:''});
 
   // Form fields
@@ -81,8 +86,8 @@ export default function SignUp({navigation}) {
     password: '', confirm: '',
     region: '', city: '',
   });
-  const [otp, setOtp] = useState(['','','','']);
-  const otpRefs = [useRef(),useRef(),useRef(),useRef()];
+  const [otp, setOtp] = useState(['','','','','','']);
+  const otpRefs = [useRef(),useRef(),useRef(),useRef(),useRef(),useRef()];
 
   const set = (k,v) => setForm(p => ({...p, [k]:v}));
   const showErr = (msg) => setModal({visible:true,fail:true,  title:'Error',    message:msg});
@@ -95,9 +100,11 @@ export default function SignUp({navigation}) {
   const validateStep = () => {
     if (step === 0 && !role)             { showErr('Please select your account type.'); return false; }
     if (step === 1) {
-      if (!form.name.trim())             { showErr('Please enter your name.'); return false; }
-      if (!form.phone || form.phone.replace(/\s/g,'').length < 10)
-                                         { showErr('Please enter a valid phone number.'); return false; }
+      if (!form.name.trim() || form.name.trim().length < 2) {
+        showErr('Please enter your full name (min 2 characters).'); return false;
+      }
+      const digits = form.phone.replace(/\D/g,'');
+      if (digits.length < 11) { showErr('Enter a valid phone in international format (+251…).'); return false; }
     }
     if (step === 2) {
       if (!form.email.trim())            { showErr('Please enter your email address.'); return false; }
@@ -108,112 +115,106 @@ export default function SignUp({navigation}) {
     return true;
   };
 
-  // ── Step 2 → 3: register account then send OTP ───────────────────────────
+  // ── Step 2 → 3: Account register → OTP send (Account API contracts) ───────
   const handleRegister = async () => {
     if (!validateStep()) return;
     setLoading(true);
     try {
-      // Call real Account Service /auth/register
-      const payload = {
-        email:       form.email.trim(),
-        password:    form.password,
-        phoneNumber: form.phone.trim(),
-        accountType: role.accountType,
-        name:        form.name.trim(),
-        agencyName:  form.name.trim(),
-        region:      form.region,
-        city:        form.city,
-      };
-
-      const res  = await fetch(`${BASE}/auth/register`, {
-        method:'POST',
-        headers:{'Content-Type':'application/json', Accept:'application/json'},
-        body: JSON.stringify(payload),
+      const reg = await registerWithAPI({
+        profile_name: form.name.trim(),
+        password: form.password,
+        email: form.email.trim(),
+        phonenumber: form.phone.trim(),
+        role: role.accountApiRole,
+        country: 'Ethiopia',
+        appRole: role.appRole,
       });
-      const data = await res.json();
 
-      if (!res.ok) {
-        // Fallback: try legacy agency-profiles for agency/BPO
-        if (role.accountType === 1 || role.accountType === 3) {
-          await registerLegacy();
-        } else {
-          showErr(data.message || data.msg || 'Registration failed. Please try again.');
-        }
+      if (!reg.success) {
+        showErr(reg.message || 'Registration failed. Please try again.');
         setLoading(false);
         return;
       }
 
-      // Success — store partial user info, send OTP
-      await AsyncStorage.setItem('pendingRegistration', JSON.stringify({...data, ...payload}));
-
-      // Send OTP to phone
-      const otpRes = await fetch(`${BASE}/account/otp/send`, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({phoneNumber: form.phone.trim()}),
-      });
-
+      const otpRes = await sendOTP(form.phone.trim());
+      if (!otpRes.success) {
+        showErr(otpRes.message || 'Account created, but OTP could not be sent. Try Resend.');
+      }
       setOtpSent(true);
-      next(); // go to OTP step
+      setResendIn(60);
+      next();
     } catch (err) {
       showErr('Network error. Please check your connection.');
     }
     setLoading(false);
   };
 
-  // ── Legacy agency registration fallback ──────────────────────────────────
-  const registerLegacy = async () => {
-    try {
-      // Send minimal JSON since we may not have a logo at this point
-      const res = await fetch('https://agency.besewonline.com/agency-profiles', {
-        method:'POST',
-        headers:{'Content-Type':'application/json', Accept:'application/json'},
-        body: JSON.stringify({
-          account_type:    role.accountType,
-          agency_name:     form.name.trim(),
-          phone_number:    form.phone.trim(),
-          email:           form.email.trim(),
-          password:        form.password,
-          region:          form.region || 'Addis Ababa',
-          city:            form.city   || 'Addis Ababa',
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        showOk('Account created! You can now sign in.');
-        setTimeout(()=>{ setModal(p=>({...p,visible:false})); navigation.navigate('login'); }, 2000);
-      } else {
-        showErr(data.message || 'Registration failed.');
-      }
-    } catch { showErr('Registration failed. Please try again.'); }
-  };
-
-  // ── Step 3: verify OTP ───────────────────────────────────────────────────
+  // ── Step 3: verify OTP → login → Party simple-registration ────────────────
   const handleVerifyOTP = async () => {
     const code = otp.join('');
     if (code.length < 4) { showErr('Please enter the complete OTP code.'); return; }
     setLoading(true);
     try {
-      const res  = await fetch(`${BASE}/account/otp/verify`, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({phoneNumber: form.phone.trim(), otp: code}),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        // OTP verified — log the user in
-        const pending = JSON.parse(await AsyncStorage.getItem('pendingRegistration') || '{}');
-        await AsyncStorage.removeItem('pendingRegistration');
-        await login({
-          ...pending,
-          account_type: role.accountType,
-          agency_name:  form.name.trim(),
-          email:        form.email.trim(),
-          token:        data.token || data.accessToken,
-        });
-      } else {
-        showErr(data.message || 'Invalid OTP. Please try again.');
+      const verified = await verifyOTP(form.phone.trim(), code);
+      if (!verified.success) {
+        showErr(verified.message || 'Invalid OTP. Please try again.');
+        setLoading(false);
+        return;
       }
-    } catch { showErr('Network error.'); }
+
+      // Get JWT tokens via Account login (access_token + refresh_token)
+      const signedIn = await loginWithAPI(form.email.trim(), form.password);
+      if (!signedIn.success) {
+        // Fallback: phone login
+        const phoneLogin = await loginWithAPI(form.phone.trim(), form.password);
+        if (!phoneLogin.success) {
+          showOk('Phone verified. Please sign in with your email and password.');
+          setTimeout(() => {
+            setModal(p => ({...p, visible: false}));
+            navigation.navigate('login');
+          }, 1800);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Create Party profile (professional post-auth step)
+      const pending = JSON.parse(await AsyncStorage.getItem('pendingRegistration') || '{}');
+      const partyPayload = {
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone_number: form.phone.trim().startsWith('+')
+          ? form.phone.trim()
+          : form.phone.trim(),
+        party_type: role.partyType,
+        country: 'Ethiopia',
+        ...(pending.party_id ? {party_id: pending.party_id} : {}),
+        created_by: '_self',
+      };
+      const partyRes = await simpleRegister(partyPayload);
+      await AsyncStorage.removeItem('pendingRegistration');
+
+      if (!partyRes.success) {
+        // Account is active — party can be completed later from profile
+        console.warn('Party simple-registration:', partyRes.message);
+      }
+    } catch {
+      showErr('Network error.');
+    }
     setLoading(false);
+  };
+
+  const handleResendOTP = async () => {
+    if (resendIn > 0) return;
+    setLoading(true);
+    const res = await resendOTP(form.phone.trim());
+    setLoading(false);
+    if (res.success) {
+      setResendIn(60);
+      showOk('A new OTP was sent to your phone.');
+    } else {
+      showErr(res.message || 'Could not resend OTP.');
+    }
   };
 
   // ── OTP input handling ───────────────────────────────────────────────────
@@ -221,9 +222,15 @@ export default function SignUp({navigation}) {
     const updated = [...otp];
     updated[index] = value;
     setOtp(updated);
-    if (value && index < 3) otpRefs[index+1].current?.focus();
+    if (value && index < 5) otpRefs[index+1].current?.focus();
     if (!value && index > 0) otpRefs[index-1].current?.focus();
   };
+
+  React.useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const t = setTimeout(() => setResendIn(v => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   const Field = ({icon, placeholder, value, onChange, secure, keyboard, half}) => (
     <View style={[s.field, half && {flex:1}]}>
@@ -353,7 +360,7 @@ export default function SignUp({navigation}) {
                 <MaterialCommunityIcons name="message-lock-outline" size={48} color={color.primary}/>
                 <Text style={s.cardTitle}>Verify Phone</Text>
                 <Text style={s.cardSub}>
-                  Enter the 4-digit code sent to{'\n'}{form.phone}
+                  Enter the 6-digit code sent to{'\n'}{form.phone}
                 </Text>
               </View>
               <View style={s.otpRow}>
@@ -370,8 +377,13 @@ export default function SignUp({navigation}) {
                   />
                 ))}
               </View>
-              <TouchableOpacity style={s.resendBtn} onPress={handleRegister}>
-                <Text style={s.resendText}>Resend Code</Text>
+              <TouchableOpacity
+                style={s.resendBtn}
+                onPress={handleResendOTP}
+                disabled={resendIn > 0 || isLoading}>
+                <Text style={[s.resendText, resendIn > 0 && {opacity: 0.5}]}>
+                  {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend Code'}
+                </Text>
               </TouchableOpacity>
             </>
           )}
@@ -379,7 +391,15 @@ export default function SignUp({navigation}) {
           {/* CTA button */}
           <TouchableOpacity
             style={[s.actionBtn, {backgroundColor: role?.color || color.primary}, isLoading&&{opacity:0.7}]}
-            onPress={step < 2 ? (validateStep() ? next : undefined) : step===2 ? handleRegister : handleVerifyOTP}
+            onPress={() => {
+              if (step < 2) {
+                if (validateStep()) next();
+              } else if (step === 2) {
+                handleRegister();
+              } else {
+                handleVerifyOTP();
+              }
+            }}
             disabled={isLoading}
             activeOpacity={0.88}>
             {isLoading
@@ -469,10 +489,10 @@ const s = StyleSheet.create({
   securityText:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#16A34A', flex:1},
   // OTP
   otpHeader: {alignItems:'center', marginBottom:24},
-  otpRow:    {flexDirection:'row', justifyContent:'center', gap:12, marginBottom:16},
+  otpRow:    {flexDirection:'row', justifyContent:'center', gap:8, marginBottom:16, flexWrap:'nowrap'},
   otpBox: {
-    width:56, height:60, borderRadius:14, borderWidth:2, borderColor:'#E5E7EB',
-    fontSize:scale(24), fontFamily:'Nunito-Bold', color:'#111827',
+    width:46, height:54, borderRadius:12, borderWidth:2, borderColor:'#E5E7EB',
+    fontSize:scale(20), fontFamily:'Nunito-Bold', color:'#111827',
     backgroundColor:'#F9FAFB',
   },
   resendBtn: {alignSelf:'center', marginBottom:8},

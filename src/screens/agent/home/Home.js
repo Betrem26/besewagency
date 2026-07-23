@@ -10,7 +10,6 @@ import {AuthContext}       from '../../../Hooks/useContext/AuthContext';
 import Dashboard  from './homeComponents/DashBoard';
 import Employees  from './homeComponents/Employees';
 import Companies  from './homeComponents/Companies';
-import Companies from './homeComponents/Companies';
 
 function Home({navigation}) {
   const {translate}  = useContext(PreferenceContext);
@@ -19,10 +18,16 @@ function Home({navigation}) {
   const [filter, setFilter] = useState('overview');
 
   useEffect(() => {
-    // Load real party profile and company from Party Service API
-    getMyPartyProfile().catch(()=>{});
-    getMyCompany().catch(()=>{});
-  }, []);
+    let mounted = true;
+    const load = async () => {
+      if (mounted) {
+        try { await getMyPartyProfile(); } catch(_) {}
+        try { await getMyCompany(); } catch(_) {}
+      }
+    };
+    load();
+    return () => { mounted = false; };
+  }, []); // empty deps — run once on mount
 
   // Build AccountInfo from Party Service data, fallback to userInfo
   const AccountInfo = {
