@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, {createContext, useState, useEffect} from 'react';
+import React, {createContext, useState, useEffect, useContext} from 'react';
 import {Alert} from 'react-native';
 import {
   REACT_NATIVE_AUTH_LOGIN,
@@ -11,6 +11,8 @@ import {
   REACT_NATIVE_ACCOUNTS,
   REACT_NATIVE_GET_ACCOUNTS,
 } from '@env';
+import {JobRequestContext} from './JobRequestContext';
+import {ContractContext} from './ContractContext';
 
 // ── Role mapping (Account API role + app account_type) ───────────────────────
 // Account Service roles: user | agency | employee
@@ -468,6 +470,106 @@ const setwellcomeShown = async (val) => {
   setWellcomeShown(value);
 };
 
+  /** GET /accounts/me/status */
+  const getAccountStatus = async () => {
+    try {
+      const token = userToken || (await AsyncStorage.getItem('userToken'));
+      const res = await fetch('https://account.besewonline.com/accounts/me/status', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return {success: true, data};
+      return {success: false, message: data.message || 'Could not load account status'};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
+  };
+
+  /**
+   * PUT /accounts/{id} — UpdateAccountDto (profile_name, phonenumber, email)
+   * Avatar/photo is owned by Party Service (`photo` multipart).
+   */
+  const updateAccountProfile = async (updates = {}) => {
+    try {
+      const token = userToken || (await AsyncStorage.getItem('userToken'));
+      const accountId =
+        updates.account_id ||
+        userInfo?.account_id ||
+        userInfo?._id ||
+        userInfo?.id ||
+        userInfo?.party_id;
+
+      if (!accountId) {
+        return {success: false, message: 'Missing account id'};
+      }
+
+      const body = {};
+      if (updates.profile_name != null) {
+        body.profile_name = String(updates.profile_name).trim();
+      }
+      if (updates.phonenumber != null || updates.phone_number != null) {
+        body.phonenumber = normalizePhone(
+          updates.phonenumber || updates.phone_number,
+        );
+      }
+      if (updates.email != null) {
+        body.email = String(updates.email).trim().toLowerCase();
+      }
+
+      const base = (
+        REACT_NATIVE_ACCOUNTS || 'https://account.besewonline.com/accounts'
+      ).replace(/\/$/, '');
+      const res = await fetch(`${base}/${encodeURIComponent(accountId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const next = {
+          ...(userInfo || {}),
+          ...body,
+          profile_name: body.profile_name || userInfo?.profile_name,
+          agency_name: body.profile_name || userInfo?.agency_name,
+          phone_number: body.phonenumber || userInfo?.phone_number,
+          email: body.email || userInfo?.email,
+          avatar: updates.avatar || userInfo?.avatar,
+          profilePicture: updates.avatar || userInfo?.profilePicture,
+          ...(typeof data === 'object' ? data : {}),
+        };
+        setUserInfo(next);
+        await AsyncStorage.setItem('userInfo', JSON.stringify(next)).catch(() => {});
+        return {success: true, data: next};
+      }
+      return {
+        success: false,
+        message: data.message || data.msg || 'Account update failed',
+      };
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
+  };
+
+  /** Sync display avatar into local userInfo (from Party photo URL) */
+  const syncLocalAvatar = async avatarUrl => {
+    if (!avatarUrl) return;
+    const next = {
+      ...(userInfo || {}),
+      avatar: avatarUrl,
+      profilePicture: avatarUrl,
+    };
+    setUserInfo(next);
+    await AsyncStorage.setItem('userInfo', JSON.stringify(next)).catch(() => {});
+  };
+
   const logout = async () => {
     try {
       // Capture token before clearing state (for server logout)
@@ -596,6 +698,11 @@ const setwellcomeShown = async (val) => {
         loggedIn,
         setLoggedIn,
         accountType,
+        /** True when logged-in role is household (account_type 4 / appRole household) */
+        isHousehold: accountType === 'household',
+        getAccountStatus,
+        updateAccountProfile,
+        syncLocalAvatar,
         createAccount,
         userId,
         wellcomeShown,
@@ -605,3 +712,34 @@ const setwellcomeShown = async (val) => {
     </AuthContext.Provider>
   );
 };
+
+/**
+ * Household module helpers (broker-mediated pipeline).
+ * Use inside screens under JobRequestProvider + ContractProvider.
+ *
+ * Maps to:
+ *  POST /household-requests
+ *  GET  /household-requests/:household_id
+ *  POST /household-requests/:request_id/accept-proposal
+ *  POST /contracts/:id/sign
+ */
+export function useHouseholdActions() {
+  const {accountType, isHousehold, userInfo} = useContext(AuthContext);
+  const job = useContext(JobRequestContext);
+  const contract = useContext(ContractContext);
+
+  const householdId =
+    userInfo?._id || userInfo?.party_id || userInfo?.id || 'demo_hh';
+
+  return {
+    accountType,
+    isHousehold: isHousehold ?? accountType === 'household',
+    householdId,
+    submitJobRequest: (data) => job.submitJobRequest(householdId, data),
+    fetchHouseholdRequests: () => job.fetchHouseholdRequests(householdId),
+    acceptProposal: (proposalOrRequestId) =>
+      job.acceptProposal(proposalOrRequestId, householdId),
+    submitContractSignature: (contractId) =>
+      contract.submitContractSignature(contractId, 'household'),
+  };
+}

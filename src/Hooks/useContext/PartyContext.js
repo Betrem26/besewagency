@@ -1,7 +1,6 @@
 /**
  * PartyContext — Party Service API Integration
  * Manages party profiles (agency, broker, household) via party.besewonline.com
- * Differentiates accounts by partyId, partyType, and party profile data
  */
 import React, {createContext, useState, useCallback, useContext} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,13 +10,55 @@ export const PartyContext = createContext();
 
 const PARTY_BASE = 'https://party.besewonline.com';
 
-// Party types per API
 export const PARTY_TYPES = {
-  AGENCY:    'agency',
-  BROKER:    'broker',
+  AGENCY: 'agency',
+  BROKER: 'broker',
   HOUSEHOLD: 'household',
   CANDIDATE: 'candidate',
-  COMPANY:   'company',
+  COMPANY: 'company',
+};
+
+/** Resolve party photo filename / relative path to a displayable URI */
+export const resolvePartyPhotoUrl = photo => {
+  if (!photo || typeof photo !== 'string') return null;
+  if (
+    photo.startsWith('http://') ||
+    photo.startsWith('https://') ||
+    photo.startsWith('file://') ||
+    photo.startsWith('content://')
+  ) {
+    return photo;
+  }
+  const cleaned = photo.replace(/^\//, '');
+  return `${PARTY_BASE}/company-data/file/${cleaned}`;
+};
+
+const appendFormValue = (formData, key, value) => {
+  if (value === null || value === undefined || value === '') return;
+  if (typeof value === 'object') {
+    formData.append(key, JSON.stringify(value));
+  } else {
+    formData.append(key, String(value));
+  }
+};
+
+const fileFromUri = (uri, fieldName = 'photo') => {
+  if (!uri) return null;
+  const clean = String(uri).split('?')[0];
+  const ext = (clean.split('.').pop() || 'jpg').toLowerCase();
+  const mime =
+    ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'gif'
+          ? 'image/gif'
+          : 'image/jpeg';
+  return {
+    uri,
+    type: mime,
+    name: `${fieldName}.${ext === 'jpeg' ? 'jpg' : ext}`,
+  };
 };
 
 export const PartyProvider = ({children}) => {
@@ -26,13 +67,13 @@ export const PartyProvider = ({children}) => {
   const [companyProfile, setCompanyProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Use a ref to always have the latest token without causing re-renders
   const tokenRef = React.useRef(userToken);
-  React.useEffect(() => { tokenRef.current = userToken; }, [userToken]);
+  React.useEffect(() => {
+    tokenRef.current = userToken;
+  }, [userToken]);
 
-  // ── Helper: authenticated fetch ──────────────────────────────────────────
   const authFetch = useCallback(async (url, options = {}) => {
-    const token = tokenRef.current || await AsyncStorage.getItem('userToken');
+    const token = tokenRef.current || (await AsyncStorage.getItem('userToken'));
     return fetch(url, {
       ...options,
       headers: {
@@ -42,197 +83,317 @@ export const PartyProvider = ({children}) => {
         ...(options.headers || {}),
       },
     });
-  }, []); // stable — uses ref, no deps
+  }, []);
 
-  // ── Get my party profile ─────────────────────────────────────────────────
+  const persistProfile = useCallback(async data => {
+    if (!data) return;
+    setPartyProfile(data);
+    await AsyncStorage.setItem('partyProfile', JSON.stringify(data)).catch(() => {});
+    if (data?.party_id) {
+      await AsyncStorage.setItem('partyId', String(data.party_id)).catch(() => {});
+    }
+  }, []);
+
   const getMyPartyProfile = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await authFetch(`${PARTY_BASE}/party-profiles/myprofile`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setPartyProfile(data);
-        await AsyncStorage.setItem('partyProfile', JSON.stringify(data));
+        await persistProfile(data);
         return {success: true, data};
       }
       return {success: false, message: data.message || 'Failed to get profile'};
-    } catch (err) {
-      return {success: false, message: 'Network error'};
-    } finally { setIsLoading(false); }
-  }, [authFetch]);
-
-  // ── Get party profile by partyId ─────────────────────────────────────────
-  const getPartyProfileById = useCallback(async (partyId) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/party-profiles/find-by-party-id/${partyId}`);
-      const data = await res.json();
-      if (res.ok) return {success: true, data};
-      return {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
-
-  // ── Simplified registration (Party Service) after Account auth ───────────
-  const simpleRegister = useCallback(async (payload) => {
-    setIsLoading(true);
-    try {
-      const res = await authFetch(`${PARTY_BASE}/party-profiles/simple-registration`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setPartyProfile(data);
-        if (data?.party_id) {
-          await AsyncStorage.setItem('partyId', String(data.party_id));
-        }
-        await AsyncStorage.setItem('partyProfile', JSON.stringify(data));
-        return {success: true, data};
-      }
-      return {success: false, message: data.message || data.msg || 'Party registration failed'};
     } catch {
       return {success: false, message: 'Network error'};
     } finally {
       setIsLoading(false);
     }
+  }, [authFetch, persistProfile]);
+
+  const getPartyProfileById = useCallback(async partyId => {
+    try {
+      const res = await authFetch(
+        `${PARTY_BASE}/party-profiles/find-by-party-id/${partyId}`,
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return {success: true, data};
+      return {success: false, message: data.message};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
   }, [authFetch]);
 
-  // ── Create party profile after registration ──────────────────────────────
-  const createPartyProfile = useCallback(async (profileData, files = {}) => {
-    setIsLoading(true);
-    try {
-      // Use multipart if files provided, else JSON
-      if (Object.keys(files).length > 0) {
-        const formData = new FormData();
-        Object.entries(profileData).forEach(([k, v]) => {
-          if (v !== null && v !== undefined) formData.append(k, String(v));
-        });
-        Object.entries(files).forEach(([k, file]) => {
-          if (file) formData.append(k, {uri: file.uri, type: file.type || 'image/jpeg', name: file.name || `${k}.jpg`});
-        });
-        const token = userToken || await AsyncStorage.getItem('userToken');
-        const res = await fetch(`${PARTY_BASE}/party-profiles`, {
+  const simpleRegister = useCallback(
+    async payload => {
+      setIsLoading(true);
+      try {
+        const res = await authFetch(`${PARTY_BASE}/party-profiles/simple-registration`, {
           method: 'POST',
-          headers: {Accept: 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          await persistProfile(data);
+          return {success: true, data};
+        }
+        return {
+          success: false,
+          message: data.message || data.msg || 'Party registration failed',
+        };
+      } catch {
+        return {success: false, message: 'Network error'};
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [authFetch, persistProfile],
+  );
+
+  const createPartyProfile = useCallback(
+    async (profileData, files = {}) => {
+      setIsLoading(true);
+      try {
+        if (Object.keys(files).length > 0) {
+          const formData = new FormData();
+          Object.entries(profileData).forEach(([k, v]) =>
+            appendFormValue(formData, k, v),
+          );
+          Object.entries(files).forEach(([k, file]) => {
+            if (!file) return;
+            const payload = typeof file === 'string' ? fileFromUri(file, k) : file;
+            if (payload) formData.append(k, payload);
+          });
+          const token =
+            tokenRef.current || (await AsyncStorage.getItem('userToken'));
+          const res = await fetch(`${PARTY_BASE}/party-profiles`, {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: formData,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            await persistProfile(data);
+            return {success: true, data};
+          }
+          return {success: false, message: data.message || 'Create profile failed'};
+        }
+        const res = await authFetch(`${PARTY_BASE}/party-profiles`, {
+          method: 'POST',
+          body: JSON.stringify(profileData),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          await persistProfile(data);
+          return {success: true, data};
+        }
+        return {success: false, message: data.message || 'Create profile failed'};
+      } catch {
+        return {success: false, message: 'Network error'};
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [authFetch, persistProfile],
+  );
+
+  /**
+   * PUT /party-profiles (authenticated) or PUT /party-profiles/{partyId}
+   * Multipart when photo present — API field name: `photo`
+   */
+  const updatePartyProfile = useCallback(
+    async (updates = {}, files = {}) => {
+      setIsLoading(true);
+      try {
+        const partyId =
+          updates.party_id ||
+          updates.partyId ||
+          partyProfile?.party_id ||
+          (await AsyncStorage.getItem('partyId'));
+
+        const hasFiles = Object.keys(files).some(k => !!files[k]);
+        const token =
+          tokenRef.current || (await AsyncStorage.getItem('userToken'));
+        const url = partyId
+          ? `${PARTY_BASE}/party-profiles/${encodeURIComponent(partyId)}`
+          : `${PARTY_BASE}/party-profiles`;
+
+        const formData = new FormData();
+        Object.entries(updates).forEach(([k, v]) => {
+          if (k === 'partyId') return;
+          appendFormValue(formData, k, v);
+        });
+        if (partyId) appendFormValue(formData, 'party_id', partyId);
+
+        if (hasFiles) {
+          Object.entries(files).forEach(([k, file]) => {
+            if (!file) return;
+            const payload = typeof file === 'string' ? fileFromUri(file, k) : file;
+            if (payload) formData.append(k, payload);
+          });
+        }
+
+        // API documents multipart for both create and update (even without files)
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: {
+            Accept: 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
           body: formData,
         });
-        const data = await res.json();
-        if (res.ok) { setPartyProfile(data); return {success: true, data}; }
-        return {success: false, message: data.message};
-      } else {
-        const res = await authFetch(`${PARTY_BASE}/party-profiles`, {
-          method: 'POST', body: JSON.stringify(profileData),
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          const merged = {...(partyProfile || {}), ...updates, ...data};
+          if (files.photo && typeof files.photo === 'string') {
+            merged.photo = data.photo || files.photo;
+            merged._localPhoto = files.photo;
+          }
+          await persistProfile(merged);
+          return {success: true, data: merged};
+        }
+        return {success: false, message: data.message || 'Update profile failed'};
+      } catch {
+        return {success: false, message: 'Network error'};
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [partyProfile, persistProfile],
+  );
+
+  const getProfilesByType = useCallback(
+    async partyType => {
+      try {
+        const res = await authFetch(
+          `${PARTY_BASE}/party-profiles/find-by-party-type/${partyType}`,
+        );
+        const data = await res.json().catch(() => ({}));
+        return res.ok
+          ? {success: true, data}
+          : {success: false, message: data.message};
+      } catch {
+        return {success: false, message: 'Network error'};
+      }
+    },
+    [authFetch],
+  );
+
+  const uploadDocument = useCallback(
+    async (partyId, documentType, fileUri, fileName) => {
+      try {
+        const token =
+          tokenRef.current || (await AsyncStorage.getItem('userToken'));
+        const formData = new FormData();
+        formData.append('documentType', documentType);
+        formData.append('file', {
+          uri: fileUri,
+          type: fileName?.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+          name: fileName || `${documentType}.jpg`,
         });
-        const data = await res.json();
-        if (res.ok) { setPartyProfile(data); return {success: true, data}; }
-        return {success: false, message: data.message};
+        const res = await fetch(`${PARTY_BASE}/parties/${partyId}/documents`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok
+          ? {success: true, data}
+          : {success: false, message: data.message};
+      } catch {
+        return {success: false, message: 'Network error'};
       }
-    } catch { return {success: false, message: 'Network error'}; }
-    finally { setIsLoading(false); }
-  }, [authFetch, userToken]);
+    },
+    [],
+  );
 
-  // ── Update party profile ─────────────────────────────────────────────────
-  const updatePartyProfile = useCallback(async (updates) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/party-profiles`, {
-        method: 'PUT', body: JSON.stringify(updates),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setPartyProfile(prev => ({...prev, ...data}));
-        return {success: true, data};
+  const initiateFaydaVerification = useCallback(
+    async (partyId, nationalId) => {
+      try {
+        const res = await authFetch(`${PARTY_BASE}/fayda/initiate`, {
+          method: 'POST',
+          body: JSON.stringify({partyId, nationalId}),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok
+          ? {success: true, data}
+          : {success: false, message: data.message};
+      } catch {
+        return {success: false, message: 'Network error'};
       }
-      return {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
+    },
+    [authFetch],
+  );
 
-  // ── Get profiles by party type ────────────────────────────────────────────
-  const getProfilesByType = useCallback(async (partyType) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/party-profiles/find-by-party-type/${partyType}`);
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
-
-  // ── Upload document for party ─────────────────────────────────────────────
-  const uploadDocument = useCallback(async (partyId, documentType, fileUri, fileName) => {
-    try {
-      const token = userToken || await AsyncStorage.getItem('userToken');
-      const formData = new FormData();
-      formData.append('documentType', documentType);
-      formData.append('file', {
-        uri: fileUri,
-        type: fileName?.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
-        name: fileName || `${documentType}.jpg`,
-      });
-      const res = await fetch(`${PARTY_BASE}/parties/${partyId}/documents`, {
-        method: 'POST',
-        headers: {Accept: 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
-        body: formData,
-      });
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [userToken]);
-
-  // ── Initiate Fayda (National ID) verification ─────────────────────────────
-  const initiateFaydaVerification = useCallback(async (partyId, nationalId) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/fayda/initiate`, {
-        method: 'POST',
-        body: JSON.stringify({partyId, nationalId}),
-      });
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
-
-  // ── Get my company (for agency/broker) ───────────────────────────────────
   const getMyCompany = useCallback(async () => {
     try {
       const res = await authFetch(`${PARTY_BASE}/company-data/my-companies`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const company = Array.isArray(data) ? data[0] : data;
         setCompanyProfile(company);
         return {success: true, data: company};
       }
       return {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
   }, [authFetch]);
 
-  // ── Create household profile ──────────────────────────────────────────────
-  const createHouseholdProfile = useCallback(async (householdData) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/company-households`, {
-        method: 'POST', body: JSON.stringify(householdData),
-      });
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
+  const createHouseholdProfile = useCallback(
+    async householdData => {
+      try {
+        const res = await authFetch(`${PARTY_BASE}/company-households`, {
+          method: 'POST',
+          body: JSON.stringify(householdData),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok
+          ? {success: true, data}
+          : {success: false, message: data.message};
+      } catch {
+        return {success: false, message: 'Network error'};
+      }
+    },
+    [authFetch],
+  );
 
-  // ── Get my candidates (broker/agency) ────────────────────────────────────
   const getMyCandidates = useCallback(async () => {
     try {
       const res = await authFetch(`${PARTY_BASE}/employer/candidates`);
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
+      const data = await res.json().catch(() => ({}));
+      return res.ok
+        ? {success: true, data}
+        : {success: false, message: data.message};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
   }, [authFetch]);
 
-  // ── Register candidate via Party API ─────────────────────────────────────
-  const registerCandidate = useCallback(async (candidateData) => {
-    try {
-      const res = await authFetch(`${PARTY_BASE}/employer/candidates`, {
-        method: 'POST', body: JSON.stringify(candidateData),
-      });
-      const data = await res.json();
-      return res.ok ? {success: true, data} : {success: false, message: data.message};
-    } catch { return {success: false, message: 'Network error'}; }
-  }, [authFetch]);
+  const registerCandidate = useCallback(
+    async candidateData => {
+      try {
+        const res = await authFetch(`${PARTY_BASE}/employer/candidates`, {
+          method: 'POST',
+          body: JSON.stringify(candidateData),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok
+          ? {success: true, data}
+          : {success: false, message: data.message};
+      } catch {
+        return {success: false, message: 'Network error'};
+      }
+    },
+    [authFetch],
+  );
 
-  // ── Load party profile from storage on boot ───────────────────────────────
   const loadCachedPartyProfile = useCallback(async () => {
     try {
       const raw = await AsyncStorage.getItem('partyProfile');
@@ -241,25 +402,28 @@ export const PartyProvider = ({children}) => {
   }, []);
 
   return (
-    <PartyContext.Provider value={{
-      partyProfile,
-      companyProfile,
-      isLoading,
-      getMyPartyProfile,
-      getPartyProfileById,
-      simpleRegister,
-      createPartyProfile,
-      updatePartyProfile,
-      getProfilesByType,
-      uploadDocument,
-      initiateFaydaVerification,
-      getMyCompany,
-      createHouseholdProfile,
-      getMyCandidates,
-      registerCandidate,
-      loadCachedPartyProfile,
-      PARTY_TYPES,
-    }}>
+    <PartyContext.Provider
+      value={{
+        partyProfile,
+        companyProfile,
+        isLoading,
+        getMyPartyProfile,
+        getPartyProfileById,
+        simpleRegister,
+        createPartyProfile,
+        updatePartyProfile,
+        getProfilesByType,
+        uploadDocument,
+        initiateFaydaVerification,
+        getMyCompany,
+        createHouseholdProfile,
+        getMyCandidates,
+        registerCandidate,
+        loadCachedPartyProfile,
+        resolvePartyPhotoUrl,
+        PARTY_TYPES,
+        PARTY_BASE,
+      }}>
       {children}
     </PartyContext.Provider>
   );

@@ -104,6 +104,8 @@ export const ContractProvider = ({children}) => {
       getWorkerContracts,
       updateContractStatus,
       signContract,
+      /** POST /contracts/:id/sign — household or worker e-signature */
+      submitContractSignature: signContract,
       loadContracts,
       CONTRACT_TYPES,
       CONTRACT_STATUS,
