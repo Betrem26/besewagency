@@ -1,12 +1,16 @@
-# Besew Agency — GitLab CI (shell-friendly; no Docker image required)
+# Besew Agency — GitLab CI
+# Runners require tags (docker / deploy); use docker for Node jobs.
+
 stages:
   - test
 
 lint_and_test:
   stage: test
+  tags:
+    - docker
+  image: node:18-bullseye
   script:
-    - node -v || true
-    - npm -v || true
+    - node -v
     - npm ci
     - npm run lint || true
     - npm test -- --passWithNoTests --ci
