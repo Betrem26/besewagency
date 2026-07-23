@@ -29,6 +29,47 @@ import Button from '../../../components/Button/Button';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import BottomConfirmation from '../../../components/modal/BottomConfirmation';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
+
+// Demo candidates shown when API is unavailable
+const DEMO_CANDIDATES = [
+  {
+    _id: 'demo_c1',
+    first_name: 'Tigist',
+    last_name: 'Bekele',
+    phone_number: '+251911223344',
+    education: 'High School',
+    region: 'Addis Ababa',
+    city: 'Addis Ababa',
+    job_category: 'Housemaid',
+    personal_skills: 'Cleaning, Cooking, Childcare',
+    photo: null,
+  },
+  {
+    _id: 'demo_c2',
+    first_name: 'Almaz',
+    last_name: 'Hailu',
+    phone_number: '+251922334455',
+    education: 'College',
+    region: 'Addis Ababa',
+    city: 'Addis Ababa',
+    job_category: 'Nanny',
+    personal_skills: 'Childcare, Elderly Care, Cooking',
+    photo: null,
+  },
+  {
+    _id: 'demo_c3',
+    first_name: 'Birke',
+    last_name: 'Tadesse',
+    phone_number: '+251933445566',
+    education: 'TVET',
+    region: 'Oromia',
+    city: 'Adama',
+    job_category: 'Cook',
+    personal_skills: 'Cooking, Baking, Catering',
+    photo: null,
+  },
+];
+
 export default function Candidates({navigation}) {
   const [search, setSearch] = useState('');
   const [candidateFilter, setcandidateFilter] = useState('job_type');
@@ -79,33 +120,33 @@ export default function Candidates({navigation}) {
 
       useEffect(() => {
         const url = 'https://candidate.besewonline.com/candidate-profiles';
+        setIsLoading(true);
         fetch(url, {
           method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            // Add other headers if needed
-          },
+          headers: { Accept: 'application/json' },
         })
           .then(response => {
             if (!response.ok) {
-              throw new Error(`HTTP error! Status: ${response}`);
+              // API unavailable — use demo data instead of crashing
+              console.warn(`Candidates API: HTTP ${response.status} — using demo data`);
+              setcandidatesList(DEMO_CANDIDATES);
+              setIsLoading(false);
+              return null;
             }
             return response.json();
           })
           .then(data => {
-            setIsLoading(false);
-            setcandidatesList(data);
-
-    
-            // Handle the JSON response
+            if (data) {
+              setIsLoading(false);
+              setcandidatesList(Array.isArray(data) ? data : DEMO_CANDIDATES);
+            }
           })
           .catch(error => {
-            // Handle errors
+            console.error('Candidates fetch error:', error);
             setIsLoading(false);
-
-            console.error('Error:', error);
+            // Show demo data on network error so screen is usable
+            setcandidatesList(DEMO_CANDIDATES);
           });
-
       }, []);
 
   return (

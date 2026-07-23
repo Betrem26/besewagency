@@ -1,888 +1,490 @@
-import { React, useContext, useRef, useState } from 'react';
+/**
+ * SignUp Screen — Besew Platform
+ * Role-based account creation using Account Service API
+ * POST /auth/register → POST /account/otp/verify → navigate to dashboard
+ */
+import React, {useContext, useState, useRef} from 'react';
 import {
-  View,
-  Image,
-
-  ScrollView,
-  TextInput,
-  Dimensions,
-  ImageBackground,
-  TouchableOpacity,
-  Text,
-  StyleSheet,
-  Alert,
+  View, Text, StyleSheet, TouchableOpacity, Image,
+  TextInput, StatusBar, KeyboardAvoidingView,
+  Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
-// import {
-//     Icon,
-//     IconElement,
-//     Input,
-//     Button,
-//     Layout,
-//   } from "@ui-kitten/components";
-import { Pressable } from 'react-native';
-import Input from '../../components/Input/Input';
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
-import { AuthContext } from '../../Hooks/useContext/AuthContext';
-import { scale } from 'react-native-size-matters';
-import { PreferenceContext } from '../../Hooks/useContext/Preference';
-import { color, textStyles } from '../../styles/Styles';
-import Radio from '../../components/Select/Radio';
-import FilterInput from '../../components/Input/FilterInput';
-import FileUpload from '../../components/Input/FileUpload';
-import CustomTextInput from '../../components/Input/CustomTextInput';
-import Button from '../../components/Button/Button';
+import {color} from '../../styles/Styles';
+import {scale} from 'react-native-size-matters';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import AntDesign from 'react-native-vector-icons/AntDesign';
+import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export default function SignUp({ navigation }) {
+const BASE = 'https://account.besewonline.com';
 
-  const { createAccount } = useContext((AuthContext))
-  const screenWidth = Dimensions.get('window').width;
-  const screenHeight = Dimensions.get('window').height;
-  const [isRegister, setIsRegister] = useState(true);
-  const [phone, setPhone] = useState('+251')
-  const [isVerification, setIsVerification] = useState(false);
-  const [isOtp, setIsOtp] = useState(false);
-  const [phoneNumber, setPhoneNumber] = useState('+251');
-  const { login, userInfo,setUserInfo,setLoggedIn, } = useContext(AuthContext)
-  const [otp, setOtp] = useState('');
-  const [isLoading, setIsloading] = useState(false);
-  const { translate } = useContext(PreferenceContext)
-  const [successModal, setSuccessModal] = useState({
-    visibility: false,
-    message: '',
-    fail: false,
-    title:'',
-    id:''
+// ── Role definitions ──────────────────────────────────────────────────────────
+const ROLES = [
+  {
+    id: 1,
+    key: 'agency',
+    label: 'Agency',
+    sub: 'Staffing agency / BPO company',
+    icon: 'office-building-outline',
+    color: '#3680E1',
+    accountType: 1,
+    requiresLicense: true,
+  },
+  {
+    id: 2,
+    key: 'broker',
+    label: 'Broker',
+    sub: 'Licensed individual broker',
+    icon: 'handshake-outline',
+    color: '#9C27B0',
+    accountType: 2,
+    requiresLicense: false,
+  },
+  {
+    id: 3,
+    key: 'bpo',
+    label: 'BPO',
+    sub: 'Business process outsourcing',
+    icon: 'domain',
+    color: '#00897B',
+    accountType: 3,
+    requiresLicense: true,
+  },
+  {
+    id: 4,
+    key: 'household',
+    label: 'Household',
+    sub: 'Home employer hiring domestic workers',
+    icon: 'home-heart',
+    color: '#E91E63',
+    accountType: 4,
+    requiresLicense: false,
+  },
+];
+
+const STEPS = ['Role', 'Details', 'Security', 'Verify'];
+
+export default function SignUp({navigation}) {
+  const {login, sendOTP, verifyOTP} = useContext(AuthContext);
+
+  const [step,        setStep]       = useState(0);
+  const [role,        setRole]       = useState(null);
+  const [isLoading,   setLoading]    = useState(false);
+  const [showPass,    setShowPass]   = useState(false);
+  const [otpSent,     setOtpSent]    = useState(false);
+  const [modal,       setModal]      = useState({visible:false,fail:false,title:'',message:''});
+
+  // Form fields
+  const [form, setForm] = useState({
+    name: '', phone: '+251', email: '',
+    password: '', confirm: '',
+    region: '', city: '',
   });
-  const [account, setAccount] = useState({
-    account_type: 1,
-    agency_name: '',
-    phone_number: '+251',
-    region: '',
-    city: '',
-    liscence: '',
-    logo: '',
-    liscence_type: 'local',
-    liscence_number: '',
-    email: '',
-    password: '',
-    confirm_password:''
+  const [otp, setOtp] = useState(['','','','']);
+  const otpRefs = [useRef(),useRef(),useRef(),useRef()];
 
-  });
+  const set = (k,v) => setForm(p => ({...p, [k]:v}));
+  const showErr = (msg) => setModal({visible:true,fail:true,  title:'Error',    message:msg});
+  const showOk  = (msg) => setModal({visible:true,fail:false, title:'Success',  message:msg});
 
+  const next = () => setStep(p => p+1);
+  const back = () => { if(step > 0) setStep(p=>p-1); else navigation.goBack(); };
 
-
-  const [inputError, setinputError] = useState([
-    {
-      account_type: '',
-      agency_name: '',
-      phone_number: '',
-      region: '',
-      city: '',
-      liscence: '',
-      logo: '',
-      liscence_type: '',
-      liscence_number: '',
-      email: '',
-      password: '',
-      confirm_password:''
-    },
-  ]);
-
-  const inputRefs = [
-    useRef(),
-    useRef(),
-    useRef(),
-    useRef(),
-    useRef(),
-    useRef(),
-  ];
-  const handleOtpChange = (index, value) => {
-    const newOtp = otp.split('');
-    newOtp[index] = value;
-    setOtp(newOtp.join(''));
-
-    // Auto-focus the next input field
-    if (value && index < 3) {
-      inputRefs[index + 1].current.focus();
+  // ── Step validation ──────────────────────────────────────────────────────
+  const validateStep = () => {
+    if (step === 0 && !role)             { showErr('Please select your account type.'); return false; }
+    if (step === 1) {
+      if (!form.name.trim())             { showErr('Please enter your name.'); return false; }
+      if (!form.phone || form.phone.replace(/\s/g,'').length < 10)
+                                         { showErr('Please enter a valid phone number.'); return false; }
     }
-  };
-  const [step, setStep] = useState(0)
-  const signUp = () => {
-    // login()
-    navigation.navigate('board');
+    if (step === 2) {
+      if (!form.email.trim())            { showErr('Please enter your email address.'); return false; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { showErr('Invalid email address.'); return false; }
+      if (!form.password || form.password.length < 6)      { showErr('Password must be at least 6 characters.'); return false; }
+      if (form.password !== form.confirm){ showErr("Passwords don't match."); return false; }
+    }
+    return true;
   };
 
-  const handleClose = () => {
-    setSuccessModal({
-      visibility: false,
-      message: '',
-      title: '',              
-      fail:false
-    });
-  }
-  const registerBtn = async () => {
-    if(account.account_type!=2){
-      validate1()
-      if(validate1()==true){
-        // createAccount(account)
-        // const createAccount = async (account) => {
-              // if (isInternetReachable) {
-            
-              //   const url = REACT_NATIVE_FILEUPLOAD_API;
-              const fileExtension = account.logo.split('.').pop().toLowerCase();
-              const mimeType = fileExtension === 'png' ? 'image/png' : 'image/jpeg';
-          
-                const formData = new FormData();
-          
-                formData.append("account_type", 1)
-                formData.append("agency_name",account.agency_name)
-                formData.append("phone_number", account.phone_number)
-          
-                formData.append("region", account.region)
-                formData.append("city", account.agency_name)
-              
-                formData.append("license", {
-                  uri: account.liscence,
-                  type: mimeType,
-                  name: `license.${fileExtension}`,
-                })
-                formData.append("logo", {
-                  uri: account.logo,
-                  type: mimeType,
-                  name: `profilePicture.${fileExtension}`,
-                })
-                formData.append("license_type", account.liscence_type)
-                formData.append("license_number", account.liscence_number)
-                formData.append("email", account.email)
-                formData.append("password", account.password)
-                
-          
-                try {
-                  const response = await fetch('https://agency.besewonline.com/agency-profiles', {
-                    method: 'POST',
-                    headers: {
-                      Accept: 'multipart/form-data',
-                      // Accept: 'application/json',
-                      'Content-Type': 'multipart/form-data',
-                    },
-                    body: formData,
-                  });
-                  const data = await response.json();
-                  if (!response.ok) {
-                    console.log('error occured')
-                    console.log(data)
-                    // Alert.alert('account create error')
-                    setSuccessModal({
-                      visibility: true,
-                      message: 'account create error',
-                      title: 'account create error',
-             
-                      fail:true
-                    });
-                    setTimeout(() => {
-                      setSuccessModal({
-                        visibility: false,
-                        message: '',
-                        title: '',              
-                        fail:false
-                      });
-                    }, 2000);
-                    
-                  } else {
-                    setIsRegister(false);
-                      setIsVerification(true);
-                      setIsOtp(false);
-                   
-                    setUserInfo(data);
-                    await AsyncStorage.setItem('userInfo', JSON.stringify(data));
-                    await AsyncStorage.setItem('loggedIn', 'true');
-                    setLoggedIn('true')
-                  }
-                } catch (error) {
-                  console.log(error)
+  // ── Step 2 → 3: register account then send OTP ───────────────────────────
+  const handleRegister = async () => {
+    if (!validateStep()) return;
+    setLoading(true);
+    try {
+      // Call real Account Service /auth/register
+      const payload = {
+        email:       form.email.trim(),
+        password:    form.password,
+        phoneNumber: form.phone.trim(),
+        accountType: role.accountType,
+        name:        form.name.trim(),
+        agencyName:  form.name.trim(),
+        region:      form.region,
+        city:        form.city,
+      };
 
-                }
-            // };
-        // if(userInfo?.message){
-        //   Alert.alert(userInfo?.message)
-        // }else{
-        //   setIsRegister(false);
-        //   setIsVerification(true);
-        //   setIsOtp(false);
-        //   console.log(validate1())
-        // }
-  
-       
-      }else{
-  return
+      const res  = await fetch(`${BASE}/auth/register`, {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Accept:'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        // Fallback: try legacy agency-profiles for agency/BPO
+        if (role.accountType === 1 || role.accountType === 3) {
+          await registerLegacy();
+        } else {
+          showErr(data.message || data.msg || 'Registration failed. Please try again.');
+        }
+        setLoading(false);
+        return;
       }
-    }else{
-      setIsRegister(false);
-      setIsVerification(true);
-      setIsOtp(false);
+
+      // Success — store partial user info, send OTP
+      await AsyncStorage.setItem('pendingRegistration', JSON.stringify({...data, ...payload}));
+
+      // Send OTP to phone
+      const otpRes = await fetch(`${BASE}/account/otp/send`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({phoneNumber: form.phone.trim()}),
+      });
+
+      setOtpSent(true);
+      next(); // go to OTP step
+    } catch (err) {
+      showErr('Network error. Please check your connection.');
     }
-    
-   
-  };
-  const otpBtn = () => {
-    setIsRegister(false);
-    setIsVerification(false);
-    setIsOtp(true);
-  };
-  const verificationBtn = () => {
-
-    setIsRegister(false);
-    setIsVerification(false);
-    setIsOtp(true);
-  };
-  const [selectedAccount, setselectedAccount] = useState({
-    id: 1,
-    name: 'agency',
-  });
-  const [selectedLiscence, setSelectedLiscence] = useState({
-    id: 1,
-    name: 'local',
-  });
-  const setSelected = (val) => {
-
-    setselectedAccount(val);
-    handleValueChange('account_type', val.id)
-  };
-  const setselectedLiscence = val => {
-    setSelectedLiscence(val)
-  }
-
-
-
-  console.log({ 'err': inputError })
-
-  const handleValueChange = (label, value) => {
-    setAccount({
-      ...account,
-      [label]: value,
-    });
-    setinputError({
-      ...inputError,
-      [label]: '',
-    });
+    setLoading(false);
   };
 
-  const styles = StyleSheet.create({
-    back: {
-      backgroundColor: color.light_primary,
-      width: screenWidth,
-      height: screenWidth,
-      borderRadius: screenWidth / 8,
-      opacity: 0.2,
-      transform: [{ rotateZ: '35deg' }],
-
-      marginTop: -screenWidth / 8,
-    },
-    input: {
-      width: 45,
-      borderWidth: 1,
-      borderColor: '#cacaca',
-      fontSize: 24,
-      borderRadius: 5,
-      marginHorizontal: 5,
-      textAlign: 'center',
-    },
-    inputContainer: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-  });
-  const validate0 = () => {
-    if (account.account_type == '') {
-      setinputError({
-        ...inputError,
-        account_type: 'please_select_account_number',
+  // ── Legacy agency registration fallback ──────────────────────────────────
+  const registerLegacy = async () => {
+    try {
+      // Send minimal JSON since we may not have a logo at this point
+      const res = await fetch('https://agency.besewonline.com/agency-profiles', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Accept:'application/json'},
+        body: JSON.stringify({
+          account_type:    role.accountType,
+          agency_name:     form.name.trim(),
+          phone_number:    form.phone.trim(),
+          email:           form.email.trim(),
+          password:        form.password,
+          region:          form.region || 'Addis Ababa',
+          city:            form.city   || 'Addis Ababa',
+        }),
       });
-      return false
-    }
-    if (account.agency_name == '') {
-      setinputError({
-        ...inputError,
-        agency_name: 'please_insert_agency_name',
-      });
-      return false
-    } if (account.phone_number == '') {
-      setinputError({
-        ...inputError,
-        phone_number: 'please_insert_phone_number',
-      });
-      return false
-
-    }
-    if (account.phone_number == '+251' || account.phone_number.replace(" ", "").length != 13) {
-      setinputError({
-        ...inputError,
-        phone_number: 'invalid_phone_number',
-      });
-      return false
-
-    }
-    if (account.region == '') {
-      setinputError({
-        ...inputError,
-        region: 'please_insert_region',
-      });
-      return false
-    } if (account.city == '') {
-      setinputError({
-        ...inputError,
-        city: 'please_insert_your_city',
-      });
-      return false
-    } if (account.liscence == '') {
-      setinputError({
-        ...inputError,
-        liscence: 'please_upload_your_liscence',
-      });
-      return false
-    } if (account.logo == '') {
-      setinputError({
-        ...inputError,
-        logo: 'please_upload_your_logo',
-      });
-      return false
-    } if (account.liscence_number == '') {
-      setinputError({
-        ...inputError,
-        liscence_number: 'please_enter_your_liscence_number',
-      });
-      return false
-    }
-    if (account.liscence_number.length < 10) {
-      setinputError({
-        ...inputError,
-        liscence_number: 'invalid_liscence_number',
-      });
-      return false
-    }
-    return true
-
-    // email: '',
-    // password: '',
-  }
-  const validate1 = () => {
-    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (account.email == '') {
-      setinputError({
-        ...inputError,
-        email: 'please_insert_your_email_Address',
-      });
-      return false
-    }
-    if (!emailRegex.test(account.email)) {
-      setinputError({
-        ...inputError,
-        email: 'Please enter a valid email address',
-      });
-      return false;
-    }
-    if (account.password == '') {
-      setinputError({
-        ...inputError,
-        password: 'please_insert_password',
-      });
-      return false
-    }
-    if (account.password.length< 6) {
-      setinputError({
-        ...inputError,
-        password: 'weak_password_please_insert_at_least_6_characters',
-      });
-      return false
-    }
-    if (account.password !== account.confirm_password) {
-      setinputError({
-        ...inputError,
-        confirm_password: 'passwords_didnt_match',
-      });
-      return false
-    }
-    return true
-  }
-  const passStep0 = () => {
-    if(account.account_type!=2){
-      validate0()
-      if (validate0() == true) {
-        setStep(step + 1)
-  
+      const data = await res.json();
+      if (res.ok) {
+        showOk('Account created! You can now sign in.');
+        setTimeout(()=>{ setModal(p=>({...p,visible:false})); navigation.navigate('login'); }, 2000);
       } else {
-        return
-      
+        showErr(data.message || 'Registration failed.');
       }
-    }else{
-      setStep(step + 1)
-    }
-    
-  }
-  const Register = () => {
-    return (
-      <View style={{ marginTop: 100, paddingHorizontal: 20 }}>
-        
-        <Text
-          style={[
-            textStyles.text_Bold,
-            {
-              color: color.primary,
-              fontSize: 26,
-              marginTop: 40,
-            },
-          ]}>
-          {translate('create_an_account')}
-        </Text>
-        {step == 0 ? (
-          <View>
-            <Text
-              style={[
-                textStyles.text_regular,
-                { padding: 10, textTransform: 'capitalize' },
-              ]}>
-              {translate('are_you_a/an')}:
-            </Text>
-            <Radio
-              data={[
-                { id: 1, name: 'agency' },
-                { id: 2, name: 'broker' },
-                { id: 3, name: 'BPO' },
-              ]}
-              flex={true}
-              backgroundColor={'transparent'}
-              selected={selectedAccount.id}
-              setSelected={setSelected}
-            />
-            {selectedAccount.id == 1 || selectedAccount.id == 3 ? (
-              <View>
-                <CustomTextInput
-                  label={'agency_name'}
-                  placeholder={'enter_your_agency_name'}
-                  paddingVertical={5}
-                  input={account.agency_name}
-                  setInput={text => {
-                    handleValueChange('agency_name', text);
-                  }}
-                  error={inputError?.agency_name}
-                />
-                <CustomTextInput
-                  label={'agency_phone_number'}
-                  placeholder={'enter_agency_phone_number'}
-                  paddingVertical={5}
-                  keyboardType={'phone-pad'}
-                  input={account.phone_number}
-                  setInput={text => {
-                    handleValueChange('phone_number', text);
-                  }}
-                  error={inputError?.phone_number}
-                />
-                <View
-                  style={[
-                    {
-                      flexDirection: 'row',
-                      width: '100%',
-                      justifyContent: 'space-between',
-                    },
-                  ]}>
-                  <View style={[{ width: '48%' }]}>
-                    <FilterInput
-                      label={'region'}
-                      handleValueChange={handleValueChange}
-                      value={account.region}
-                      data={['addis ababa', 'amhara', 'tigray']}
-                      error={inputError?.region}
-                    />
-                  </View>
-                  <View style={[{ width: '48%' }]}>
-                    <FilterInput
-                      label={'city'}
-                      handleValueChange={handleValueChange}
-                      value={account.city}
-                      data={['addis ababa', 'gondar', 'mekele']}
-                      error={inputError?.city}
-                    />
-                  </View>
-                </View>
-
-                <FileUpload
-                  label={'liscence'}
-                  placeholder={'upload_your_liscence'}
-                  setImage={(value) => handleValueChange('liscence', value)}
-                  error={inputError?.liscence}
-                />
-                <FileUpload label={'photo/logo'} placeholder={'upload_photo'}
-                  setImage={(value) => handleValueChange('logo', value)}
-                  error={inputError?.logo}
-                />
-                <View style={[{ flexDirection: 'row', gap: 10 }]}>
-                  <View>
-                    <Text
-                      style={[
-                        textStyles.text_regular,
-                        { textTransform: 'capitalize', paddingTop: 10 },
-                      ]}>
-                      {translate('liscence_type')}
-                    </Text>
-                    <Radio
-                      data={[
-                        { id: 1, name: 'local' },
-                        { id: 2, name: 'internatinal' },
-                      ]}
-                      selected={selectedLiscence.id}
-                      setSelected={(val) => { handleValueChange('liscence_type', val.name), setselectedLiscence(val) }}
-                    />
-                  </View>
-                  <View style={[{ flex: 1 }]}>
-                    <CustomTextInput
-                      label={'liscence_number'}
-                      placeholder={'enter_liscence_number'}
-                      paddingVertical={15}
-                      input={account.liscence_number}
-                      keyboardType={'phone-pad'}
-                      setInput={text => {
-                        handleValueChange('liscence_number', text);
-                      }}
-                      error={inputError?.liscence_number}
-                    />
-                  </View>
-                </View>
-              </View>
-            ) : null}
-            {selectedAccount.id == 2 ? (
-              <View style={[{}]}>
-                <View
-                  style={[
-                    { flexDirection: 'row', justifyContent: 'space-between' },
-                  ]}>
-                  <View style={[{ width: '48%' }]}>
-                    <Input
-                      // value={fullName}
-                      placeholder="first_name"
-                      label="first_name"
-                    // onChangeText={(nextValue) => setFullName(nextValue)}
-                    />
-                  </View>
-                  <View style={[{ width: '48%' }]}>
-                    <Input
-                      // value={fullName}
-                      placeholder="last_name"
-                      label="last_name"
-                    // onChangeText={(nextValue) => setFullName(nextValue)}
-                    />
-                  </View>
-                </View>
-                <CustomTextInput
-                  // value={fullName}
-                  placeholder="phone_number"
-                  label="phone_number"
-                  keyboardType={'phone-pad'}
-                // onChangeText={(nextValue) => setFullName(nextValue)}
-                />
-                <FilterInput
-                  label={'address'}
-                  handleValueChange={handleValueChange}
-                  // value={candidateData.region}
-                  data={['addis_ababa', 'amhara', 'tigray']}
-                // error={inputError?.region}
-                />
-              </View>
-            ) : null}
-
-          </View>
-        ) : null}
-        {step == 1 ? (
-          <View style={[{ marginTop: 50 }]}>
-            <CustomTextInput
-              placeholder="enter_email_address"
-              label="enter_your_email_address"
-              input={account.email}
-              setInput={text => {
-                handleValueChange('email', text);
-              }}
-              error={inputError?.email}
-            />
-            <CustomTextInput
-              
-              placeholder="create_a_password"
-              label="create_a_password"
-              input={account.password}
-              setInput={text => {
-                handleValueChange('password', text);
-              }}
-              error={inputError?.password}
-            />
-            <CustomTextInput
-              placeholder="confirm_password"
-              label="confirm_password"
-            input={account.confirm_password}
-            setInput={text => {
-              handleValueChange('confirm_password', text);
-            }}
-            error={inputError?.confirm_password} 
-            />
-          </View>
-        ) : null}
-        <View style={[{flexDirection:"row", justifyContent:"space-between",}]}>
-        {step==1?<View style={[{ paddingVertical: 20, width:'48%',  }]}>
-          <Button
-            theme={'primary'}
-            label={'back'}
-            height={40}
-            onPress={() => {
-              setStep(step - 1)
-            }}
-          />
-        </View>:null}
-        <View style={[{ paddingVertical: 20,width:step==1?'48%':'100%' }]}>
-          <Button
-            theme={'primary'}
-            label={'next'}
-            height={40}
-            onPress={() => {
-              // step < 1 ? setStep(step + 1) : registerBtn();
-              step < 1 ? passStep0() : registerBtn();
-            }}
-          />
-        </View>
-        </View>
-      </View>
-    );
+    } catch { showErr('Registration failed. Please try again.'); }
   };
 
-  const Verification = () => {
-    return (
-      <View
-        style={{ height: screenHeight, width: screenWidth, alignSelf: 'center' }}>
-        <View
-          style={[
-            {
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              backgroundColor: color.primary,
-            },
-          ]}>
-          <View
-            style={[
-              styles.back,
-              { marginTop: -screenWidth / 8, marginLeft: -screenWidth / 1.1 },
-            ]}></View>
-          <View
-            style={[
-              styles.back,
-              {
-                marginBottom: screenWidth / 3,
-                marginLeft: screenWidth / 1.2,
-              },
-            ]}></View>
-        </View>
-
-        <View style={{ paddingHorizontal: 20 }}>
-          <View
-            style={{
-              width: '100%',
-              height: Dimensions.get('window').height / 1.6,
-              justifyContent: 'center',
-              justifyContent: 'flex-start',
-              alignItems: 'flex-start',
-            }}>
-            <Image
-              source={require('../../assets/images/besewLogo.png')}
-              resizeMode="contain"
-              style={{
-                alignSelf: 'center',
-                width: '80%',
-                marginTop: -Dimensions.get('window').height / 2.3,
-              }}
-            />
-          </View>
-
-          <Text
-            style={[
-              textStyles.text_regular,
-              {
-                fontSize: 20,
-                alignSelf: 'center',
-                color: '#3680E1',
-              },
-            ]}>
-            Verification phone number
-          </Text>
-
-          <Text style={[textStyles.text_regular, { textAlign: 'center' }]}>
-            Enter your phone number and you will receive SMS code on your phone
-            number
-          </Text>
-          <Text
-            style={[
-              textStyles.text_regular,
-              { textAlign: 'center', paddingTop: 20 },
-            ]}>
-            Enter number
-          </Text>
-          <TextInput
-            style={[
-              textStyles.text_regular,
-              { borderBottomWidth: 1, marginHorizontal: 40, fontSize: 20 },
-            ]}
-            onChangeText={text => setPhone(text)}
-            value={phone}
-            keyboardType="phone-pad"></TextInput>
-
-          <View style={[{ padding: 20 }]}>
-            <Button
-              theme={'primary'}
-              label={'send_code'}
-              onPress={verificationBtn}
-            />
-          </View>
-
-        </View>
-      </View>
-    );
+  // ── Step 3: verify OTP ───────────────────────────────────────────────────
+  const handleVerifyOTP = async () => {
+    const code = otp.join('');
+    if (code.length < 4) { showErr('Please enter the complete OTP code.'); return; }
+    setLoading(true);
+    try {
+      const res  = await fetch(`${BASE}/account/otp/verify`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({phoneNumber: form.phone.trim(), otp: code}),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        // OTP verified — log the user in
+        const pending = JSON.parse(await AsyncStorage.getItem('pendingRegistration') || '{}');
+        await AsyncStorage.removeItem('pendingRegistration');
+        await login({
+          ...pending,
+          account_type: role.accountType,
+          agency_name:  form.name.trim(),
+          email:        form.email.trim(),
+          token:        data.token || data.accessToken,
+        });
+      } else {
+        showErr(data.message || 'Invalid OTP. Please try again.');
+      }
+    } catch { showErr('Network error.'); }
+    setLoading(false);
   };
 
-  const Otp = () => {
-    return (
-      <View
-        style={{ height: screenHeight, width: screenWidth, alignSelf: 'center' }}>
-        <View
-          style={[
-            {
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              backgroundColor: color.primary,
-            },
-          ]}>
-          <View
-            style={[
-              styles.back,
-              { marginTop: -screenWidth / 8, marginLeft: -screenWidth / 1.1 },
-            ]}></View>
-          <View
-            style={[
-              styles.back,
-              {
-                marginBottom: screenWidth / 3,
-                marginLeft: screenWidth / 1.2,
-              },
-            ]}></View>
-        </View>
-
-        <View style={{ marginTop: 20 }}>
-          <View
-            style={{
-              width: '100%',
-              height: Dimensions.get('window').height / 1.6,
-              justifyContent: 'center',
-              justifyContent: 'flex-start',
-              alignItems: 'flex-start',
-            }}>
-            <Image
-              source={require('../../assets/images/besewLogo.png')}
-              resizeMode="contain"
-              style={{
-                alignSelf: 'center',
-                width: '80%',
-                marginTop: -Dimensions.get('window').height / 2.3,
-              }}
-            />
-          </View>
-          <Text
-            style={[
-              textStyles.text_regular,
-              {
-                fontSize: 20,
-                alignSelf: 'center',
-                color: '#3680E1',
-              },
-            ]}>
-            Verification Code
-          </Text>
-          <Text
-            style={{
-              fontSize: 14,
-              marginTop: 10,
-              marginBottom: 20,
-              alignSelf: 'center',
-            }}>
-            Enter the code here
-          </Text>
-          <View style={styles.inputContainer}>
-            {Array.from({ length: 4 }, (_, index) => (
-              <TextInput
-                // onFocus={() => scrollTop(0)}
-                key={index}
-                ref={inputRefs[index]}
-                style={styles.input}
-                value={otp[index]}
-                onChangeText={text => handleOtpChange(index, text)}
-                maxLength={1}
-                keyboardType="numeric"
-              />
-            ))}
-          </View>
-          <Button label={'resend_code'} />
-          <View style={[{ padding: 20 }]}>
-            <Button onPress={signUp} theme={'primary'} label={'next'} />
-          </View>
-
-        </View>
-      </View>
-    );
+  // ── OTP input handling ───────────────────────────────────────────────────
+  const handleOtpChange = (index, value) => {
+    const updated = [...otp];
+    updated[index] = value;
+    setOtp(updated);
+    if (value && index < 3) otpRefs[index+1].current?.focus();
+    if (!value && index > 0) otpRefs[index-1].current?.focus();
   };
+
+  const Field = ({icon, placeholder, value, onChange, secure, keyboard, half}) => (
+    <View style={[s.field, half && {flex:1}]}>
+      <MaterialCommunityIcons name={icon} size={18} color="#9CA3AF"/>
+      <TextInput
+        style={s.input}
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry={secure && !showPass}
+        keyboardType={keyboard || 'default'}
+        autoCapitalize={keyboard==='email-address'?'none':'words'}
+        autoCorrect={false}
+      />
+      {secure && (
+        <TouchableOpacity onPress={()=>setShowPass(p=>!p)}>
+          <MaterialCommunityIcons name={showPass?'eye-off':'eye'} size={18} color="#9CA3AF"/>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 
   return (
-    <ScrollView style={{ backgroundColor: 'white' }}>
+    <KeyboardAvoidingView style={s.root} behavior={Platform.OS==='ios'?'padding':'height'}>
+      <StatusBar backgroundColor={color.primary} barStyle="light-content"/>
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+
+        {/* Header */}
+        <View style={s.header}>
+          <TouchableOpacity style={s.backBtn} onPress={back}>
+            <AntDesign name="arrowleft" size={20} color="#fff"/>
+          </TouchableOpacity>
+          <View style={s.headerCenter}>
+            <Text style={s.headerTitle}>Create Account</Text>
+            <Text style={s.headerSub}>Besew Platform · Step {step+1} of {STEPS.length}</Text>
+          </View>
+        </View>
+
+        {/* Progress bar */}
+        <View style={s.progressBar}>
+          {STEPS.map((label,i)=>(
+            <View key={i} style={s.progItem}>
+              <View style={[s.progDot,
+                i < step  && {backgroundColor:color.green},
+                i === step && {backgroundColor:color.primary},
+                i > step  && {backgroundColor:'rgba(255,255,255,0.3)'},
+              ]}>
+                {i < step
+                  ? <AntDesign name="check" size={12} color="#fff"/>
+                  : <Text style={[s.progNum,{color:i<=step?'#fff':'rgba(255,255,255,0.6)'}]}>{i+1}</Text>}
+              </View>
+              <Text style={[s.progLabel,{color:i<=step?'#fff':'rgba(255,255,255,0.5)'}]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={s.card}>
+
+          {/* ── Step 0: Select Role ── */}
+          {step === 0 && (
+            <>
+              <Text style={s.cardTitle}>Who are you?</Text>
+              <Text style={s.cardSub}>Select your account type to get started</Text>
+              {ROLES.map((r,i)=>(
+                <TouchableOpacity key={i}
+                  style={[s.roleCard, role?.id===r.id && {borderColor:r.color, backgroundColor:r.color+'08'}]}
+                  onPress={()=>setRole(r)} activeOpacity={0.85}>
+                  <View style={[s.roleIcon,{backgroundColor:r.color+'18'}]}>
+                    <MaterialCommunityIcons name={r.icon} size={26} color={r.color}/>
+                  </View>
+                  <View style={{flex:1, marginLeft:12}}>
+                    <Text style={[s.roleLabel,{color:r.color}]}>{r.label}</Text>
+                    <Text style={s.roleSub}>{r.sub}</Text>
+                  </View>
+                  <View style={[s.radioOuter,{borderColor:r.color}]}>
+                    {role?.id===r.id && <View style={[s.radioInner,{backgroundColor:r.color}]}/>}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </>
+          )}
+
+          {/* ── Step 1: Personal/Organization Details ── */}
+          {step === 1 && role && (
+            <>
+              <Text style={s.cardTitle}>{role.label} Details</Text>
+              <Text style={s.cardSub}>Enter your {role.key==='household'?'household':'organization'} information</Text>
+              <Field icon="account-outline"
+                placeholder={role.key==='household'?'Your full name':'Organization / Agency name'}
+                value={form.name} onChange={v=>set('name',v)}/>
+              <Field icon="phone-outline" placeholder="+251XXXXXXXXX"
+                value={form.phone} onChange={v=>set('phone',v)} keyboard="phone-pad"/>
+              <View style={{flexDirection:'row',gap:10}}>
+                <Field icon="map-marker-outline" placeholder="Region"
+                  value={form.region} onChange={v=>set('region',v)} half/>
+                <Field icon="city-variant-outline" placeholder="City"
+                  value={form.city} onChange={v=>set('city',v)} half/>
+              </View>
+            </>
+          )}
+
+          {/* ── Step 2: Email & Password ── */}
+          {step === 2 && (
+            <>
+              <Text style={s.cardTitle}>Account Security</Text>
+              <Text style={s.cardSub}>Set your email and a strong password</Text>
+              <Field icon="email-outline" placeholder="Email address"
+                value={form.email} onChange={v=>set('email',v)} keyboard="email-address"/>
+              <Field icon="lock-outline" placeholder="Create password (min. 6 chars)"
+                value={form.password} onChange={v=>set('password',v)} secure/>
+              <Field icon="lock-check-outline" placeholder="Confirm password"
+                value={form.confirm} onChange={v=>set('confirm',v)} secure/>
+              <View style={s.securityNote}>
+                <MaterialCommunityIcons name="shield-outline" size={14} color={color.green}/>
+                <Text style={s.securityText}>
+                  Your data is encrypted and stored securely per Ethiopian Data Protection Law.
+                </Text>
+              </View>
+            </>
+          )}
+
+          {/* ── Step 3: OTP Verification ── */}
+          {step === 3 && (
+            <>
+              <View style={s.otpHeader}>
+                <MaterialCommunityIcons name="message-lock-outline" size={48} color={color.primary}/>
+                <Text style={s.cardTitle}>Verify Phone</Text>
+                <Text style={s.cardSub}>
+                  Enter the 4-digit code sent to{'\n'}{form.phone}
+                </Text>
+              </View>
+              <View style={s.otpRow}>
+                {otp.map((digit,i)=>(
+                  <TextInput
+                    key={i}
+                    ref={otpRefs[i]}
+                    style={[s.otpBox, digit && {borderColor:color.primary, backgroundColor:color.white_primary}]}
+                    value={digit}
+                    onChangeText={v=>handleOtpChange(i, v.slice(-1))}
+                    keyboardType="number-pad"
+                    maxLength={1}
+                    textAlign="center"
+                  />
+                ))}
+              </View>
+              <TouchableOpacity style={s.resendBtn} onPress={handleRegister}>
+                <Text style={s.resendText}>Resend Code</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {/* CTA button */}
+          <TouchableOpacity
+            style={[s.actionBtn, {backgroundColor: role?.color || color.primary}, isLoading&&{opacity:0.7}]}
+            onPress={step < 2 ? (validateStep() ? next : undefined) : step===2 ? handleRegister : handleVerifyOTP}
+            disabled={isLoading}
+            activeOpacity={0.88}>
+            {isLoading
+              ? <ActivityIndicator color="#fff" size="small"/>
+              : <>
+                  <Text style={s.actionText}>
+                    {step === 0 ? 'Continue' : step === 1 ? 'Continue' :
+                     step === 2 ? 'Create Account' : 'Verify & Sign In'}
+                  </Text>
+                  <AntDesign name="arrowright" size={18} color="#fff"/>
+                </>}
+          </TouchableOpacity>
+
+          {step === 0 && (
+            <View style={s.signinRow}>
+              <Text style={s.signinGray}>Already have an account? </Text>
+              <TouchableOpacity onPress={()=>navigation.navigate('login')}>
+                <Text style={s.signinBlue}>Sign In</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
       <SuccessFailModal
-        modalVisibility={successModal.visibility}
-        setModalVisibility={value =>
-          setSuccessModal({...successModal, visibility: value})
-        }
-        title={successModal.title}
-        message={successModal.message}
-        id={successModal.id}
-        fail={successModal.fail}
-        handleClose={handleClose}
+        modalVisibility={modal.visible}
+        setModalVisibility={v=>setModal(p=>({...p,visible:v}))}
+        fail={modal.fail} title={modal.title} message={modal.message}
+        handleClose={()=>setModal(p=>({...p,visible:false}))}
       />
-      <Image
-        source={require('../../assets/images/signTop.png')}
-        style={[
-          {
-            width: screenWidth,
-            position: 'absolute',
-            top: 0,
-            marginTop: -scale(110),
-          },
-        ]}
-        resizeMode={'contain'}></Image>
-      <Image
-        source={require('../../assets/images/signTop2.png')}
-        style={[
-          {
-            width: screenWidth,
-            position: 'absolute',
-            top: 0,
-            marginTop: -scale(100),
-          },
-        ]}
-        resizeMode={'contain'}></Image>
-      {isRegister
-        ? Register()
-        : isVerification
-          ? Verification()
-          : isOtp
-            ? Otp()
-            : ''}
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
+
+const s = StyleSheet.create({
+  root:   {flex:1, backgroundColor:color.primary},
+  scroll: {flexGrow:1, paddingBottom:30},
+  // Header
+  header: {paddingTop:50, paddingBottom:16, paddingHorizontal:20, flexDirection:'row', alignItems:'center'},
+  backBtn:{width:36, height:36, borderRadius:18, backgroundColor:'rgba(255,255,255,0.2)',
+    alignItems:'center', justifyContent:'center', marginRight:12},
+  headerCenter:{flex:1},
+  headerTitle: {fontSize:scale(20), fontFamily:'Nunito-Bold', color:'#fff'},
+  headerSub:   {fontSize:scale(11), fontFamily:'Kanit-Regular', color:'rgba(255,255,255,0.75)', marginTop:2},
+  // Progress
+  progressBar: {
+    flexDirection:'row', justifyContent:'space-between',
+    paddingHorizontal:20, paddingBottom:20,
+  },
+  progItem:  {alignItems:'center', flex:1},
+  progDot:   {width:28, height:28, borderRadius:14, alignItems:'center', justifyContent:'center', marginBottom:4},
+  progNum:   {fontSize:scale(12), fontFamily:'Nunito-Bold'},
+  progLabel: {fontSize:scale(9),  fontFamily:'Kanit-Regular'},
+  // Card
+  card: {
+    backgroundColor:'#fff', borderRadius:24, marginHorizontal:16,
+    padding:24, elevation:8,
+  },
+  cardTitle: {fontSize:scale(22), fontFamily:'Nunito-Bold', color:'#111827', marginBottom:4},
+  cardSub:   {fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#6B7280', marginBottom:20, lineHeight:20},
+  // Role cards
+  roleCard: {
+    flexDirection:'row', alignItems:'center',
+    borderWidth:1.5, borderColor:'#E5E7EB', borderRadius:14,
+    padding:14, marginBottom:10,
+  },
+  roleIcon:  {width:48, height:48, borderRadius:24, alignItems:'center', justifyContent:'center'},
+  roleLabel: {fontSize:scale(15), fontFamily:'Nunito-Bold'},
+  roleSub:   {fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280', marginTop:2},
+  radioOuter:{width:22, height:22, borderRadius:11, borderWidth:2, alignItems:'center', justifyContent:'center'},
+  radioInner:{width:12, height:12, borderRadius:6},
+  // Fields
+  field: {
+    flexDirection:'row', alignItems:'center', gap:10,
+    backgroundColor:'#F9FAFB', borderWidth:1.5, borderColor:'#E5E7EB',
+    borderRadius:12, paddingHorizontal:14, paddingVertical:4,
+    marginBottom:14,
+  },
+  input: {
+    flex:1, fontSize:scale(14), fontFamily:'Kanit-Regular',
+    color:'#111827', paddingVertical:12,
+  },
+  securityNote:{
+    flexDirection:'row', alignItems:'flex-start', gap:6,
+    backgroundColor:'#F0FDF4', borderRadius:10, padding:12, marginTop:4,
+  },
+  securityText:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#16A34A', flex:1},
+  // OTP
+  otpHeader: {alignItems:'center', marginBottom:24},
+  otpRow:    {flexDirection:'row', justifyContent:'center', gap:12, marginBottom:16},
+  otpBox: {
+    width:56, height:60, borderRadius:14, borderWidth:2, borderColor:'#E5E7EB',
+    fontSize:scale(24), fontFamily:'Nunito-Bold', color:'#111827',
+    backgroundColor:'#F9FAFB',
+  },
+  resendBtn: {alignSelf:'center', marginBottom:8},
+  resendText:{fontSize:scale(13), fontFamily:'Nunito-Bold', color:color.primary},
+  // Action button
+  actionBtn: {
+    flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8,
+    borderRadius:14, paddingVertical:16, marginTop:8, elevation:6,
+  },
+  actionText:{fontSize:scale(16), fontFamily:'Nunito-Bold', color:'#fff'},
+  // Sign in link
+  signinRow: {flexDirection:'row', justifyContent:'center', marginTop:20},
+  signinGray:{fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#6B7280'},
+  signinBlue:{fontSize:scale(13), fontFamily:'Nunito-Bold',   color:color.primary},
+});

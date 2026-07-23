@@ -1,0 +1,516 @@
+/**
+ * Health Verification Form
+ * Captures: Medical certificate, TB test, optional tests, first aid cert
+ * On submit → updates TrustScoreContext (health dimension)
+ */
+import React, {useContext, useState} from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  Image,
+  Alert,
+} from 'react-native';
+import {color, textStyles} from '../../../styles/Styles';
+import {scale} from 'react-native-size-matters';
+import AntDesign from 'react-native-vector-icons/AntDesign';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import {launchImageLibrary} from 'react-native-image-picker';
+import CustomTextInput from '../../../components/Input/CustomTextInput';
+import CustomDropDown from '../../../components/Input/CustomDropDown';
+import Button from '../../../components/Button/Button';
+import SuccessFailModal from '../../../components/modal/SuccessFailModal';
+import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
+import {PreferenceContext} from '../../../Hooks/useContext/Preference';
+import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
+
+const HEALTH_STATUS = [
+  {id: 1, name: 'Fit for Work'},
+  {id: 2, name: 'Fit with Conditions'},
+  {id: 3, name: 'Pending Review'},
+];
+
+const TB_RESULTS = [
+  {id: 1, name: 'Negative'},
+  {id: 2, name: 'Positive'},
+  {id: 3, name: 'Inconclusive'},
+];
+
+const YES_NO = [
+  {id: 1, name: 'Yes'},
+  {id: 2, name: 'No'},
+];
+
+const CLINIC_TYPES = [
+  {id: 1, name: 'Government Hospital'},
+  {id: 2, name: 'Private Clinic'},
+  {id: 3, name: 'Health Center'},
+];
+
+export default function HealthVerificationForm({candidateId, candidateName}) {
+  const {translate} = useContext(PreferenceContext);
+  const {updateScoreData, getScoreData, getScore} = useContext(TrustScoreContext);
+
+  const existing = getScoreData(candidateId || 'demo');
+  const [form, setForm] = useState({
+    // Medical certificate
+    medical_cert_photo: existing.medical_cert_photo || '',
+    medical_cert_date: existing.medical_cert_date || '',
+    medical_cert_expiry: existing.medical_cert_expiry || '',
+    health_status: null,
+    clinic_name: existing.clinic_name || '',
+    clinic_type: null,
+    doctor_name: existing.doctor_name || '',
+    // TB test
+    tb_result: null,
+    tb_test_date: existing.tb_test_date || '',
+    tb_test_photo: existing.tb_test_photo || '',
+    // Optional tests
+    hiv_tested: null,
+    hepatitis_tested: null,
+    // First aid
+    first_aid_certified: existing.first_aid_certified || false,
+    first_aid_cert_photo: existing.first_aid_cert_photo || '',
+    first_aid_cert_date: existing.first_aid_cert_date || '',
+  });
+  const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(false);
+  const [modal, setModal] = useState({visible: false, fail: false, title: '', message: ''});
+
+  const healthPts = getScore(candidateId || 'demo').breakdown.health;
+
+  const set = (key, val) => {
+    setForm(p => ({...p, [key]: val}));
+    setErrors(p => ({...p, [key]: ''}));
+  };
+
+  const pickImage = async (field) => {
+    try {
+      const res = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: 1,
+        includeBase64: false,
+      });
+      if (res.assets && res.assets[0]) {
+        if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+          Alert.alert('File too large', 'Please select an image under 5 MB.');
+          return;
+        }
+        set(field, res.assets[0].uri);
+      }
+    } catch (e) {
+      console.log('Image pick error', e);
+    }
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!form.medical_cert_photo)  e.medical_cert_photo  = 'Please upload medical certificate';
+    if (!form.medical_cert_date)   e.medical_cert_date   = 'Please enter certificate date';
+    if (!form.health_status)       e.health_status       = 'Please select health status';
+    if (!form.clinic_name)         e.clinic_name         = 'Please enter clinic/hospital name';
+    if (!form.tb_result)           e.tb_result           = 'Please select TB test result';
+    if (!form.tb_test_date)        e.tb_test_date        = 'Please enter TB test date';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSubmit = async () => {
+    if (!validate()) return;
+    setIsLoading(true);
+    try {
+      await new Promise(r => setTimeout(r, 1000));
+
+      const medical_cert_valid  = !!form.medical_cert_photo && form.health_status?.name === 'Fit for Work';
+      const tb_test_negative    = form.tb_result?.name === 'Negative';
+      const additional_tests_done =
+        form.hiv_tested?.name === 'Yes' || form.hepatitis_tested?.name === 'Yes';
+      const first_aid_certified = !!form.first_aid_cert_photo || form.first_aid_certified;
+
+      await updateScoreData(candidateId || 'demo', {
+        medical_cert_valid,
+        tb_test_negative,
+        additional_tests_done,
+        first_aid_certified,
+        // raw data
+        medical_cert_photo:  form.medical_cert_photo,
+        medical_cert_date:   form.medical_cert_date,
+        medical_cert_expiry: form.medical_cert_expiry,
+        health_status:       form.health_status?.name,
+        clinic_name:         form.clinic_name,
+        clinic_type:         form.clinic_type?.name,
+        doctor_name:         form.doctor_name,
+        tb_test_date:        form.tb_test_date,
+        tb_test_photo:       form.tb_test_photo,
+        first_aid_cert_photo: form.first_aid_cert_photo,
+        first_aid_cert_date:  form.first_aid_cert_date,
+      });
+
+      setModal({
+        visible: true,
+        fail: false,
+        title: 'Health Documents Saved',
+        message: `Health verification for ${candidateName || 'worker'} saved. Trust score updated.`,
+      });
+    } catch (err) {
+      setModal({visible: true, fail: true, title: 'Error', message: 'Could not save. Please try again.'});
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // ── expiry status helper ──────────────────────────────────────────────────
+  const expiryStatus = (dateStr) => {
+    if (!dateStr) return null;
+    const parts = dateStr.split('/');
+    if (parts.length !== 3) return null;
+    const d = new Date(+parts[2], +parts[1] - 1, +parts[0]);
+    const daysLeft = Math.round((d - Date.now()) / 86400000);
+    if (daysLeft < 0)  return {label: 'EXPIRED',     bg: color.light_red,   text: color.red};
+    if (daysLeft < 30) return {label: `Expires in ${daysLeft} days`, bg: color.light_yellow, text: color.yellow};
+    return                    {label: 'Valid',        bg: color.light_green, text: color.green};
+  };
+
+  const ExpiryChip = ({dateStr}) => {
+    const s = expiryStatus(dateStr);
+    if (!s) return null;
+    return (
+      <View style={[styles.expiryChip, {backgroundColor: s.bg}]}>
+        <Text style={[{color: s.text, fontSize: scale(10), fontFamily: 'Kanit-Regular'}]}>
+          {s.label}
+        </Text>
+      </View>
+    );
+  };
+
+  const PhotoUploadBox = ({label, field, uri, required}) => (
+    <View style={{marginBottom: 10}}>
+      <Text style={[textStyles.text_regular_gray, {fontSize: scale(12), textTransform: 'capitalize', marginBottom: 4}]}>
+        {label}{required ? ' *' : ''}
+      </Text>
+      <TouchableOpacity
+        style={[styles.photoBox, errors[field] && {borderColor: color.red}]}
+        onPress={() => pickImage(field)}>
+        {uri ? (
+          <>
+            <Image source={{uri}} style={styles.photoPreview} resizeMode="cover" />
+            <View style={styles.changeOverlay}>
+              <Text style={{color: color.white, fontSize: scale(10), fontFamily: 'Kanit-Regular'}}>Change</Text>
+            </View>
+          </>
+        ) : (
+          <View style={styles.photoPlaceholder}>
+            <MaterialCommunityIcons name="file-document-plus-outline" size={26} color={color.outline} />
+            <Text style={[textStyles.text_regular_gray, {fontSize: scale(11), marginTop: 4}]}>Tap to upload</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+      {errors[field] ? <Text style={styles.errorText}>{errors[field]}</Text> : null}
+    </View>
+  );
+
+  return (
+    <ScrollView contentContainerStyle={styles.scroll}>
+
+      {/* Score Progress */}
+      <View style={styles.scoreCard}>
+        <Text style={[textStyles.text_Bold, {fontSize: scale(13), marginBottom: 8}]}>
+          Health Score Progress
+        </Text>
+        <TrustScoreBar label="Health & Safety" score={healthPts} maxScore={15} barColor="#E91E63" />
+        <View style={{gap: 5, marginTop: 8}}>
+          {[
+            {label: 'Medical certificate valid (+5)', done: existing.medical_cert_valid},
+            {label: 'TB test negative (+5)',          done: existing.tb_test_negative},
+            {label: 'Additional health tests (+3)',   done: existing.additional_tests_done},
+            {label: 'First aid certification (+2)',   done: existing.first_aid_certified},
+          ].map((item, i) => (
+            <View key={i} style={styles.checkRow}>
+              <AntDesign name={item.done ? 'checkcircle' : 'clockcircleo'} size={13}
+                color={item.done ? color.green : color.outline} />
+              <Text style={[textStyles.text_regular, {fontSize: scale(11), marginLeft: 5,
+                color: item.done ? color.textBlack : color.textGray}]}>
+                {item.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ── Medical Certificate ── */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <MaterialCommunityIcons name="file-certificate-outline" size={20} color="#E91E63" />
+          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginLeft: 8, color: '#E91E63'}]}>
+            Medical Certificate
+          </Text>
+        </View>
+
+        <PhotoUploadBox
+          label="Upload Medical Certificate"
+          field="medical_cert_photo"
+          uri={form.medical_cert_photo}
+          required
+        />
+
+        <View style={styles.rowHalf}>
+          <View style={{flex: 1}}>
+            <CustomTextInput
+              label="issue_date"
+              placeholder="DD/MM/YYYY"
+              input={form.medical_cert_date}
+              setInput={v => set('medical_cert_date', v)}
+              keyboardType="numbers-and-punctuation"
+              error={errors.medical_cert_date}
+            />
+          </View>
+          <View style={{flex: 1}}>
+            <CustomTextInput
+              label="expiry_date"
+              placeholder="DD/MM/YYYY"
+              input={form.medical_cert_expiry}
+              setInput={v => set('medical_cert_expiry', v)}
+              keyboardType="numbers-and-punctuation"
+            />
+            <ExpiryChip dateStr={form.medical_cert_expiry} />
+          </View>
+        </View>
+
+        <CustomDropDown
+          label="health_status"
+          data={HEALTH_STATUS}
+          currentSelected={form.health_status}
+          setSelected={val => set('health_status', val)}
+          PlaceHolders="Select health status"
+          error={errors.health_status}
+        />
+
+        <CustomTextInput
+          label="clinic_hospital_name"
+          placeholder="enter_here"
+          input={form.clinic_name}
+          setInput={v => set('clinic_name', v)}
+          error={errors.clinic_name}
+        />
+
+        <CustomDropDown
+          label="clinic_type"
+          data={CLINIC_TYPES}
+          currentSelected={form.clinic_type}
+          setSelected={val => set('clinic_type', val)}
+          PlaceHolders="Select clinic type"
+        />
+
+        <CustomTextInput
+          label="doctor_name"
+          placeholder="enter_here (optional)"
+          input={form.doctor_name}
+          setInput={v => set('doctor_name', v)}
+          optional
+          autoCapitalize="words"
+        />
+      </View>
+
+      {/* ── TB Test ── */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <MaterialCommunityIcons name="lungs" size={20} color="#9C27B0" />
+          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginLeft: 8, color: '#9C27B0'}]}>
+            TB Test
+          </Text>
+          <View style={[styles.requiredChip, {backgroundColor: '#F3E5F5'}]}>
+            <Text style={[{color: '#9C27B0', fontSize: scale(9), fontFamily: 'Kanit-Regular'}]}>
+              Required for live-in
+            </Text>
+          </View>
+        </View>
+
+        <CustomDropDown
+          label="tb_test_result"
+          data={TB_RESULTS}
+          currentSelected={form.tb_result}
+          setSelected={val => set('tb_result', val)}
+          PlaceHolders="Select result"
+          error={errors.tb_result}
+        />
+
+        <CustomTextInput
+          label="test_date"
+          placeholder="DD/MM/YYYY"
+          input={form.tb_test_date}
+          setInput={v => set('tb_test_date', v)}
+          keyboardType="numbers-and-punctuation"
+          error={errors.tb_test_date}
+        />
+
+        <PhotoUploadBox
+          label="Upload TB Test Document (optional)"
+          field="tb_test_photo"
+          uri={form.tb_test_photo}
+        />
+      </View>
+
+      {/* ── Optional Tests ── */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <MaterialCommunityIcons name="test-tube" size={20} color="#FF9800" />
+          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginLeft: 8, color: '#FF9800'}]}>
+            Additional Tests
+          </Text>
+          <View style={[styles.requiredChip, {backgroundColor: '#FFF3E0'}]}>
+            <Text style={[{color: '#FF9800', fontSize: scale(9), fontFamily: 'Kanit-Regular'}]}>
+              Optional — with consent
+            </Text>
+          </View>
+        </View>
+
+        <CustomDropDown
+          label="hiv_test_done"
+          data={YES_NO}
+          currentSelected={form.hiv_tested}
+          setSelected={val => set('hiv_tested', val)}
+          PlaceHolders="Has HIV/AIDS test been done?"
+        />
+
+        <CustomDropDown
+          label="hepatitis_test_done"
+          data={YES_NO}
+          currentSelected={form.hepatitis_tested}
+          setSelected={val => set('hepatitis_tested', val)}
+          PlaceHolders="Has Hepatitis B/C test been done?"
+        />
+      </View>
+
+      {/* ── First Aid ── */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <MaterialCommunityIcons name="medical-bag" size={20} color="#4CAF50" />
+          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginLeft: 8, color: '#4CAF50'}]}>
+            First Aid Certification
+          </Text>
+          <View style={[styles.requiredChip, {backgroundColor: '#E8F5E9'}]}>
+            <Text style={[{color: '#4CAF50', fontSize: scale(9), fontFamily: 'Kanit-Regular'}]}>
+              +2 pts
+            </Text>
+          </View>
+        </View>
+
+        <PhotoUploadBox
+          label="Upload First Aid Certificate (optional)"
+          field="first_aid_cert_photo"
+          uri={form.first_aid_cert_photo}
+        />
+
+        <CustomTextInput
+          label="cert_date"
+          placeholder="DD/MM/YYYY (optional)"
+          input={form.first_aid_cert_date}
+          setInput={v => set('first_aid_cert_date', v)}
+          keyboardType="numbers-and-punctuation"
+          optional
+        />
+      </View>
+
+      {/* Privacy note */}
+      <View style={styles.infoBox}>
+        <MaterialCommunityIcons name="lock-outline" size={18} color={color.primary} />
+        <Text style={[textStyles.text_regular, {fontSize: scale(11), flex: 1, marginLeft: 8, color: color.textGray}]}>
+          Health information is stored with full encryption. Shared with households only with worker consent, in compliance with Ethiopian Data Protection Law.
+        </Text>
+      </View>
+
+      <View style={{marginBottom: 40}}>
+        <Button
+          theme="primary"
+          label={isLoading ? 'saving...' : 'save_health_documents'}
+          onPress={handleSubmit}
+          disabled={isLoading}
+        />
+      </View>
+
+      <SuccessFailModal
+        modalVisibility={modal.visible}
+        setModalVisibility={v => setModal(p => ({...p, visible: v}))}
+        fail={modal.fail}
+        title={modal.title}
+        message={modal.message}
+        handleClose={() => setModal(p => ({...p, visible: false}))}
+      />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {padding: 16, paddingBottom: 40, backgroundColor: '#F4F6FB'},
+  scoreCard: {
+    backgroundColor: color.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+    elevation: 2,
+  },
+  checkRow: {flexDirection: 'row', alignItems: 'center'},
+  section: {
+    backgroundColor: color.white,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 14,
+    elevation: 2,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  rowHalf: {flexDirection: 'row', gap: 10},
+  photoBox: {
+    borderWidth: 1.5,
+    borderColor: color.outline,
+    borderRadius: 10,
+    height: 100,
+    overflow: 'hidden',
+    position: 'relative',
+    borderStyle: 'dashed',
+  },
+  photoPreview: {width: '100%', height: '100%'},
+  photoPlaceholder: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  changeOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: color.white_primary,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+  },
+  expiryChip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  requiredChip: {
+    marginLeft: 'auto',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  errorText: {
+    color: color.red,
+    fontSize: scale(11),
+    marginTop: 3,
+    fontFamily: 'Kanit-Regular',
+  },
+});

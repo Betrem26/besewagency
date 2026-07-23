@@ -2,7 +2,6 @@ import React, { useContext, useState } from 'react'
 import {View, TouchableOpacity, Text, ScrollView, Dimensions} from 'react-native';
 import { color, textStyles } from '../../styles/Styles';
 import { PreferenceContext } from '../../Hooks/useContext/Preference';
-import { transparent } from 'react-native-paper/lib/typescript/styles/themes/v2/colors';
 
 
 function TopFilterMenu({items, width, onSelect, bottomBorder, background, theme,itemDetails}) {
@@ -33,7 +32,7 @@ function TopFilterMenu({items, width, onSelect, bottomBorder, background, theme,
         {items &&
           items.map((item, index) => {
             return (
-              <View>
+              <View key={index}>
                 <TouchableOpacity
                   style={[
                     {
@@ -68,13 +67,11 @@ function TopFilterMenu({items, width, onSelect, bottomBorder, background, theme,
                         : 1,
                     },
                   ]}
-                  onPress={() => Select(index)}
-                  key={index}>
+                  onPress={() => Select(index)}>
                   <Text
                     style={[
                       textStyles.text_regular,
                       {
-                        // color: bottomBorder?color.textBlack:index == selected ? color.white : color.textBlack,
                         color: background
                           ? background == color.primary && index == selected
                             ? color.white

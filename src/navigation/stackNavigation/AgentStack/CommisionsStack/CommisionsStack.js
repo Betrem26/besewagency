@@ -8,7 +8,7 @@ const Stack = createNativeStackNavigator();
 function CommisionsStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
-      <Stack.Screen name="commmision-screen" component={Commisions} />
+      <Stack.Screen name="commission-screen" component={Commisions} />
       <Stack.Screen name="reporte" component={Report} />
       <Stack.Screen name="commission-details" component={CommissionDetails} />
     </Stack.Navigator>

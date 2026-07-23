@@ -1,87 +1,40 @@
-import React, {useContext, useState} from 'react';
-import {
-  View,
-  Button,
-  Image,
-  ScrollView,
-  TextInput,
-  Dimensions,
-  TouchableOpacity,
-  Text,
-  StyleSheet,
-} from 'react-native';
+import React, {useContext, useState, useEffect} from 'react';
+import {View, StyleSheet} from 'react-native';
 import TopNavigationBar from '../../../components/TopNavigation/TopNavigationBar';
 import TopFilterMenu from '../../../components/Menu/TopFilterMenu';
-import {color, textStyles} from '../../../styles/Styles';
-import PercentData from '../../../components/PercentBar/PercentData';
+import {color} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
-import Dashboard from './homeComponents/DashBoard';
-import Employees from './homeComponents/Employees';
+import {PartyContext}      from '../../../Hooks/useContext/PartyContext';
+import {AuthContext}       from '../../../Hooks/useContext/AuthContext';
+import Dashboard  from './homeComponents/DashBoard';
+import Employees  from './homeComponents/Employees';
+import Companies  from './homeComponents/Companies';
 import Companies from './homeComponents/Companies';
-const screenWidth = Dimensions.get('window').width;
-const screenHeight = Dimensions.get('window').height;
 
 function Home({navigation}) {
-      const [filter, setFilter] = useState('overview');
+  const {translate}  = useContext(PreferenceContext);
+  const {partyProfile, companyProfile, getMyPartyProfile, getMyCompany} = useContext(PartyContext);
+  const {userInfo}   = useContext(AuthContext);
+  const [filter, setFilter] = useState('overview');
 
-  const [AccountInfo, setAccountInfo] = useState({
-    account_type: {id: 1, name: 'agency'},
-    agency_name: 'Ethio Agency',
-    phone_number: '+25166554433',
-    region: 'Addis Ababa',
-    city: 'Addis Ababa',
-    liscence: 'image upload',
-    logo: 'profile10.png',
-    liscence_type: {id: 1, name: 'local'},
-    liscence_number: '5124558765',
-    email: 'ethio@gmail.com',
-    password: 'sbbubvsubus',
-    employees: [
-      {
-        id: 1,
-        first_name: 'abebe',
-        last_name: 'teshome',
-        phone_number: '+25166554477',
-        photo: {
-          uri: 'https://img.freepik.com/free-photo/portrait-white-man-isolated_53876-40306.jpg?size=626&ext=jpg&ga=GA1.1.1880011253.1700265600&semt=ais',
-        },
-        address: 'Addis Ababa',
-        id_no: '15465656146',
-        role: {id: 1, name: 'agent'},
-        performance_baseline: {id: 1, name: 'weekly'},
-        target: '10',
-      },
-      {
-        id: 2,
-        first_name: 'abebe',
-        last_name: 'teshome',
-        phone_number: '+25166554477',
-        photo: {
-          uri: 'https://img.freepik.com/free-photo/portrait-white-man-isolated_53876-40306.jpg?size=626&ext=jpg&ga=GA1.1.1880011253.1700265600&semt=ais',
-        },
-        address: 'Addis Ababa',
-        id_no: '15465656146',
-        role: {id: 1, name: 'agent'},
-        performance_baseline: {id: 1, name: 'weekly'},
-        target: '10',
-      },
-      {
-        id: 3,
-        first_name: 'abebe',
-        last_name: 'teshome',
-        phone_number: '+25166554477',
-        photo: {
-          uri: 'https://img.freepik.com/free-photo/portrait-white-man-isolated_53876-40306.jpg?size=626&ext=jpg&ga=GA1.1.1880011253.1700265600&semt=ais',
-        },
-        address: 'Addis Ababa',
-        id_no: '15465656146',
-        role: {id: 1, name: 'agent'},
-        performance_baseline: {id: 1, name: 'weekly'},
-        target: '10',
-      },
-    ],
-  });
+  useEffect(() => {
+    // Load real party profile and company from Party Service API
+    getMyPartyProfile().catch(()=>{});
+    getMyCompany().catch(()=>{});
+  }, []);
+
+  // Build AccountInfo from Party Service data, fallback to userInfo
+  const AccountInfo = {
+    account_type:   {id:1, name: partyProfile?.partyType || 'agency'},
+    agency_name:    companyProfile?.name || partyProfile?.name || userInfo?.agency_name || 'Agency',
+    phone_number:   partyProfile?.phoneNumber || userInfo?.phone_number || '',
+    region:         companyProfile?.region    || partyProfile?.region   || 'Addis Ababa',
+    city:           companyProfile?.city      || partyProfile?.city     || 'Addis Ababa',
+    email:          userInfo?.email || '',
+    logo:           companyProfile?.logo || partyProfile?.profilePicture || null,
+    employees:      [],
+  };
       
   return (
     <View style={[{flex: 1, backgroundColor: color.white}]}>

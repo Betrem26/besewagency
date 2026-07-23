@@ -247,7 +247,7 @@ console.log(vacancyData.company_data_type)
               currentSelected={vacancyData.company_data}
               label={'select_company_data_person'}
               data={allPresonalcompany_datas}
-              onPressAdd={() => navigation.navigate('add-personal-company_data')}
+              onPressAdd={() => navigation.navigate('add-personal-employer')}
               value={vacancyData.company_data}
               setSelected={input => {
                 setvacancyData({...vacancyData, company_data: input});

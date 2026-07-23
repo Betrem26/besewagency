@@ -77,8 +77,7 @@ export default function Boarding({navigation}) {
             label={'next'}
           />
           <Button
-            
-            onPress={() => {accountType && accountType=='agent'?navigation.navigate('agent'):navigation.navigate('employee'), setwellcomeShown(true)}}
+            onPress={() => {setwellcomeShown(true)}}
             btnBG={'transparent'}
             textcolor={color.white}
             label={'skip'}

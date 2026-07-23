@@ -587,7 +587,7 @@ console.log(isLoading);
   );
   const Interviewed = index => {
     if (JobDetail[index].isInterviewd == true) {
-      navigation.navigate('canlist');
+      navigation.navigate('candidate-list');
     } else {
       setShowInterviewPop(true);
     }

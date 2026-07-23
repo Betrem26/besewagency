@@ -2,7 +2,6 @@ import React from 'react';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import LoginStack from '../stackNavigation/authStack/AuthStack';
 
-import WellcomeStack from '../stackNavigation/welcomeScreens/WellcomeStack';
 import {Dimensions, StyleSheet, Text, View} from 'react-native';
 import {color, textStyles} from '../../styles/Styles';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';

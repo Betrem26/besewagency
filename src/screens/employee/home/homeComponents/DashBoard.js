@@ -26,7 +26,7 @@ function Dashboard({navigation, AccountInfo}) {
 
   // const [AccountInfo, setAccountInfo] = useState(route.params.AccountInfo);
   const next = () => {
-    navigation.navigate('profile');
+    try { navigation.navigate('profile'); } catch (_) {}
   };
 
   return (

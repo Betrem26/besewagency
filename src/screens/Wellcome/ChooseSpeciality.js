@@ -120,10 +120,8 @@ export default function ChooseSpeciality({navigation}) {
   const {translate}=useContext(PreferenceContext)
   const [speciality, setSpeciality]=useState('')
   const save = () => {
-
-  setwellcomeShown(true)
-    // login()
-    accountType && accountType=='agent'?navigation.navigate('agent'):navigation.navigate('employee'), setwellcomeShown(true)
+    setwellcomeShown(true);
+    // Navigation handled automatically by TopLevelStack when wellcomeShown changes
   };
   const MainCont = () => {
     const rows = [];

@@ -153,7 +153,7 @@ const notMatched=()=>{
 <View style={{flex:1,flexDirection:'row',marginTop:20,marginLeft:10,maxHeight:40}}>
            <Text style={{fontSize:14,color:'#273469',fontWeight:'500'}}>Customer Service Representative{'\n'}Global Services Inc.</Text>
          <View style={{marginLeft:80}}>
-         <TouchableOpacity onPress={()=>{navigation.navigate('matchint')}}>
+         <TouchableOpacity onPress={()=>{navigation.navigate('matchsecond')}}>
            <Image
            
                   style={
@@ -206,7 +206,7 @@ const notMatched=()=>{
 <View style={{flex:1,flexDirection:'row',marginTop:20,marginLeft:10,maxHeight:40}}>
            <Text style={{fontSize:14,color:'#273469',fontWeight:'500'}}>Customer Service Representative{'\n'}Global Services Inc.</Text>
          <View style={{marginLeft:80}}>
-         <TouchableOpacity  onPress={()=>{navigation.navigate('matchint')}}>
+         <TouchableOpacity  onPress={()=>{navigation.navigate('matchsecond')}}>
            <Image
            
                   style={

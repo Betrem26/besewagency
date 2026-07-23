@@ -1,203 +1,187 @@
-import React,{useContext, useState} from 'react';
+/**
+ * Welcome Screen — Besew Platform
+ * First screen users see — professional, attractive design
+ */
+import React, {useContext, useState} from 'react';
 import {
-  View,
-  Button,
-  ScrollView,
-  Text,
-  ImageBackground,
-  Image,
-  Pressable,
-  TouchableOpacity,
-  Dimensions,
+  View, Text, StyleSheet, TouchableOpacity, Image,
+  Dimensions, StatusBar,
 } from 'react-native';
-import {img} from '../../assets/images/profile10.png';
-import { color, textStyles } from '../../styles/Styles';
+import {color, textStyles} from '../../styles/Styles';
+import {scale} from 'react-native-size-matters';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import AntDesign from 'react-native-vector-icons/AntDesign';
 import {PreferenceContext} from '../../Hooks/useContext/Preference';
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
-import { scale } from 'react-native-size-matters';
 
+const {width, height} = Dimensions.get('window');
 
+const FEATURES = [
+  {icon:'shield-check-outline',          color:'#4CAF50', text:'100% Verified Workers'},
+  {icon:'trending-down',                  color:'#FF9800', text:'70% Lower Broker Fees'},
+  {icon:'clock-fast',                     color:'#3680E1', text:'3–7 Day Placement'},
+  {icon:'file-document-edit-outline',     color:'#9C27B0', text:'Ethiopian Labor Law Contracts'},
+];
 
-
-const screenWidth = Dimensions.get('window').width;
-const screenHeight = Dimensions.get('window').height;
 export default function Wellcome({navigation}) {
-    const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const [langOpen, setLangOpen] = useState(false);
 
-  const logIn = () => {
-    navigation.navigate('login');
-  };
-  const signUp = () => {
-    navigation.navigate('terms');
-  };
- 
-  const [dropLang, setdropLang] = useState(false);
-  const langData = [
-    {name: 'english', code: 'en'},
-    {name: 'amharic', code: 'am'},
-  ];
-
-  const [currentLanguage, setCurrentLanguage] = useState(
-    JSON.parse(language).name,
-  );
-  const changeLan = val => {
-    setdropLang(!dropLang);
-    SetLanguage(JSON.stringify(langData[val]));
-      setCurrentLanguage(langData[val].name);
-  };
+  const langs = [{name:'English', code:'en'}, {name:'አማርኛ', code:'am'}];
+  const currentLang = JSON.parse(language || '{"name":"English","code":"en"}');
 
   return (
-    <ScrollView
-      contentContainerStyle={{flexGrow: 1}}
-      style={{backgroundColor: 'white'}}>
-  
-      <View style={{height: screenHeight, width: screenWidth}}>
-        <Image
-          source={require('../../assets/images/besewLogoBlue.png')}
-          resizeMode="contain"
-          style={{
-            alignSelf: 'center',
-            width: '80%',
-            marginTop: -Dimensions.get('window').height / 2.2,
-          }}
-        />
-      </View>
+    <View style={styles.root}>
+      <StatusBar backgroundColor={color.primary} barStyle="light-content"/>
 
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          alignSelf: 'center',
-          marginBottom: 130,
-        }}>
-        <Text
-          style={[
-            textStyles.text_regular,
-            {
-              alignSelf: 'center',
-              color: '#3680E1',
-              marginTop: 20,
-              textTransform: 'capitalize',
-              fontSize:scale(20)
-            },
-          ]}>
-          {translate('welcome_to_besew')}
-        </Text>
-        <Text
-          style={[
-            textStyles.text_regular,
-            {
-              alignSelf: 'center',
-              fontSize: 16,
-              color: '#30343F',
-              marginTop: 20,
-              textAlign: 'center',
-              textTransform:'capitalize'
-            },
-          ]}>
-          {translate('simplify_your_job_placement_and_manage_your_candidates')}
-        </Text>
-        <Text
-          style={[
-            textStyles.text_regular,
-            {
-              alignSelf: 'center',
+      {/* ── Background header ── */}
+      <View style={styles.headerBg}>
+        {/* Language switcher */}
+        <View style={styles.langWrap}>
+          <TouchableOpacity style={styles.langBtn} onPress={()=>setLangOpen(p=>!p)}>
+            <MaterialCommunityIcons name="translate" size={16} color={color.white}/>
+            <Text style={styles.langText}>{currentLang.name}</Text>
+            <AntDesign name={langOpen?'up':'down'} size={12} color={color.white}/>
+          </TouchableOpacity>
+          {langOpen && (
+            <View style={styles.langDropdown}>
+              {langs.map((l,i)=>(
+                <TouchableOpacity key={i} style={styles.langOption}
+                  onPress={()=>{SetLanguage(JSON.stringify(l)); setLangOpen(false);}}>
+                  <Text style={[styles.langOptionText,
+                    currentLang.code===l.code && {color:color.primary, fontFamily:'Nunito-Bold'}]}>
+                    {l.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
 
-              color: '#30343F',
-              marginTop: 20,
-              textTransform:'capitalize'
-            },
-          ]}>
-          {translate('get_started_now!')}
-        </Text>
-        <TouchableOpacity
-          onPress={logIn}
-          style={{
-            backgroundColor: '#3680E1',
-            paddingVertical: 10,
-            marginVertical: 10,
-            borderWidth: 1,
-            borderRadius: 10,
-            borderColor: color.primary,
-          }}>
-          <Text
-            style={[
-              textStyles.text_regular,
-              {
-                flex: 1,
-                textAlignVertical: 'center',
-                alignSelf: 'center',
-                color: 'white',
-                textTransform: 'capitalize',
-              },
-            ]}>
-            {translate('sign_in')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={signUp}
-          style={{
-            paddingVertical: 10,
-            marginVertical: 10,
-            backgroundColor: 'white',
-            borderWidth: 1,
-            borderRadius: 10,
-            borderColor: color.primary,
-          }}>
-          <Text
-            style={[
-              textStyles.text_regular,
-              {
-                flex: 1,
-                textAlignVertical: 'center',
-                alignSelf: 'center',
-                color: '#3680E1',
-                textTransform: 'capitalize',
-              },
-            ]}>
-            {translate('create_an_account')}
-          </Text>
-        </TouchableOpacity>
-      </View>
-      <View
-        style={[
-          {
-            position: 'absolute',
-            top: 20,
-            right: 20,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => setdropLang(!dropLang)}
-          style={[
-            {padding: 5, flexDirection: 'row', gap: 5, alignItems: 'center'},
-          ]}>
-    <Text style={[{textTransform:"capitalize"}]}>{translate(currentLanguage)}</Text>
-          <FontAwesome
-            name={dropLang ? 'angle-up' : 'angle-down'}
-            size={24}
-            color="black"
+        {/* Logo + brand */}
+        <View style={styles.brandWrap}>
+          <Image
+            source={require('../../assets/images/besewLogo.png')}
+            style={styles.logo}
+            resizeMode="contain"
           />
+          <Text style={styles.brandName}>Besew</Text>
+          <Text style={styles.brandTagline}>Ethiopian Household Worker Platform</Text>
+        </View>
+      </View>
+
+      {/* ── Bottom sheet ── */}
+      <View style={styles.sheet}>
+        <Text style={styles.sheetTitle}>Find Trusted Domestic Workers</Text>
+        <Text style={styles.sheetSub}>
+          Connect verified households, licensed brokers, and skilled domestic workers through one secure platform.
+        </Text>
+
+        {/* Feature chips */}
+        <View style={styles.featuresGrid}>
+          {FEATURES.map((f,i)=>(
+            <View key={i} style={styles.featureChip}>
+              <MaterialCommunityIcons name={f.icon} size={16} color={f.color}/>
+              <Text style={[styles.featureText, {color:f.color}]}>{f.text}</Text>
+            </View>
+          ))}
+        </View>
+
+        {/* CTA buttons */}
+        <TouchableOpacity
+          style={styles.primaryBtn}
+          onPress={()=>navigation.navigate('login')}
+          activeOpacity={0.88}>
+          <Text style={styles.primaryBtnText}>Sign In</Text>
+          <AntDesign name="arrowright" size={18} color={color.white}/>
         </TouchableOpacity>
 
-        {dropLang ? (
-          <View>
-            {langData &&
-              langData.map((lang, index) => {
-                return (
-                  <TouchableOpacity key={index}
-                    onPress={() => {
-                      changeLan(index);
-                    }}
-                    style={[{padding: 5}]}>
-                         <Text>{lang.name=='english'?'English':lang.name=='amharic'?"አማርኛ":null} </Text>
-                  </TouchableOpacity>
-                );
-              })}
-          </View>
-        ) : null}
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          onPress={()=>navigation.navigate('terms')}
+          activeOpacity={0.88}>
+          <Text style={styles.secondaryBtnText}>Create Account</Text>
+        </TouchableOpacity>
+
+        {/* Market stats */}
+        <View style={styles.statsRow}>
+          {[
+            {val:'500K+', label:'Households'},
+            {val:'1M+',   label:'Workers'},
+            {val:'36B ETB', label:'Market Size'},
+          ].map((s,i)=>(
+            <View key={i} style={styles.statItem}>
+              <Text style={styles.statVal}>{s.val}</Text>
+              <Text style={styles.statLabel}>{s.label}</Text>
+            </View>
+          ))}
+        </View>
       </View>
-      {/* </View> */}
-    </ScrollView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {flex:1, backgroundColor:color.primary},
+  // Header background
+  headerBg: {
+    flex:1, backgroundColor:color.primary,
+    alignItems:'center', justifyContent:'center',
+    paddingHorizontal:20,
+  },
+  langWrap:     {position:'absolute', top:50, right:20, zIndex:100},
+  langBtn: {
+    flexDirection:'row', alignItems:'center', gap:4,
+    backgroundColor:'rgba(255,255,255,0.2)',
+    borderRadius:20, paddingHorizontal:12, paddingVertical:6,
+  },
+  langText:     {fontFamily:'Kanit-Regular', fontSize:scale(12), color:color.white},
+  langDropdown: {
+    position:'absolute', top:36, right:0,
+    backgroundColor:color.white, borderRadius:10, elevation:10,
+    minWidth:120, overflow:'hidden',
+  },
+  langOption:     {paddingHorizontal:16, paddingVertical:10, borderBottomWidth:1, borderColor:'#F4F6FB'},
+  langOptionText: {fontFamily:'Kanit-Regular', fontSize:scale(13), color:color.textBlack},
+  brandWrap:      {alignItems:'center'},
+  logo:           {width:scale(90), height:scale(90), marginBottom:8},
+  brandName:      {fontFamily:'Nunito-Bold', fontSize:scale(36), color:color.white},
+  brandTagline:   {fontFamily:'Kanit-Regular', fontSize:scale(13), color:'rgba(255,255,255,0.85)', textAlign:'center'},
+  // Bottom sheet
+  sheet: {
+    backgroundColor:color.white,
+    borderTopLeftRadius:30, borderTopRightRadius:30,
+    padding:28, paddingBottom:40,
+  },
+  sheetTitle: {fontFamily:'Nunito-Bold', fontSize:scale(22), color:color.textBlack, marginBottom:8},
+  sheetSub:   {fontFamily:'Kanit-Regular', fontSize:scale(13), color:color.textGray, lineHeight:20, marginBottom:20},
+  // Features
+  featuresGrid: {flexDirection:'row', flexWrap:'wrap', gap:8, marginBottom:24},
+  featureChip:  {
+    flexDirection:'row', alignItems:'center', gap:5,
+    backgroundColor:'#F4F6FB', borderRadius:20,
+    paddingHorizontal:10, paddingVertical:5,
+  },
+  featureText:  {fontFamily:'Kanit-Regular', fontSize:scale(10)},
+  // Buttons
+  primaryBtn: {
+    flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8,
+    backgroundColor:color.primary, borderRadius:14,
+    paddingVertical:16, marginBottom:12,
+    shadowColor:color.primary, shadowOffset:{width:0,height:4},
+    shadowOpacity:0.3, shadowRadius:8, elevation:6,
+  },
+  primaryBtnText:   {fontFamily:'Nunito-Bold', fontSize:scale(16), color:color.white},
+  secondaryBtn: {
+    borderWidth:2, borderColor:color.primary, borderRadius:14,
+    paddingVertical:14, alignItems:'center', marginBottom:24,
+  },
+  secondaryBtnText: {fontFamily:'Nunito-Bold', fontSize:scale(16), color:color.primary},
+  // Stats
+  statsRow: {
+    flexDirection:'row', justifyContent:'space-around',
+    backgroundColor:'#F4F6FB', borderRadius:14, padding:16,
+  },
+  statItem:  {alignItems:'center'},
+  statVal:   {fontFamily:'Nunito-Bold', fontSize:scale(18), color:color.primary},
+  statLabel: {fontFamily:'Kanit-Regular', fontSize:scale(10), color:color.textGray, marginTop:2},
+});

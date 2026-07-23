@@ -393,8 +393,7 @@ const {translate}=useContext(PreferenceContext)
             <TouchableOpacity
               style={styles.bottomBtn}
               onPress={() => {
-                // setshowAddModal(false), navigation.navigate('postjob');
-                setshowAddModal(false), navigation.navigate('addJob');
+                setshowAddModal(false), navigation.navigate('add-vacancy-details');
 
               }}>
               <FontAwesome name="file-text" size={24} color={color.primary} />

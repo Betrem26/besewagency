@@ -12,8 +12,8 @@ import ChooseSpeciality from '../../../screens/Wellcome/ChooseSpeciality';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import LogIn from '../../../screens/auth/LogIn';
 import Home from '../../../screens/agent/home/Home';
-import HomeStack from '../AgentStack/HomeStack/HomeStack';
-import BottomTabAgent from '../../tabNavigation/BottomTabAgent';
+
+const BottomTabAgent = require('../../tabNavigation/BottomTabAgent').default;
 
 const Stack = createNativeStackNavigator();
 

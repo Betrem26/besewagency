@@ -1,227 +1,194 @@
-import {View, Text, TouchableOpacity, StyleSheet, Image, StatusBar, Dimensions} from 'react-native';
-import React, {useContext, useState, useEffect} from 'react';
+import {
+  View, Text, TouchableOpacity, StyleSheet, Image, StatusBar,
+} from 'react-native';
+import React, {useContext, useState} from 'react';
 import Entypo from 'react-native-vector-icons/Entypo';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import {color, textStyles} from '../../styles/Styles';
 import AvatarCircle from '../Avatar/AvatarCircle';
-// import {AuthContext} from '../../hooks/useContext/AuthContext';
-import FastImage from 'react-native-fast-image';
-import {useNavigation} from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AuthContext } from '../../Hooks/useContext/AuthContext';
-import { scale } from 'react-native-size-matters';
+import {useNavigation, useNavigationState} from '@react-navigation/native';
+import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {scale} from 'react-native-size-matters';
 
 const TopNavigationBar = ({
   backIcon,
   backIconType,
-  backLabel,
-  thirdLabel,
-  thirdIcon,
-  thirdIconType,
   onPressBack,
-  onPressGo,
-  onGoCondition,
-  edit,
-  onPressEdit,
-  onPressDelete,
-  NavigationTitle,
-  IsInventory,
-  IsSetting,
-  Border,
   Background,
-  onPressConfig,
-  employee,
-
+  employee,    // true = employee/household style (light bg, blue icons)
 }) => {
-  const navigation = useNavigation();
-  const {userInfo} = useContext(AuthContext);
-  const [unread_notif_Num, setunread_notif_Num] = useState(2);
+  const navigation  = useNavigation();
+  const {userInfo}  = useContext(AuthContext);
+  const [notifCount] = useState(3);
+
+  // Check registered routes before navigating — prevents crash
+  const routeNames = useNavigationState(state => state?.routeNames || []);
+  const safeNavigate = (screen, params) => {
+    if (routeNames.includes(screen)) {
+      navigation.navigate(screen, params);
+    }
+  };
+
+  const bgColor     = Background ?? (employee ? '#FFFFFF' : color.primary);
+  const iconColor   = employee ? color.primary : '#FFFFFF';
+  const textColor   = employee ? color.textBlack : '#FFFFFF';
 
   return (
-    <View>
-      <View
-        style={{
-          paddingHorizontal: 10,
-          paddingVertical: 10,
-          backgroundColor: Background ? Background : color.primary,
-        }}>
-        <StatusBar
-          backgroundColor={Background ? Background : color.primary}></StatusBar>
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            paddingVertical: 5,
-            width: '100%',
-          }}>
-          <View style={{flexDirection: 'row', justifyContent: 'flex-start'}}>
-            {backIcon ? (
-              <TouchableOpacity onPress={onPressBack}>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                  <Entypo name="chevron-left" size={20} color={'white'} />
-                  <Text style={{color: 'white', fontSize: 18}}>Back</Text>
-                </View>
-              </TouchableOpacity>
-            ) : backIconType ? (
-              backIconType
-            ) : (
-              <View
-                style={{
-                  color: 'white',
-                  fontSize: 22,
-                  fontFamily: 'Nunito',
-                  fontWeight: 700,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                }}>
-                <View style={[{marginLeft: 15, alignItems: 'center'}]}>
-                  {/* <Text style={[textStyles.text_regular,{color:'white'}]}>Ethio</Text> */}
-                  <AvatarCircle
-                    source={{
-                      uri:
-                        userInfo &&
-                        userInfo.profilePicture &&
-                        userInfo.profilePicture !== ''
-                          ? userInfo.profilePicture
-                          : employee
-                          ? 'https://intranet.cares.cam.ac.uk/wp-content/uploads/2018/12/xiaonan.jpg'
-                          : 'https://www.coastkeeper.org/wp-content/uploads/2022/09/Logo-Placeholder-TTC-300x300.png',
-                    }}
-                    size={employee ? 50 : 40}
-                    onPress={() => navigation.navigate('profile')}
-                  />
-                  {employee ? null : (
-                    <Text
-                      style={[
-                        textStyles.text_Bold,
-                        {
-                          color: 'white',
+    <View style={[styles.wrapper, {backgroundColor: bgColor}]}>
+      <StatusBar
+        backgroundColor={bgColor}
+        barStyle={employee ? 'dark-content' : 'light-content'}
+      />
 
-                          textTransform: 'capitalize',
-                        },
-                      ]}>
-                      Ethio
-                    </Text>
-                  )}
-                </View>
-              </View>
-            )}
-          </View>
+      {/* ── Left: Avatar / Back ── */}
+      <View style={styles.left}>
+        {backIcon ? (
+          <TouchableOpacity onPress={onPressBack} style={styles.backBtn}>
+            <Entypo name="chevron-left" size={22} color={iconColor} />
+            <Text style={[textStyles.text_Bold, {color: textColor, fontSize: scale(16)}]}>
+              Back
+            </Text>
+          </TouchableOpacity>
+        ) : backIconType ? (
+          backIconType
+        ) : (
+          <TouchableOpacity
+            onPress={() => safeNavigate('profile')}
+            style={styles.avatarBtn}
+            activeOpacity={0.8}>
+            <AvatarCircle
+              source={{
+                uri: userInfo?.profilePicture && userInfo.profilePicture !== ''
+                  ? userInfo.profilePicture
+                  : employee
+                  ? 'https://intranet.cares.cam.ac.uk/wp-content/uploads/2018/12/xiaonan.jpg'
+                  : 'https://www.coastkeeper.org/wp-content/uploads/2022/09/Logo-Placeholder-TTC-300x300.png',
+              }}
+              size={scale(40)}
+              onPress={() => safeNavigate('profile')}
+            />
+          </TouchableOpacity>
+        )}
+      </View>
 
-          <View style={{flexDirection: 'row'}}>
-            <TouchableOpacity onPress={onPressBack}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                }}>
-                {/* <FastImage
-                  source={require('../../assets/images/whitelogo90.png')}
-                  style={{width: 20, height: 20}}
-                  resizeMode="cover"
-                /> */}
-                <Image
-                  source={
-                    employee
-                      ? require('../../assets/images/besewLogoBlue.png')
-                      : require('../../assets/images/besewLogo.png')
-                  }
-                  resizeMode="contain"
-                  style={{
-                    width: employee ? 60 : 50,
-                    height: employee ? 60 : 50,
-                  }}
-                />
-              </View>
-            </TouchableOpacity>
-          </View>
+      {/* ── Center: Logo + Agency name ── */}
+      <View style={styles.center}>
+        <Image
+          source={
+            employee
+              ? require('../../assets/images/besewLogoBlue.png')
+              : require('../../assets/images/besewLogo.png')
+          }
+          resizeMode="contain"
+          style={styles.logo}
+        />
+        {!employee && userInfo?.agency_name ? (
+          <Text
+            style={[textStyles.text_Bold, {
+              color: '#FFFFFF',
+              fontSize: scale(12),
+              textTransform: 'capitalize',
+              marginTop: 2,
+            }]}
+            numberOfLines={1}>
+            {userInfo.agency_name}
+          </Text>
+        ) : null}
+      </View>
 
-          {employee ? (
-            <View>
-              <TouchableOpacity
-                style={{borderWidth: 0, padding: 3}}
-                onPress={() => navigation.navigate('messages')}>
-                <MaterialCommunityIcons
-                  name="email-outline"
-                  size={35}
-                  color={color.primary}
-                />
-                <View
-                  style={[
-                    styles.counter,
-                    {display: unread_notif_Num > 0 ? 'flex' : 'none'},
-                  ]}>
-                  <Text
-                    style={{
-                      color: color.white,
-
-                      fontSize: 14,
-                      transform: [{translateY: -2}],
-                    }}>
-                    3{/* {unread_notif_Num} */}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View>
-              <TouchableOpacity
-                style={{borderWidth: 0, padding: 3}}
-                onPress={() => navigation.navigate('notification')}>
-                <MaterialCommunityIcons
-                  name="bell-outline"
-                  size={30}
-                  color={color.white}
-                />
-                <View
-                  style={[
-                    styles.counter,
-                    {display: unread_notif_Num > 0 ? 'flex' : 'none'},
-                  ]}>
-                  <Text
-                    style={{
-                      color: color.white,
-
-                      fontSize: 14,
-                      transform: [{translateY: -2}],
-                    }}>
-                    3{/* {unread_notif_Num} */}
-                  </Text>
-                </View>
-              </TouchableOpacity>
+      {/* ── Right: Notification bell ── */}
+      <View style={styles.right}>
+        <TouchableOpacity
+          style={styles.bellBtn}
+          onPress={() => safeNavigate(employee ? 'messages' : 'notification')}>
+          {/* Bell icon */}
+          <MaterialCommunityIcons
+            name={employee ? 'email-outline' : 'bell-outline'}
+            size={scale(26)}
+            color={iconColor}
+          />
+          {/* Badge */}
+          {notifCount > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{notifCount}</Text>
             </View>
           )}
-        </View>
+        </TouchableOpacity>
       </View>
     </View>
   );
 };
-const styles=StyleSheet.create({
-  counter:{
-     width: scale(17),
-                    height: scale(17),
-                    backgroundColor: color.red,
-                   
-                    position: 'absolute',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    right: 0,
-                    top: 2,
-                    borderRadius: 50,
-  }
-})
+
+const styles = StyleSheet.create({
+  wrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: scale(14),
+    paddingVertical: scale(10),
+    minHeight: scale(64),
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+  },
+
+  // Left section — fixed width so center stays centered
+  left: {
+    width: scale(50),
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarBtn: {
+    // Tap target slightly larger than avatar
+  },
+
+  // Center section — takes all available space
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: scale(8),
+  },
+  logo: {
+    width: scale(70),
+    height: scale(36),
+  },
+
+  // Right section — fixed width matching left for symmetry
+  right: {
+    width: scale(50),
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  bellBtn: {
+    padding: scale(4),
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: scale(17),
+    height: scale(17),
+    borderRadius: scale(9),
+    backgroundColor: color.red,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: scale(9),
+    fontFamily: 'Kanit-Regular',
+    lineHeight: scale(12),
+  },
+});
+
 export default TopNavigationBar;
