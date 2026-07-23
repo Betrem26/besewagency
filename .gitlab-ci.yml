@@ -1,0 +1,15 @@
+# Besew Agency — GitLab CI (shell-friendly; no Docker image required)
+stages:
+  - test
+
+lint_and_test:
+  stage: test
+  script:
+    - node -v || true
+    - npm -v || true
+    - npm ci
+    - npm run lint || true
+    - npm test -- --passWithNoTests --ci
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
