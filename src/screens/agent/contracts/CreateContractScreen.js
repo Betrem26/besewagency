@@ -315,7 +315,7 @@ export default function CreateContractScreen({navigation, route}) {
   const StepReview = () => (
     <View>
       <View style={styles.reviewHeader}>
-        <MaterialCommunityIcons name="file-document-check-outline" size={28} color={color.primary} />
+        <MaterialCommunityIcons name="file-check-outline" size={28} color={color.primary} />
         <Text style={[textStyles.text_Bold, {fontSize:scale(16), marginLeft:8, color:color.primary}]}>
           Contract Summary
         </Text>

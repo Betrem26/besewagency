@@ -268,12 +268,16 @@ export const AuthProvider = ({children}) => {
 
   // ── Real API login — Account Service SecureLoginResponseDto ───────────────
   // Body: { email OR phonenumber, password } → { access_token, refresh_token, user }
-  const loginWithAPI = async (identifier, password) => {
+  const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/auth/login';
       const trimmed = String(identifier || '').trim();
-      const isPhone = trimmed.startsWith('+') || /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
+      const forcePhone = options.forcePhone === true;
+      const isPhone =
+        forcePhone ||
+        trimmed.startsWith('+') ||
+        /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
       const body = isPhone
         ? {phonenumber: normalizePhone(trimmed), password}
         : {email: trimmed.toLowerCase(), password};
@@ -319,6 +323,48 @@ export const AuthProvider = ({children}) => {
       return {success: false, message: 'Network error. Please check your connection.'};
     }
   };
+
+  /** Phone + password login (Account API phonenumber field) */
+  const loginWithPhone = async (phone, password) =>
+    loginWithAPI(phone, password, {forcePhone: true});
+
+  /**
+   * Complete Google OAuth after Account Service redirects with JWT.
+   * GET /auth/google → Google → GET /auth/google/callback → frontend URL with tokens
+   */
+  const loginWithGoogleTokens = async ({
+    access_token,
+    refresh_token,
+    user,
+  }) => {
+    if (!access_token) {
+      return {success: false, message: 'Google sign-in did not return an access token.'};
+    }
+    const userObject = user || {};
+    const storedAppRole = await AsyncStorage.getItem('appRole');
+    let appRole = storedAppRole;
+    if (!appRole) {
+      if (userObject.role === 'agency') appRole = 'agent';
+      else if (userObject.role === 'user') appRole = 'household';
+      else appRole = 'agent';
+    }
+    await login({
+      ...userObject,
+      access_token,
+      refresh_token,
+      token: access_token,
+      party_id: userObject.party_id,
+      profile_name: userObject.profile_name,
+      role: userObject.role,
+      status: userObject.status,
+      appRole,
+      account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+    });
+    return {success: true};
+  };
+
+  const GOOGLE_AUTH_URL =
+    'https://account.besewonline.com/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
   // Required: profile_name, password, role (user|agency|employee), country
@@ -423,17 +469,38 @@ const setwellcomeShown = async (val) => {
 };
 
   const logout = async () => {
-    // Immediately update state so UI re-renders to login screen
-    setUserToken(null);
-    setUserInfo(null);
-    setLoggedIn('false');
-    setaccountType(null);
-    setWellcomeShown('false');
-    setIsloading(true);
-
-    // Call real Account Service logout API (invalidates token server-side)
     try {
-      const token = userToken || await AsyncStorage.getItem('userToken');
+      // Capture token before clearing state (for server logout)
+      const token =
+        userToken || (await AsyncStorage.getItem('userToken'));
+      const refreshToken = await AsyncStorage.getItem('refreshToken');
+
+      // Clear auth state first so navigation flips to login immediately
+      setUserToken(null);
+      setUserInfo(null);
+      setUserId(null);
+      setLoggedIn('false');
+      setaccountType(null);
+      setWellcomeShown('false');
+
+      // Persist logged-out state (set false, don't only remove — avoids restore races)
+      await AsyncStorage.multiSet([
+        ['loggedIn', 'false'],
+        ['wellcomeShown', 'false'],
+      ]);
+      await AsyncStorage.multiRemove([
+        'userId',
+        'userInfo',
+        'accountType',
+        'userToken',
+        'refreshToken',
+        'partyId',
+        'partyProfile',
+        'appRole',
+        'pendingRegistration',
+      ]);
+
+      // Server logout — best effort, never block UI
       if (token) {
         fetch(
           REACT_NATIVE_AUTH_LOGOUT || 'https://account.besewonline.com/auth/logout',
@@ -441,31 +508,27 @@ const setwellcomeShown = async (val) => {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              Accept: 'application/json',
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              refresh_token: await AsyncStorage.getItem('refreshToken'),
+              refresh_token: refreshToken || undefined,
             }),
           },
-        ).catch(() => {}); // fire-and-forget — don't block UI
+        ).catch(() => {});
       }
-    } catch (_) {}
-
-    // Clear all persisted auth data
-    await Promise.all([
-      AsyncStorage.removeItem('userId'),
-      AsyncStorage.removeItem('userInfo'),
-      AsyncStorage.removeItem('loggedIn'),
-      AsyncStorage.removeItem('accountType'),
-      AsyncStorage.removeItem('userToken'),
-      AsyncStorage.removeItem('refreshToken'),
-      AsyncStorage.removeItem('partyId'),
-      AsyncStorage.removeItem('partyProfile'),
-      AsyncStorage.removeItem('appRole'),
-      AsyncStorage.removeItem('pendingRegistration'),
-      AsyncStorage.setItem('wellcomeShown', 'false'),
-    ]);
-    setIsloading(false);
+    } catch (e) {
+      // Absolute fallback — still force logged-out UI
+      setLoggedIn('false');
+      setUserToken(null);
+      setUserInfo(null);
+      setaccountType(null);
+      try {
+        await AsyncStorage.setItem('loggedIn', 'false');
+      } catch (_) {}
+    } finally {
+      setIsloading(false);
+    }
   };
   // logout()
 
@@ -473,33 +536,34 @@ const setwellcomeShown = async (val) => {
   const isLoggedIn = async () => {
     try {
       setIsloading(true);
-      let userInfo = await AsyncStorage.getItem('userInfo');
+      let userInfoRaw = await AsyncStorage.getItem('userInfo');
       let userId = await AsyncStorage.getItem('userId');
-      // let userToken = await AsyncStorage.getItem('userToken');
       let accountType = await AsyncStorage.getItem('accountType');
       let wellcomeShown = await AsyncStorage.getItem('wellcomeShown');
       let loggedIn = await AsyncStorage.getItem('loggedIn');
 
+      let userInfo = null;
+      try {
+        userInfo = userInfoRaw ? JSON.parse(userInfoRaw) : null;
+      } catch (_) {
+        userInfo = null;
+      }
 
-      userInfo = JSON.parse(userInfo);
-
-      // Restore all auth state from storage
       setUserId(userId);
-      setUserInfo(userInfo || null);
+      setUserInfo(userInfo);
       setaccountType(accountType || null);
-      // loggedIn: 'true' only if explicitly stored as 'true' AND userInfo exists
       const isActuallyLoggedIn = loggedIn === 'true' && !!userInfo;
       setLoggedIn(isActuallyLoggedIn ? 'true' : 'false');
       setWellcomeShown(wellcomeShown === 'true' ? 'true' : 'false');
 
-      // Restore token
       const token = await AsyncStorage.getItem('userToken');
-      if (token) setUserToken(token);
+      setUserToken(token || null);
 
-   
       setIsloading(false);
     } catch (error) {
       console.log('islogged in error' + error);
+      setLoggedIn('false');
+      setIsloading(false);
     }
   };
 
@@ -516,6 +580,9 @@ const setwellcomeShown = async (val) => {
       value={{
         login,
         loginWithAPI,
+        loginWithPhone,
+        loginWithGoogleTokens,
+        GOOGLE_AUTH_URL,
         registerWithAPI,
         sendOTP,
         verifyOTP,

@@ -261,7 +261,7 @@ export default function HouseholdDashboard({navigation}) {
             {icon:'shield-check-outline',      color:'#4CAF50', text:'100% verified workers — ID, health, references'},
             {icon:'cash-check',                color:'#FF9800', text:'70% lower broker fees (10-15% vs 30-40%)'},
             {icon:'clock-fast',                color:'#3680E1', text:'3–7 day placement (vs 15–30 days)'},
-            {icon:'file-document-check-outline',color:'#9C27B0',text:'Ethiopian Labor Law compliant contracts'},
+            {icon:'file-check-outline',color:'#9C27B0',text:'Ethiopian Labor Law compliant contracts'},
             {icon:'star-circle-outline',       color:'#E91E63', text:'0–100 Trust Score on every worker'},
             {icon:'handshake-outline',         color:'#00897B', text:'300% better retention (12–18 months vs 3–6)'},
           ].map((b,i) => (

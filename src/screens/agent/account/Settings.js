@@ -23,7 +23,7 @@ function Settings({navigation, route}) {
       'Are you sure you want to log out?',
       [
         {text: 'Cancel', style: 'cancel'},
-        {text: 'Log Out', style: 'destructive', onPress: () => logout()},
+        {text: 'Log Out', style: 'destructive', onPress: () => { logout(); }},
       ],
     );
   };
