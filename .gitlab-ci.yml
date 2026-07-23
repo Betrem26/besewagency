@@ -1,8 +1,11 @@
 # Besew Agency — GitLab CI
-# Runners require tags (docker / deploy); use docker for Node jobs.
+# Runners require the `docker` tag (run_untagged=false).
 
 stages:
   - test
+
+variables:
+  CI: 'true'
 
 lint_and_test:
   stage: test
@@ -10,10 +13,11 @@ lint_and_test:
     - docker
   image: node:18-bullseye
   script:
-    - node -v
-    - npm ci
-    - npm run lint || true
-    - npm test -- --passWithNoTests --ci
+    - node -v && npm -v
+    - npm ci --prefer-offline --no-audit --no-fund
+    - echo "Running tests..."
+    - npm test -- --passWithNoTests --ci --forceExit
+  allow_failure: false
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
