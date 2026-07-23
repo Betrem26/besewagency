@@ -15,6 +15,8 @@ import ReferenceSystem      from '../../../screens/agent/references/ReferenceSys
 import DisputeScreen        from '../../../screens/agent/disputes/DisputeScreen';
 import SalaryTrackerScreen  from '../../../screens/agent/payments/SalaryTrackerScreen';
 import AddCandidates        from '../../../screens/agent/candidates/addCandidates/AddCandidates';
+import Candidates            from '../../../screens/agent/candidates/Candidates';
+import Commisions            from '../../../screens/agent/commisions/Commisions';
 import HouseholdRatingScreen from '../../../screens/agent/feedback/HouseholdRatingScreen';
 
 const Stack = createNativeStackNavigator();
@@ -28,6 +30,9 @@ export default function BrokerStack() {
       {/* Global overlays */}
       <Stack.Screen name="broker-requests"     component={BrokerRequestFeed}/>
       <Stack.Screen name="broker-profile"      component={BrokerProfile}/>
+      <Stack.Screen name="broker-candidates"   component={Candidates}/>
+      <Stack.Screen name="broker-commissions"  component={Commisions}/>
+      <Stack.Screen name="broker-contracts"    component={ContractDetailScreen}/>
       <Stack.Screen name="profile"             component={BrokerProfile}/>
       <Stack.Screen name="notification"        component={BrokerRequestFeed}/>
       <Stack.Screen name="broker-add-candidate" component={AddCandidates}/>

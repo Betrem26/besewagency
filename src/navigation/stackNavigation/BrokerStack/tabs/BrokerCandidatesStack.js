@@ -13,6 +13,7 @@ export default function BrokerCandidatesStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown:false}}>
       <Stack.Screen name="broker-cand-home"    component={Candidates}/>
+      <Stack.Screen name="broker-candidates"   component={Candidates}/>
       <Stack.Screen name="broker-add-candidate" component={AddCandidates}/>
       <Stack.Screen name="edit-candidate"      component={EditCandidate}/>
       <Stack.Screen name="trust-score"         component={TrustScoreDashboard}/>

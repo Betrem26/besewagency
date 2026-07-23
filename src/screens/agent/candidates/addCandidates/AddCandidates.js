@@ -141,7 +141,7 @@ function AddCandidates({navigation}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="candidates" />
+      <TransparentNav back backLabel="Register Domestic Worker" />
 
       {/* Step progress bar */}
       <View style={styles.stepBar}>

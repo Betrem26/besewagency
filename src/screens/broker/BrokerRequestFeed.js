@@ -45,8 +45,8 @@ export default function BrokerRequestFeed({navigation}) {
   const {userInfo} = useContext(AuthContext);
   const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META} = useContext(JobRequestContext);
 
-  const brokerId   = userInfo?._id || 'broker_demo';
-  const brokerName = userInfo?.agency_name || 'Demo Broker';
+  const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
+  const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Demo Broker';
 
   const [view, setView]             = useState('list');   // 'list' | 'match' | 'confirm'
   const [selected, setSelected]     = useState(null);     // selected request
@@ -59,15 +59,16 @@ export default function BrokerRequestFeed({navigation}) {
 
   useEffect(() => { loadRequests(brokerId); }, [brokerId]);
 
-  const openReqs   = availableRequests.filter(r => r.status===REQUEST_STATUS.PENDING);
-  const claimedReqs= availableRequests.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
-  const doneReqs   = availableRequests.filter(r => r.agency_id===brokerId &&
+  const openReqs = availableRequests.filter(r => r.status===REQUEST_STATUS.PENDING);
+  const claimedReqs = availableRequests.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
+  const doneReqs = availableRequests.filter(r => r.agency_id===brokerId &&
     [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE].includes(r.status));
+  const awaitingReply = availableRequests.filter(r => r.agency_id===brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status));
 
   const TABS = [
-    {key:'open',    label:`Open (${openReqs.length})`,    data:openReqs},
-    {key:'claimed', label:`Claimed (${claimedReqs.length})`, data:claimedReqs},
-    {key:'done',    label:`Done (${doneReqs.length})`,    data:doneReqs},
+    {key:'open',    label:`Open Requests (${openReqs.length})`,   data:openReqs},
+    {key:'claimed', label:`My Claimed (${claimedReqs.length})`,   data:claimedReqs},
+    {key:'done',    label:`Completed (${doneReqs.length})`,       data:doneReqs},
   ];
   const currentData = TABS.find(t=>t.key===activeTab)?.data || [];
 
@@ -84,7 +85,7 @@ export default function BrokerRequestFeed({navigation}) {
 
   const handleSendProposal = async () => {
     if (!candidate || !proposedSalary) {
-      setModal({visible:true,fail:true,title:'Missing Info',message:'Please select a candidate and enter proposed salary.'});
+      setModal({visible:true,fail:true,title:'Missing Info',message:'Please select a domestic worker and enter proposed salary.'});
       return;
     }
     setLoading(true);
@@ -116,7 +117,7 @@ export default function BrokerRequestFeed({navigation}) {
     const matched = BROKER_CANDIDATES.filter(c=>c.job_types.includes(selected.job_type));
     return (
       <View style={{flex:1,backgroundColor:color.white}}>
-        <TransparentNav back backLabel="requests" title="select_candidate"/>
+        <TransparentNav back backLabel="requests" title="Select Domestic Worker"/>
         <ScrollView contentContainerStyle={styles.scroll}>
           {/* Request summary */}
           <View style={[styles.card,{borderLeftWidth:4,borderLeftColor:color.primary}]}>
@@ -139,7 +140,7 @@ export default function BrokerRequestFeed({navigation}) {
             </Text>
           </View>
 
-          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Verified Candidates</Text>
+          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Verified Domestic Workers</Text>
           {matched.length===0 && (
             <View style={[styles.card,{alignItems:'center',padding:30}]}>
               <Text style={[textStyles.text_regular_gray,{textAlign:'center'}]}>
@@ -148,7 +149,7 @@ export default function BrokerRequestFeed({navigation}) {
               <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('broker-add-candidate')}>
                 <AntDesign name="pluscircleo" size={16} color={color.primary}/>
                 <Text style={[textStyles.text_regular,{color:color.primary,marginLeft:6,fontSize:scale(13)}]}>
-                  Register a Candidate
+                  Register a Domestic Worker
                 </Text>
               </TouchableOpacity>
             </View>
@@ -220,7 +221,7 @@ export default function BrokerRequestFeed({navigation}) {
               </View>
               <View style={{marginTop:10}}>
                 <Button theme="primary"
-                  label={isLoading?'sending...':'send_anonymized_proposal'}
+                  label={isLoading?'Sending...':'Send Worker Proposal to Household'}
                   onPress={handleSendProposal} disabled={isLoading}/>
               </View>
             </View>
@@ -239,8 +240,19 @@ export default function BrokerRequestFeed({navigation}) {
   // ── Request list ────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="home" title="household_requests"/>
+      <TransparentNav back backLabel="home" title="Household Placement Requests"/>
       <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.helperCard}>
+          <View style={{flex:1}}>
+            <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>Broker proposal flow</Text>
+            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),marginTop:3}]}>Claim, match, and send an anonymized proposal. Households will respond from their side.</Text>
+          </View>
+          <View style={styles.helperBadge}>
+            <Text style={[textStyles.text_Bold,{fontSize:scale(12),color:color.primary}]}>{awaitingReply.length}</Text>
+            <Text style={[textStyles.text_regular_gray,{fontSize:scale(9)}]}>Awaiting reply</Text>
+          </View>
+        </View>
+
         {/* Tabs */}
         <View style={styles.tabBar}>
           {TABS.map(t=>(
@@ -256,8 +268,8 @@ export default function BrokerRequestFeed({navigation}) {
           <View style={[styles.card,{alignItems:'center',padding:40}]}>
             <MaterialCommunityIcons name="inbox-outline" size={48} color={color.outline}/>
             <Text style={[textStyles.text_regular_gray,{marginTop:12,textAlign:'center',fontSize:scale(13)}]}>
-              {activeTab==='open' ? 'No open household requests yet. Pull to refresh.' :
-               activeTab==='claimed' ? 'No claimed requests.' : 'No completed requests.'}
+              {activeTab==='open' ? 'No open household placement requests yet. Pull to refresh.' :
+               activeTab==='claimed' ? 'No requests claimed yet.' : 'No completed placements yet.'}
             </Text>
           </View>
         ) : (
@@ -293,7 +305,7 @@ export default function BrokerRequestFeed({navigation}) {
                       onPress={()=>{setSelected(req);handleClaim(req);}}>
                       <MaterialCommunityIcons name="briefcase-plus-outline" size={14} color={color.white}/>
                       <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                        Claim & Match
+                        Claim & Find Worker
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -302,11 +314,25 @@ export default function BrokerRequestFeed({navigation}) {
                       onPress={()=>{setSelected(req);setView('match');}}>
                       <MaterialCommunityIcons name="account-search-outline" size={14} color={color.white}/>
                       <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                        Select Candidate
+                        Select Worker
                       </Text>
                     </TouchableOpacity>
+                  )}                  {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (
+                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
+                      <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
+                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}> 
+                        Proposal sent
+                      </Text>
+                    </View>
                   )}
-                </View>
+                  {isMine && req.status===REQUEST_STATUS.ACTIVE && (
+                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
+                      <MaterialCommunityIcons name="check-decagram-outline" size={14} color={color.green}/>
+                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}> 
+                        Placement active
+                      </Text>
+                    </View>
+                  )}                </View>
               </View>
             );
           })

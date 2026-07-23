@@ -1,6 +1,8 @@
 /**
  * JobRequestContext
- * Agency-Brokerage model: Households NEVER browse candidates directly.
+ * Manages household job requests through the Agency-Brokerage model.
+ * Business Rule: Households NEVER access candidates directly.
+ * All matching goes through licensed Agents/Brokers.
  */
 import React, {createContext, useState, useCallback} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,50 +10,45 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const JobRequestContext = createContext();
 
 export const REQUEST_STATUS = {
-  PENDING:            'pending',
-  ASSIGNED:           'assigned_to_agency',
-  PROPOSAL_SENT:      'proposal_received',
-  MATCH_ACCEPTED:     'match_accepted',
-  INTERVIEW_SCHEDULED:'interview_scheduled',
-  CONTRACT_PENDING:   'contract_pending',
-  ACTIVE:             'active',
-  COMPLETED:          'completed',
-  CANCELLED:          'cancelled',
+  PENDING:          'pending',           // Waiting for agency to pick up
+  ASSIGNED:         'assigned_to_agency', // Agency claimed this request
+  PROPOSAL_SENT:    'proposal_received',  // Agency sent anonymized worker proposal
+  MATCH_ACCEPTED:   'match_accepted',     // Household approved proposal
+  INTERVIEW_SCHEDULED: 'interview_scheduled', // Household requested an interview
+  CONTRACT_PENDING: 'contract_pending',   // Awaiting contract signing
+  ACTIVE:           'active',            // Worker placed, contract signed
+  COMPLETED:        'completed',
+  CANCELLED:        'cancelled',
 };
 
 export const STATUS_META = {
-  [REQUEST_STATUS.PENDING]:             {label:'Pending',            color:'#9E9E9E', bg:'#F5F5F5', icon:'clock-outline',           step:1},
-  [REQUEST_STATUS.ASSIGNED]:            {label:'With Agency',        color:'#FF9800', bg:'#FFF3E0', icon:'briefcase-check-outline', step:2},
-  [REQUEST_STATUS.PROPOSAL_SENT]:       {label:'Proposal Received',  color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',   step:3},
-  [REQUEST_STATUS.MATCH_ACCEPTED]:      {label:'Match Accepted',     color:'#9C27B0', bg:'#F3E5F5', icon:'handshake-outline',       step:4},
-  [REQUEST_STATUS.INTERVIEW_SCHEDULED]: {label:'Interview Scheduled',color:'#00897B', bg:'#E0F2F1', icon:'calendar-clock',          step:5},
-  [REQUEST_STATUS.CONTRACT_PENDING]:    {label:'Contract Pending',   color:'#E91E63', bg:'#FCE4EC', icon:'file-document-outline',   step:6},
-  [REQUEST_STATUS.ACTIVE]:              {label:'Contract Active',    color:'#4CAF50', bg:'#E8F5E9', icon:'check-circle-outline',    step:7},
-  [REQUEST_STATUS.COMPLETED]:           {label:'Completed',          color:'#607D8B', bg:'#ECEFF1', icon:'flag-checkered',          step:8},
-  [REQUEST_STATUS.CANCELLED]:           {label:'Cancelled',          color:'#F44336', bg:'#FFEBEE', icon:'close-circle-outline',    step:0},
+  [REQUEST_STATUS.PENDING]:          {label:'Pending',             color:'#9E9E9E', bg:'#F5F5F5', icon:'clock-outline',             step:1},
+  [REQUEST_STATUS.ASSIGNED]:         {label:'Assigned to Agency',  color:'#FF9800', bg:'#FFF3E0', icon:'briefcase-check-outline',   step:2},
+  [REQUEST_STATUS.PROPOSAL_SENT]:    {label:'Proposal Received',   color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',     step:3},
+  [REQUEST_STATUS.MATCH_ACCEPTED]:   {label:'Match Accepted',      color:'#9C27B0', bg:'#F3E5F5', icon:'handshake-outline',         step:4},
+  [REQUEST_STATUS.INTERVIEW_SCHEDULED]: {label:'Interview Scheduled', color:'#FF9800', bg:'#FFF3E0', icon:'calendar-clock',         step:5},
+  [REQUEST_STATUS.CONTRACT_PENDING]: {label:'Contract Pending',    color:'#E91E63', bg:'#FCE4EC', icon:'file-sign',                 step:6},
+  [REQUEST_STATUS.ACTIVE]:           {label:'Active',              color:'#4CAF50', bg:'#E8F5E9', icon:'check-circle-outline',      step:6},
+  [REQUEST_STATUS.COMPLETED]:        {label:'Completed',           color:'#607D8B', bg:'#ECEFF1', icon:'flag-checkered',            step:7},
+  [REQUEST_STATUS.CANCELLED]:        {label:'Cancelled',           color:'#F44336', bg:'#FFEBEE', icon:'close-circle-outline',      step:0},
 };
 
-/** Primary roles for Ethiopian household market */
 export const JOB_TYPES = [
-  {id:1, name:'Housemaid',        icon:'broom'},
-  {id:2, name:'Nanny',            icon:'baby-face-outline'},
-  {id:3, name:'Cook',             icon:'chef-hat'},
-  {id:4, name:'Elderly Care',     icon:'human-cane'},
-  {id:5, name:'Driver',           icon:'car-outline'},
-  {id:6, name:'Gardener',         icon:'flower-outline'},
-  {id:7, name:'Security Guard',   icon:'shield-account-outline'},
-  {id:8, name:'Cleaner',          icon:'spray-bottle'},
+  {id:1, name:'Housemaid / General Help'},
+  {id:2, name:'Nanny / Childcare'},
+  {id:3, name:'Cook / Chef'},
+  {id:4, name:'Elderly Care'},
+  {id:5, name:'Driver'},
+  {id:6, name:'Gardener'},
+  {id:7, name:'Security Guard'},
+  {id:8, name:'Cleaner'},
 ];
 
 export const ARRANGEMENT_TYPES = [
-  {id:1, name:'Live-in',          desc:'Worker resides at your home'},
-  {id:2, name:'Live-out (Daily)', desc:'Commutes daily'},
-  {id:3, name:'Part-time',        desc:'Fewer than 5 days / week'},
-  {id:4, name:'Full-time',        desc:'Full working week, live-out'},
-];
-
-export const WORKING_DAYS = [
-  'Mon','Tue','Wed','Thu','Fri','Sat','Sun',
+  {id:1, name:'Live-in'},
+  {id:2, name:'Live-out (Daily)'},
+  {id:3, name:'Part-time'},
+  {id:4, name:'Full-time'},
 ];
 
 export const EXPERIENCE_LEVELS = [
@@ -69,269 +66,239 @@ export const LANGUAGE_OPTIONS = [
   {id:5, name:'Somali'},
 ];
 
-export const ADDIS_SUBCITIES = [
-  'Addis Ketema','Akaky Kaliti','Arada','Bole','Gullele',
-  'Kirkos','Kolfe Keranio','Lideta','Nifas Silk-Lafto','Yeka',
-];
-
 const generateRequestId = () =>
   `JR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
 
-const persistHh = (hhId, list) =>
-  AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(list)).catch(() => {});
-
-const persistAvail = (list) =>
-  AsyncStorage.setItem('available_job_requests', JSON.stringify(list)).catch(() => {});
-
 export const JobRequestProvider = ({children}) => {
+  // household requests: { [householdId]: JobRequest[] }
   const [householdRequests, setHouseholdRequests] = useState({});
+  // available requests for agents: JobRequest[]
   const [availableRequests, setAvailableRequests] = useState([]);
 
-  const mapAll = useCallback((updater) => {
-    setAvailableRequests(prev => {
-      const updated = prev.map(updater);
-      persistAvail(updated);
-      return updated;
-    });
+  const syncHouseholdRequests = useCallback((householdId, requests) => {
     setHouseholdRequests(prev => {
-      const next = {};
-      Object.keys(prev).forEach(hhId => {
-        next[hhId] = prev[hhId].map(updater);
-        persistHh(hhId, next[hhId]);
-      });
-      return next;
+      const updated = {...prev, [householdId]: requests};
+      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(() => {});
+      return updated;
     });
   }, []);
 
-  /** POST /household-requests */
+  const syncAvailableRequests = useCallback((requests) => {
+    setAvailableRequests(requests);
+    AsyncStorage.setItem('available_job_requests', JSON.stringify(requests)).catch(() => {});
+  }, []);
+
+  // ── Household: Post new job request ─────────────────────────────────────
   const postJobRequest = useCallback(async (householdId, requestData) => {
     const request = {
-      id: generateRequestId(),
-      household_id: householdId,
+      id:            generateRequestId(),
+      household_id:  householdId,
       ...requestData,
-      status: REQUEST_STATUS.PENDING,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      agency_id: null,
-      agency_name: null,
-      proposal: null,
-      interview: null,
+      status:        REQUEST_STATUS.PENDING,
+      created_at:    new Date().toISOString(),
+      updated_at:    new Date().toISOString(),
+      agency_id:     null,
+      agency_name:   null,
+      proposal:      null,   // anonymized worker profile from agent — NO direct contact
     };
 
+    // Save locally
     setHouseholdRequests(prev => {
       const existing = prev[householdId] || [];
-      const updated = [request, ...existing];
-      persistHh(householdId, updated);
+      const updated  = [request, ...existing];
+      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
       return {...prev, [householdId]: updated};
     });
+
+    // Also add to available pool for agents
     setAvailableRequests(prev => {
       const updated = [request, ...prev];
-      persistAvail(updated);
+      AsyncStorage.setItem('available_job_requests', JSON.stringify(updated)).catch(()=>{});
       return updated;
     });
+
     return request;
   }, []);
 
-  const submitJobRequest = postJobRequest;
-
+  // ── Agent: Claim a request ───────────────────────────────────────────────
   const claimRequest = useCallback(async (requestId, agentId, agencyName) => {
-    mapAll(req =>
-      req.id === requestId
-        ? {
-            ...req,
-            status: REQUEST_STATUS.ASSIGNED,
-            agency_id: agentId,
-            agency_name: agencyName,
-            updated_at: new Date().toISOString(),
-          }
-        : req,
-    );
-  }, [mapAll]);
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status: REQUEST_STATUS.ASSIGNED, agency_id: agentId,
+          agency_name: agencyName, updated_at: new Date().toISOString()}
+      : req;
 
+    setAvailableRequests(prev => prev.map(updateRequest));
+    setHouseholdRequests(prev => {
+      const updated = {};
+      Object.keys(prev).forEach(hhId => {
+        updated[hhId] = prev[hhId].map(updateRequest);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(()=>{});
+      });
+      return updated;
+    });
+  }, []);
+
+  // ── Agent: Send anonymized proposal to household ─────────────────────────
+  // IMPORTANT: proposal contains NO direct contact info — only Trust Score,
+  // verification status, experience summary, and a reference code.
   const sendProposal = useCallback(async (requestId, proposal) => {
     const safeProposal = {
-      id: proposal.id || `PROP-${Date.now().toString(36).toUpperCase()}`,
-      reference_code: proposal.reference_code,
-      job_type: proposal.job_type,
-      experience_summary: proposal.experience_summary,
-      trust_score: proposal.trust_score || 0,
-      trust_tier: proposal.trust_tier || 'Bronze',
-      id_verified: !!proposal.id_verified,
-      health_verified: !!proposal.health_verified,
-      tb_tested: !!proposal.tb_tested,
-      languages: proposal.languages || [],
-      employer_rating: proposal.employer_rating || 0,
-      proposed_salary: proposal.proposed_salary,
-      proposed_start_date: proposal.proposed_start_date,
-      agent_note: proposal.agent_note || '',
-      sent_at: new Date().toISOString(),
-      // NO name, phone, address, photo
+      reference_code:       proposal.reference_code,       // e.g. "CAND-AB123"
+      job_type:             proposal.job_type,
+      experience_summary:   proposal.experience_summary,   // "3 years housekeeping"
+      trust_score:          proposal.trust_score,
+      trust_tier:           proposal.trust_tier,
+      id_verified:          proposal.id_verified,
+      health_verified:      proposal.health_verified,
+      tb_tested:            proposal.tb_tested,
+      languages:            proposal.languages,
+      // ⛔ NO: name, phone, address, photo — these are agent-only
+      proposed_salary:      proposal.proposed_salary,
+      proposed_start_date:  proposal.proposed_start_date,
+      agent_note:           proposal.agent_note,
+      sent_at:              new Date().toISOString(),
     };
-    mapAll(req =>
-      req.id === requestId
-        ? {
-            ...req,
-            status: REQUEST_STATUS.PROPOSAL_SENT,
-            proposal: safeProposal,
-            updated_at: new Date().toISOString(),
-          }
-        : req,
-    );
-  }, [mapAll]);
 
-  /** POST /household-requests/:id/accept-proposal */
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status: REQUEST_STATUS.PROPOSAL_SENT,
+          proposal: safeProposal, updated_at: new Date().toISOString()}
+      : req;
+
+    setAvailableRequests(prev => prev.map(updateRequest));
+    setHouseholdRequests(prev => {
+      const updated = {};
+      Object.keys(prev).forEach(hhId => {
+        updated[hhId] = prev[hhId].map(updateRequest);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(()=>{});
+      });
+      return updated;
+    });
+  }, []);
+
+  // ── Household: Accept proposal ───────────────────────────────────────────
   const acceptProposal = useCallback(async (requestId, householdId) => {
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status: REQUEST_STATUS.MATCH_ACCEPTED, updated_at: new Date().toISOString()}
+      : req;
+
     setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(req =>
-        req.id === requestId
-          ? {...req, status: REQUEST_STATUS.MATCH_ACCEPTED, updated_at: new Date().toISOString()}
-          : req,
-      );
-      persistHh(householdId, requests);
+      const requests = (prev[householdId] || []).map(updateRequest);
+      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
       return {...prev, [householdId]: requests};
     });
-    setAvailableRequests(prev => {
-      const updated = prev.map(req =>
-        req.id === requestId
-          ? {...req, status: REQUEST_STATUS.MATCH_ACCEPTED, updated_at: new Date().toISOString()}
-          : req,
-      );
-      persistAvail(updated);
-      return updated;
-    });
+    setAvailableRequests(prev => prev.map(updateRequest));
   }, []);
 
-  const rejectProposal = useCallback(async (requestId, householdId) => {
-    setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(req =>
-        req.id === requestId
-          ? {
-              ...req,
-              status: REQUEST_STATUS.ASSIGNED,
-              proposal: null,
-              updated_at: new Date().toISOString(),
-            }
-          : req,
-      );
-      persistHh(householdId, requests);
-      return {...prev, [householdId]: requests};
-    });
-    setAvailableRequests(prev => {
-      const updated = prev.map(req =>
-        req.id === requestId
-          ? {
-              ...req,
-              status: REQUEST_STATUS.ASSIGNED,
-              proposal: null,
-              updated_at: new Date().toISOString(),
-            }
-          : req,
-      );
-      persistAvail(updated);
-      return updated;
-    });
-  }, []);
-
-  /** Update a single request status across household + available pools */
-  const updateRequestStatus = useCallback(async (requestId, status, extra = {}) => {
-    mapAll(req =>
-      req.id === requestId
-        ? {...req, status, ...extra, updated_at: new Date().toISOString()}
-        : req,
-    );
-  }, [mapAll]);
-
+  // ── Household: Schedule interview after acceptance ─────────────────────
   const scheduleInterview = useCallback(async (requestId, householdId, interview) => {
-    const payload = {
-      scheduled_at: interview?.scheduled_at || new Date().toISOString(),
-      location: interview?.location || 'Via licensed broker',
-      note: interview?.note || 'Broker will coordinate the meeting.',
-    };
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status: REQUEST_STATUS.INTERVIEW_SCHEDULED, interview, updated_at: new Date().toISOString()}
+      : req;
+
     setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(req =>
-        req.id === requestId
-          ? {
-              ...req,
-              status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
-              interview: payload,
-              updated_at: new Date().toISOString(),
-            }
-          : req,
-      );
-      persistHh(householdId, requests);
+      const requests = (prev[householdId] || []).map(updateRequest);
+      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
       return {...prev, [householdId]: requests};
     });
-    setAvailableRequests(prev => {
-      const updated = prev.map(req =>
-        req.id === requestId
-          ? {
-              ...req,
-              status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
-              interview: payload,
-              updated_at: new Date().toISOString(),
-            }
-          : req,
-      );
-      persistAvail(updated);
-      return updated;
-    });
+    setAvailableRequests(prev => prev.map(updateRequest));
   }, []);
 
-  /** GET /household-requests/:household_id */
+  // ── Household: Reject proposal ───────────────────────────────────────────
+  const rejectProposal = useCallback(async (requestId, householdId) => {
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status: REQUEST_STATUS.ASSIGNED,
+          proposal: null, updated_at: new Date().toISOString()}
+      : req;
+
+    setHouseholdRequests(prev => {
+      const requests = (prev[householdId] || []).map(updateRequest);
+      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
+      return {...prev, [householdId]: requests};
+    });
+    setAvailableRequests(prev => prev.map(updateRequest));
+  }, []);
+
+  const getRequestById = useCallback((householdId, requestId) => {
+    const list = householdRequests[householdId] || [];
+    return list.find(req => req.id === requestId) || null;
+  }, [householdRequests]);
+
   const fetchHouseholdRequests = useCallback(async (householdId) => {
     try {
       const raw = await AsyncStorage.getItem(`job_requests_${householdId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
+        syncHouseholdRequests(householdId, parsed);
+      }
+    } catch (_) {}
+  }, [syncHouseholdRequests]);
+
+  // ── Update request status (broker: contract_pending, active, etc.) ───────
+  const updateRequestStatus = useCallback(async (requestId, status) => {
+    const updateRequest = (req) => req.id === requestId
+      ? {...req, status, updated_at: new Date().toISOString()}
+      : req;
+
+    setAvailableRequests(prev => {
+      const updated = prev.map(updateRequest);
+      AsyncStorage.setItem('available_job_requests', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+    setHouseholdRequests(prev => {
+      const updated = {};
+      Object.keys(prev).forEach(hhId => {
+        updated[hhId] = prev[hhId].map(updateRequest);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(() => {});
+      });
+      return updated;
+    });
+  }, []);
+
+  const getBrokerRequests = useCallback(
+    (brokerId) => availableRequests.filter(r => r.agency_id === brokerId),
+    [availableRequests],
+  );
+
+  // ── Load from storage ────────────────────────────────────────────────────
+  const loadRequests = useCallback(async (householdId) => {
+    try {
+      const raw = await AsyncStorage.getItem(`job_requests_${householdId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
         setHouseholdRequests(prev => ({...prev, [householdId]: parsed}));
-        return parsed;
       }
       const avail = await AsyncStorage.getItem('available_job_requests');
       if (avail) setAvailableRequests(JSON.parse(avail));
-      return [];
-    } catch {
-      return [];
-    }
+    } catch (_) {}
   }, []);
-
-  const loadRequests = fetchHouseholdRequests;
 
   const getHouseholdRequests = useCallback(
     (householdId) => householdRequests[householdId] || [],
     [householdRequests],
   );
 
-  const getRequestById = useCallback(
-    (householdId, requestId) =>
-      (householdRequests[householdId] || []).find(r => r.id === requestId) || null,
-    [householdRequests],
-  );
-
   return (
-    <JobRequestContext.Provider
-      value={{
-        postJobRequest,
-        submitJobRequest,
-        claimRequest,
-        sendProposal,
-        acceptProposal,
-        rejectProposal,
-        updateRequestStatus,
-        scheduleInterview,
-        loadRequests,
-        fetchHouseholdRequests,
-        getHouseholdRequests,
-        getRequestById,
-        availableRequests,
-        REQUEST_STATUS,
-        STATUS_META,
-        JOB_TYPES,
-        ARRANGEMENT_TYPES,
-        WORKING_DAYS,
-        EXPERIENCE_LEVELS,
-        LANGUAGE_OPTIONS,
-        ADDIS_SUBCITIES,
-      }}>
+    <JobRequestContext.Provider value={{
+      postJobRequest,
+      claimRequest,
+      sendProposal,
+      acceptProposal,
+      rejectProposal,
+      updateRequestStatus,
+      getBrokerRequests,
+      loadRequests,
+      getHouseholdRequests,
+      getRequestById,
+      fetchHouseholdRequests,
+      scheduleInterview,
+      availableRequests,
+      REQUEST_STATUS,
+      STATUS_META,
+      JOB_TYPES,
+      ARRANGEMENT_TYPES,
+      EXPERIENCE_LEVELS,
+      LANGUAGE_OPTIONS,
+    }}>
       {children}
     </JobRequestContext.Provider>
   );

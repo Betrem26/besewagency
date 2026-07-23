@@ -571,35 +571,40 @@ const setwellcomeShown = async (val) => {
   };
 
   const logout = async () => {
-    try {
-      // Capture token before clearing state (for server logout)
-      const token =
-        userToken || (await AsyncStorage.getItem('userToken'));
-      const refreshToken = await AsyncStorage.getItem('refreshToken');
-
-      // Clear auth state first so navigation flips to login immediately
+    setIsloading(true);
+    const clearAuthState = () => {
       setUserToken(null);
       setUserInfo(null);
       setUserId(null);
       setLoggedIn('false');
       setaccountType(null);
       setWellcomeShown('false');
+    };
 
-      // Persist logged-out state (set false, don't only remove — avoids restore races)
-      await AsyncStorage.multiSet([
-        ['loggedIn', 'false'],
-        ['wellcomeShown', 'false'],
-      ]);
-      await AsyncStorage.multiRemove([
-        'userId',
-        'userInfo',
-        'accountType',
-        'userToken',
-        'refreshToken',
-        'partyId',
-        'partyProfile',
-        'appRole',
-        'pendingRegistration',
+    try {
+      // Capture token before clearing state (for server logout)
+      const token = userToken || (await AsyncStorage.getItem('userToken').catch(() => null));
+      const refreshToken = await AsyncStorage.getItem('refreshToken').catch(() => null);
+
+      // Clear auth state first so the app immediately falls back to the auth stack.
+      clearAuthState();
+
+      await Promise.allSettled([
+        AsyncStorage.multiSet([
+          ['loggedIn', 'false'],
+          ['wellcomeShown', 'false'],
+        ]),
+        AsyncStorage.multiRemove([
+          'userId',
+          'userInfo',
+          'accountType',
+          'userToken',
+          'refreshToken',
+          'partyId',
+          'partyProfile',
+          'appRole',
+          'pendingRegistration',
+        ]),
       ]);
 
       // Server logout — best effort, never block UI
@@ -619,15 +624,15 @@ const setwellcomeShown = async (val) => {
           },
         ).catch(() => {});
       }
+
+      return true;
     } catch (e) {
       // Absolute fallback — still force logged-out UI
-      setLoggedIn('false');
-      setUserToken(null);
-      setUserInfo(null);
-      setaccountType(null);
+      clearAuthState();
       try {
         await AsyncStorage.setItem('loggedIn', 'false');
       } catch (_) {}
+      return false;
     } finally {
       setIsloading(false);
     }

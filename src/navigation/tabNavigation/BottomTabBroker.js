@@ -37,12 +37,12 @@ export default function BottomTabBroker() {
             label="Home" focused={focused}/>)}}/>
       <Tab.Screen name="broker-req-tab" component={BrokerRequestsStack}
         options={{tabBarIcon:({focused})=>(
-          <NavItem icon={<MaterialCommunityIcons name="inbox-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
-            label="Requests" focused={focused}/>)}}/>
+          <NavItem icon={<MaterialCommunityIcons name="home-search-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
+            label="HH Requests" focused={focused}/>)}}/>
       <Tab.Screen name="broker-cand-tab" component={BrokerCandidatesStack}
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="account-group-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
-            label="Candidates" focused={focused}/>)}}/>
+            label="My Workers" focused={focused}/>)}}/>
       <Tab.Screen name="broker-cont-tab" component={BrokerContractsStack}
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="cash-check" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}

@@ -15,29 +15,24 @@ import {PartyContext} from '../../Hooks/useContext/PartyContext';
 
 const QUICK_ACTIONS = [
   // ── Core broker workflow ─────────────────────────────────────────────
-  {label:'Job Requests',    icon:'inbox-outline',             color:'#3680E1', bg:'#E3F2FD', route:'broker-requests'},
-  {label:'My Candidates',   icon:'account-group-outline',     color:'#9C27B0', bg:'#F3E5F5', route:'broker-candidates'},
-  {label:'Add Candidate',   icon:'account-plus-outline',      color:'#4CAF50', bg:'#E8F5E9', route:'broker-add-candidate'},
-  {label:'Commissions',     icon:'cash-check',                color:'#E91E63', bg:'#FCE4EC', route:'broker-commissions'},
-  // ── Candidate verification & management (moved from Agent) ───────────
-  {label:'Trust Score',     icon:'shield-star-outline',       color:'#3680E1', bg:'#E3F2FD', route:'trust-score'},
-  {label:'Verify ID',       icon:'card-account-details-outline', color:'#9C27B0', bg:'#F3E5F5', route:'worker-verification'},
-  {label:'Health Docs',     icon:'heart-pulse',               color:'#E91E63', bg:'#FCE4EC', route:'health-verification'},
-  {label:'References',      icon:'account-multiple-check',    color:'#FF9800', bg:'#FFF3E0', route:'references'},
-  {label:'Ratings',         icon:'star-circle-outline',       color:'#4CAF50', bg:'#E8F5E9', route:'feedback-history'},
-  {label:'Contract',        icon:'file-document-outline',     color:'#673AB7', bg:'#EDE7F6', route:'create-contract'},
-  {label:'Salary',          icon:'cash-multiple',             color:'#00897B', bg:'#E0F2F1', route:'salary-tracker'},
-  {label:'Dispute',         icon:'alert-circle-outline',      color:'#F44336', bg:'#FFEBEE', route:'dispute'},
-  {label:'Training',        icon:'school-outline',            color:'#FF7043', bg:'#FBE9E7', route:'training'},
-  {label:'Household Req.',  icon:'home-search-outline',       color:'#5C6BC0', bg:'#E8EAF6', route:'household-requests'},
+  {label:'Household Requests',    icon:'home-search-outline',       color:'#3680E1', bg:'#E3F2FD', route:'broker-requests'},
+  {label:'My Workers',            icon:'account-group-outline',     color:'#9C27B0', bg:'#F3E5F5', route:'broker-candidates'},
+  {label:'Register Worker',       icon:'account-plus-outline',      color:'#4CAF50', bg:'#E8F5E9', route:'broker-add-candidate'},
+  {label:'Commissions',           icon:'cash-check',                color:'#E91E63', bg:'#FCE4EC', route:'broker-commissions'},
+  // ── Worker verification & management ────────────────────────────────
+  {label:'Trust Score',           icon:'shield-star-outline',       color:'#3680E1', bg:'#E3F2FD', route:'trust-score'},
+  {label:'Verify National ID',    icon:'card-account-details-outline', color:'#9C27B0', bg:'#F3E5F5', route:'worker-verification'},
+  {label:'Health Documents',      icon:'heart-pulse',               color:'#E91E63', bg:'#FCE4EC', route:'health-verification'},
+  {label:'Worker References',     icon:'account-multiple-check',    color:'#FF9800', bg:'#FFF3E0', route:'references'},
+  {label:'Feedback & Ratings',    icon:'star-circle-outline',       color:'#4CAF50', bg:'#E8F5E9', route:'feedback-history'},
+  {label:'Employment Contract',   icon:'file-document-outline',     color:'#673AB7', bg:'#EDE7F6', route:'create-contract'},
+  {label:'Salary Tracker',        icon:'cash-multiple',             color:'#00897B', bg:'#E0F2F1', route:'salary-tracker'},
+  {label:'Dispute Resolution',    icon:'alert-circle-outline',      color:'#F44336', bg:'#FFEBEE', route:'dispute'},
+  {label:'Worker Training',       icon:'school-outline',            color:'#FF7043', bg:'#FBE9E7', route:'training'},
 ];
 
-// Demo broker stats
 const STATS = {
-  open_requests:  5,
-  my_candidates:  23,
-  active_placements: 8,
-  pending_proposals: 3,
+  my_candidates: 23,
   commission_month: 24000,
 };
 
@@ -47,26 +42,30 @@ export default function BrokerDashboard({navigation}) {
   const {getMyPartyProfile, getMyCompany, partyProfile} = useContext(PartyContext);
   const [refreshing, setRefreshing] = useState(false);
 
+  const brokerId = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
   const brokerName = partyProfile?.name || partyProfile?.agencyName ||
-                     userInfo?.agency_name || 'Demo Broker';
-  const openReqs   = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+                     userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Demo Broker';
+  const openReqs = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+  const claimedReqs = availableRequests.filter(r => r.agency_id === brokerId && r.status === REQUEST_STATUS.ASSIGNED).length;
+  const pendingProposals = availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status)).length;
+  const activePlacements = availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
 
   useEffect(() => {
     let mounted = true;
     const load = async () => {
       if (mounted) {
-        loadRequests('broker_demo');
+        loadRequests(brokerId);
         try { await getMyPartyProfile(); } catch(_) {}
         try { await getMyCompany(); } catch(_) {}
       }
     };
     load();
     return () => { mounted = false; };
-  }, []); // run once on mount
+  }, [brokerId, getMyPartyProfile, getMyCompany, loadRequests]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadRequests('broker_demo');
+    await loadRequests(brokerId);
     setRefreshing(false);
   };
 
@@ -99,7 +98,7 @@ export default function BrokerDashboard({navigation}) {
             onPress={()=>navigation.navigate('broker-requests')}>
             <MaterialCommunityIcons name="bell-ring" size={22} color={color.white}/>
             <Text style={[textStyles.text_Bold,{color:color.white,fontSize:scale(14),flex:1,marginLeft:10}]}>
-              {openReqs} new household request{openReqs>1?'s':''} available!
+              {openReqs} new household placement request{openReqs>1?'s':''} waiting!
             </Text>
             <AntDesign name="arrowright" size={18} color={color.white}/>
           </TouchableOpacity>
@@ -108,10 +107,10 @@ export default function BrokerDashboard({navigation}) {
         {/* Stats */}
         <View style={styles.statsRow}>
           {[
-            {label:'Open Requests',    val:openReqs||STATS.open_requests,       color:'#3680E1', icon:'inbox-outline'},
-            {label:'My Candidates',    val:STATS.my_candidates,                  color:'#9C27B0', icon:'account-group-outline'},
-            {label:'Active Placements',val:STATS.active_placements,              color:color.green,icon:'check-circle-outline'},
-            {label:'Pending Proposals',val:STATS.pending_proposals,              color:'#FF9800', icon:'clock-outline'},
+            {label:'Open Requests',      val:openReqs,       color:'#3680E1', icon:'home-search-outline'},
+            {label:'Claimed Requests',   val:claimedReqs,    color:'#9C27B0', icon:'briefcase-check-outline'},
+            {label:'Active Placements',  val:activePlacements, color:color.green, icon:'check-circle-outline'},
+            {label:'Pending Proposals',  val:pendingProposals, color:'#FF9800', icon:'clock-outline'},
           ].map((s,i)=>(
             <View key={i} style={[styles.statBox,{borderTopColor:s.color}]}>
               <MaterialCommunityIcons name={s.icon} size={18} color={s.color}/>
@@ -152,6 +151,27 @@ export default function BrokerDashboard({navigation}) {
               </Text>
             </TouchableOpacity>
           ))}
+        </View>
+
+        <View style={styles.pipelineCard}>
+          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+            <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>Proposal Pipeline</Text>
+            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>Live status</Text>
+          </View>
+          <View style={styles.pipelineRow}>
+            <View style={styles.pipelineItem}>
+              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:color.primary}]}>{openReqs}</Text>
+              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>New requests</Text>
+            </View>
+            <View style={styles.pipelineItem}>
+              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:'#9C27B0'}]}>{claimedReqs}</Text>
+              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>Claimed</Text>
+            </View>
+            <View style={styles.pipelineItem}>
+              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:'#FF9800'}]}>{pendingProposals}</Text>
+              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>Awaiting reply</Text>
+            </View>
+          </View>
         </View>
 
         {/* Value proposition */}
@@ -198,6 +218,9 @@ const styles = StyleSheet.create({
   actionsGrid: {flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:16},
   actionTile: {width:'30%',alignItems:'center',paddingVertical:14,
     borderRadius:12,borderWidth:1,borderColor:'rgba(0,0,0,0.06)'},
+  pipelineCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2,marginBottom:14},
+  pipelineRow: {flexDirection:'row',marginTop:10,gap:8},
+  pipelineItem: {flex:1,backgroundColor:'#F4F6FB',borderRadius:10,padding:10,alignItems:'center'},
   valueCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2},
   valueRow:  {flexDirection:'row',alignItems:'center',marginBottom:10},
   valueIcon: {width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},
