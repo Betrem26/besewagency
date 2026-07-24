@@ -33,10 +33,11 @@ function StarPicker({value, onChange}) {
 export default function ActiveContractDetails({navigation, route}) {
   const {contractId, workerId, workerName, householdId} = route.params || {};
   const {userInfo} = useContext(AuthContext);
-  const {getContract, submitContractSignature, contracts} = useContext(ContractContext);
+  const {getContract, submitContractSignature, submitContractRating, contracts} =
+    useContext(ContractContext);
   const {submitHouseholdFeedback} = useContext(FeedbackContext);
 
-  const hhId = householdId || userInfo?._id || userInfo?.party_id || 'demo_hh';
+  const hhId = householdId || userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
   const contract =
     (contractId && getContract?.(contractId)) ||
     Object.values(contracts || {}).find(c => c.household_id === hhId && c.status === 'active') ||
@@ -95,14 +96,20 @@ export default function ActiveContractDetails({navigation, route}) {
     }
     setSaving(true);
     const avg = (ratings.punctuality + ratings.honesty + ratings.work_quality) / 3;
-    await submitHouseholdFeedback(workerId || contract?.worker_id || 'matched_worker', {
+    const payload = {
       punctuality: ratings.punctuality,
       honesty: ratings.honesty,
       work_quality: ratings.work_quality,
       overall: avg,
       month: new Date().toLocaleString('en', {month: 'short'}),
+    };
+    if (contract?.id) {
+      await submitContractRating(contract.id, payload);
+    }
+    await submitHouseholdFeedback(workerId || contract?.worker_id || 'matched_worker', {
+      ...payload,
       household_id: hhId,
-      household_name: userInfo?.agency_name || 'Household',
+      household_name: userInfo?.agency_name || userInfo?.profile_name || 'Household',
       worker_name: workerName || contract?.worker_name || 'Worker',
     });
     setSaving(false);
@@ -114,7 +121,12 @@ export default function ActiveContractDetails({navigation, route}) {
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={s.header}>
-        <TouchableOpacity style={s.hBack} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.hBack}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>

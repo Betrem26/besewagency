@@ -33,6 +33,7 @@ export default function ContractScreen({navigation, route}) {
     getContract,
     saveContract,
     submitContractSignature,
+    payCommission,
     contracts,
   } = useContext(ContractContext);
   const {getRequestById, updateRequestStatus} = useContext(JobRequestContext);
@@ -145,27 +146,39 @@ export default function ContractScreen({navigation, route}) {
   const onPayCommission = (provider) => {
     Alert.alert(
       `${provider} payment`,
-      `Pay broker commission of ${Number(terms.commission).toLocaleString()} ETB.\n\nThis is a placeholder for ${provider} / Chapa API integration.`,
+      `Pay broker commission of ${Number(terms.commission).toLocaleString()} ETB via ${provider} sandbox.`,
       [
         {text: 'Cancel', style: 'cancel'},
         {
-          text: 'Simulate success',
+          text: 'Pay now',
           onPress: async () => {
             setPaying(true);
-            const c = await ensureContract();
-            await saveContract({
-              ...c,
-              broker_commission_paid: true,
-              broker_commission_provider: provider,
-              broker_commission_paid_at: new Date().toISOString(),
-            });
-            setLocalContract(prev => ({
-              ...(prev || c),
-              broker_commission_paid: true,
-              broker_commission_provider: provider,
-            }));
-            setPaying(false);
-            Alert.alert('Payment recorded', `${provider} escrow placeholder completed.`);
+            try {
+              const c = await ensureContract();
+              const res = await payCommission(c.id, {
+                provider,
+                amount: Number(terms.commission) || c.broker_commission_etb,
+              });
+              if (res.success) {
+                setLocalContract(prev => ({
+                  ...(prev || c),
+                  ...(res.data || {}),
+                  broker_commission_paid: true,
+                  broker_commission_provider: provider,
+                  payment_ref: res.payment_ref,
+                }));
+                Alert.alert(
+                  'Payment recorded',
+                  res.payment_ref
+                    ? `Ref: ${res.payment_ref}`
+                    : `${provider} commission paid.`,
+                );
+              } else {
+                Alert.alert('Payment failed', res.message || 'Try again.');
+              }
+            } finally {
+              setPaying(false);
+            }
           },
         },
       ],
@@ -176,7 +189,12 @@ export default function ContractScreen({navigation, route}) {
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={s.header}>
-        <TouchableOpacity style={s.hBack} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.hBack}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>

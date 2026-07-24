@@ -12,11 +12,12 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {color} from '../../styles/Styles';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {ContractContext} from '../../Hooks/useContext/ContractContext';
 
 const CATEGORIES = [
   {id: 'payment', label: 'Payment / salary', icon: 'cash-remove'},
-  {id: 'conduct', label: 'Misconduct', icon: 'account-alert-outline'},
-  {id: 'absence', label: 'Absence / punctuality', icon: 'clock-alert-outline'},
+  {id: 'behavior', label: 'Misconduct', icon: 'account-alert-outline'},
+  {id: 'absenteeism', label: 'Absence / punctuality', icon: 'clock-alert-outline'},
   {id: 'safety', label: 'Safety concern', icon: 'shield-alert-outline'},
   {id: 'contract', label: 'Contract terms', icon: 'file-alert-outline'},
   {id: 'other', label: 'Other', icon: 'help-circle-outline'},
@@ -25,6 +26,7 @@ const CATEGORIES = [
 export default function ReportIssue({navigation, route}) {
   const {contractId, workerId, workerName} = route.params || {};
   const {userInfo} = useContext(AuthContext);
+  const {submitContractDispute} = useContext(ContractContext);
   const [category, setCategory] = useState(null);
   const [severity, setSeverity] = useState('medium');
   const [description, setDescription] = useState('');
@@ -40,28 +42,49 @@ export default function ReportIssue({navigation, route}) {
       return;
     }
     setLoading(true);
-    const issue = {
-      id: `DSP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
-      contractId,
-      workerId,
-      workerName,
-      householdId: userInfo?._id || userInfo?.party_id,
+    const dispute = {
       category,
-      severity,
       description: description.trim(),
-      against: 'worker',
-      status: 'filed',
-      created_at: new Date().toISOString(),
+      priority: severity,
+      workerName,
+      workerId,
     };
     try {
+      if (contractId && submitContractDispute) {
+        const res = await submitContractDispute(contractId, dispute);
+        if (res.success) {
+          Alert.alert(
+            'Issue filed',
+            'Your licensed broker will mediate first (≈70% of cases resolve at broker stage).',
+            [{text: 'OK', onPress: () => {
+              if (navigation.canGoBack()) navigation.goBack();
+              else navigation.getParent()?.navigate?.('hh-home');
+            }}],
+          );
+          setLoading(false);
+          return;
+        }
+      }
+      // Local fallback
+      const issue = {
+        id: `DSP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        contractId,
+        ...dispute,
+        householdId: userInfo?.party_id || userInfo?.account_id,
+        status: 'filed',
+        created_at: new Date().toISOString(),
+      };
       const raw = await AsyncStorage.getItem('household_disputes');
       const list = raw ? JSON.parse(raw) : [];
       list.unshift(issue);
       await AsyncStorage.setItem('household_disputes', JSON.stringify(list));
       Alert.alert(
         'Issue filed',
-        `Reference ${issue.id}. Your licensed broker will mediate first (≈70% of cases resolve at broker stage).`,
-        [{text: 'OK', onPress: () => navigation.goBack()}],
+        `Reference ${issue.id}. Your licensed broker will mediate.`,
+        [{text: 'OK', onPress: () => {
+          if (navigation.canGoBack()) navigation.goBack();
+          else navigation.getParent()?.navigate?.('hh-home');
+        }}],
       );
     } catch {
       Alert.alert('Error', 'Could not file the issue.');
@@ -73,7 +96,12 @@ export default function ReportIssue({navigation, route}) {
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={s.header}>
-        <TouchableOpacity style={s.hBack} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.hBack}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>

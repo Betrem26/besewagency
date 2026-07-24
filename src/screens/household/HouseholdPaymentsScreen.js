@@ -52,7 +52,7 @@ export default function HouseholdPaymentsScreen({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="payments" />
+      <TransparentNav back={false} title="payments" />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         {/* ── Overview Cards ── */}

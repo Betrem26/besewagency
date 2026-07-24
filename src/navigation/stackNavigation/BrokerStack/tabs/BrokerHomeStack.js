@@ -16,6 +16,8 @@ import DisputeScreen        from '../../../../screens/agent/disputes/DisputeScre
 import TrainingScreen       from '../../../../screens/agent/training/TrainingScreen';
 import IncomingJobRequests  from '../../../../screens/agent/requests/IncomingJobRequests';
 import AddCandidates        from '../../../../screens/agent/candidates/addCandidates/AddCandidates';
+import Candidates           from '../../../../screens/agent/candidates/Candidates';
+import Commisions           from '../../../../screens/agent/commisions/Commisions';
 
 const Stack = createNativeStackNavigator();
 export default function BrokerHomeStack() {
@@ -24,6 +26,8 @@ export default function BrokerHomeStack() {
       <Stack.Screen name="broker-home"          component={BrokerDashboard}/>
       <Stack.Screen name="broker-requests"      component={BrokerRequestFeed}/>
       <Stack.Screen name="household-requests"   component={IncomingJobRequests}/>
+      <Stack.Screen name="broker-candidates"    component={Candidates}/>
+      <Stack.Screen name="broker-commissions"   component={Commisions}/>
       <Stack.Screen name="broker-profile"       component={BrokerProfile}/>
       <Stack.Screen name="notification"         component={BrokerRequestFeed}/>
       <Stack.Screen name="profile"              component={BrokerProfile}/>

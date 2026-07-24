@@ -19,7 +19,13 @@ export const PARTY_TYPES = {
 };
 
 /** Resolve party photo filename / relative path to a displayable URI */
-export const resolvePartyPhotoUrl = photo => {
+export const resolvePartyPhotoUrl = photoOrProfile => {
+  // Accept full profile object or string
+  if (photoOrProfile && typeof photoOrProfile === 'object') {
+    if (photoOrProfile.photo_url) return photoOrProfile.photo_url;
+    return resolvePartyPhotoUrl(photoOrProfile.photo || photoOrProfile._localPhoto);
+  }
+  const photo = photoOrProfile;
   if (!photo || typeof photo !== 'string') return null;
   if (
     photo.startsWith('http://') ||

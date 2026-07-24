@@ -15,6 +15,7 @@ import {launchImageLibrary} from 'react-native-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {color} from '../../styles/Styles';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
+import PhoneOtpVerify from '../../components/auth/PhoneOtpVerify';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
   PartyContext,
@@ -65,13 +66,10 @@ export default function HouseholdProfile({navigation}) {
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;
     if (partyProfile?._localPhoto) return partyProfile._localPhoto;
-    const fromParty = resolvePartyPhotoUrl(partyProfile?.photo);
+    if (partyProfile?.photo_url) return partyProfile.photo_url;
+    const fromParty = resolvePartyPhotoUrl(partyProfile);
     if (fromParty) return fromParty;
-    return (
-      userInfo?.profilePicture ||
-      userInfo?.avatar ||
-      null
-    );
+    return userInfo?.profilePicture || userInfo?.avatar || null;
   }, [photoUri, partyProfile, userInfo]);
 
   const hydrate = useCallback(async () => {
@@ -192,7 +190,8 @@ export default function HouseholdProfile({navigation}) {
           partyMsg = updated.message || 'Party update failed';
         } else {
           const url =
-            resolvePartyPhotoUrl(updated.data?.photo) ||
+            updated.data?.photo_url ||
+            resolvePartyPhotoUrl(updated.data) ||
             photoUri ||
             null;
           if (url) await syncLocalAvatar(url);
@@ -201,10 +200,10 @@ export default function HouseholdProfile({navigation}) {
 
       // Account display name / contact (best-effort)
       const accountRes = await updateAccountProfile({
+        account_id: userInfo?.account_id,
         profile_name: form.name.trim(),
         phonenumber: form.phone.trim(),
         email: form.email.trim(),
-        avatar: photoUri || undefined,
       });
       if (!accountRes.success && !partyOk) {
         // both failed — still persist local for demo UX
@@ -267,9 +266,15 @@ export default function HouseholdProfile({navigation}) {
     <View style={styles.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity style={styles.hBack} onPress={() => navigation.goBack()}>
-          <AntDesign name="arrowleft" size={20} color="#fff" />
-        </TouchableOpacity>
+        {navigation.canGoBack() ? (
+          <TouchableOpacity
+            style={styles.hBack}
+            onPress={() => navigation.goBack()}>
+            <AntDesign name="arrowleft" size={20} color="#fff" />
+          </TouchableOpacity>
+        ) : (
+          <View style={[styles.hBack, {backgroundColor: 'transparent'}]} />
+        )}
         <View style={{flex: 1}}>
           <Text style={styles.hTitle}>Profile setup</Text>
           <Text style={styles.hSub}>Account · Party profile · Photo</Text>
@@ -369,6 +374,19 @@ export default function HouseholdProfile({navigation}) {
               )}
             </TouchableOpacity>
           </View>
+
+          <PhoneOtpVerify
+            phone={form.phone}
+            title="Verify phone (OTP)"
+            onVerified={() =>
+              setModal({
+                visible: true,
+                fail: false,
+                title: 'Verified',
+                message: 'Phone number verified successfully.',
+              })
+            }
+          />
 
           {/* Quick access */}
           <View style={styles.card}>

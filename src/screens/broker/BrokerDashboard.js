@@ -12,6 +12,7 @@ import TopNavigationBar from '../../components/TopNavigation/TopNavigationBar';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {PartyContext} from '../../Hooks/useContext/PartyContext';
+import {navigateBroker} from '../../navigation/brokerNavigate';
 
 const QUICK_ACTIONS = [
   // ── Core broker workflow ─────────────────────────────────────────────
@@ -32,41 +33,68 @@ const QUICK_ACTIONS = [
   {label:'Household Req.',  icon:'home-search-outline',       color:'#5C6BC0', bg:'#E8EAF6', route:'household-requests'},
 ];
 
-// Demo broker stats
-const STATS = {
-  open_requests:  5,
-  my_candidates:  23,
-  active_placements: 8,
-  pending_proposals: 3,
-  commission_month: 24000,
-};
-
 export default function BrokerDashboard({navigation}) {
   const {userInfo} = useContext(AuthContext);
-  const {availableRequests, loadRequests} = useContext(JobRequestContext);
-  const {getMyPartyProfile, getMyCompany, partyProfile} = useContext(PartyContext);
+  const {
+    availableRequests,
+    claimedRequests,
+    loadBrokerRequests,
+  } = useContext(JobRequestContext);
+  const {
+    getMyPartyProfile,
+    getMyCompany,
+    getMyCandidates,
+    partyProfile,
+  } = useContext(PartyContext);
   const [refreshing, setRefreshing] = useState(false);
+  const [candidateCount, setCandidateCount] = useState(0);
 
-  const brokerName = partyProfile?.name || partyProfile?.agencyName ||
-                     userInfo?.agency_name || 'Demo Broker';
-  const openReqs   = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+  const brokerName =
+    partyProfile?.name ||
+    partyProfile?.agencyName ||
+    userInfo?.agency_name ||
+    'Broker';
+  const openReqs = availableRequests.filter(
+    r => r.status === REQUEST_STATUS.PENDING,
+  ).length;
+  const pendingProposals = claimedRequests.filter(
+    r => r.status === REQUEST_STATUS.PROPOSAL_SENT,
+  ).length;
+  const activePlacements = claimedRequests.filter(r =>
+    [
+      REQUEST_STATUS.ACTIVE,
+      REQUEST_STATUS.CONTRACT_PENDING,
+      REQUEST_STATUS.MATCH_ACCEPTED,
+      REQUEST_STATUS.INTERVIEW_SCHEDULED,
+    ].includes(r.status),
+  ).length;
+
+  const load = async () => {
+    await loadBrokerRequests();
+    try {
+      await getMyPartyProfile();
+    } catch (_) {}
+    try {
+      await getMyCompany();
+    } catch (_) {}
+    try {
+      const res = await getMyCandidates();
+      if (res?.success) {
+        const list = Array.isArray(res.data)
+          ? res.data
+          : res.data?.data || res.data?.candidates || [];
+        setCandidateCount(Array.isArray(list) ? list.length : 0);
+      }
+    } catch (_) {}
+  };
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      if (mounted) {
-        loadRequests('broker_demo');
-        try { await getMyPartyProfile(); } catch(_) {}
-        try { await getMyCompany(); } catch(_) {}
-      }
-    };
     load();
-    return () => { mounted = false; };
-  }, []); // run once on mount
+  }, []);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadRequests('broker_demo');
+    await load();
     setRefreshing(false);
   };
 
@@ -108,10 +136,10 @@ export default function BrokerDashboard({navigation}) {
         {/* Stats */}
         <View style={styles.statsRow}>
           {[
-            {label:'Open Requests',    val:openReqs||STATS.open_requests,       color:'#3680E1', icon:'inbox-outline'},
-            {label:'My Candidates',    val:STATS.my_candidates,                  color:'#9C27B0', icon:'account-group-outline'},
-            {label:'Active Placements',val:STATS.active_placements,              color:color.green,icon:'check-circle-outline'},
-            {label:'Pending Proposals',val:STATS.pending_proposals,              color:'#FF9800', icon:'clock-outline'},
+            {label:'Open Requests',    val:openReqs,              color:'#3680E1', icon:'inbox-outline'},
+            {label:'My Candidates',    val:candidateCount,        color:'#9C27B0', icon:'account-group-outline'},
+            {label:'Active Placements',val:activePlacements,      color:color.green,icon:'check-circle-outline'},
+            {label:'Pending Proposals',val:pendingProposals,      color:'#FF9800', icon:'clock-outline'},
           ].map((s,i)=>(
             <View key={i} style={[styles.statBox,{borderTopColor:s.color}]}>
               <MaterialCommunityIcons name={s.icon} size={18} color={s.color}/>
@@ -126,13 +154,13 @@ export default function BrokerDashboard({navigation}) {
           <MaterialCommunityIcons name="cash-multiple" size={22} color={color.green}/>
           <View style={{flex:1,marginLeft:12}}>
             <Text style={[textStyles.text_Bold,{fontSize:scale(15),color:color.green}]}>
-              {STATS.commission_month.toLocaleString()} ETB
+              Commissions
             </Text>
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-              Commission earned this month · 10% per first-month placement
+              10% first-month placement · open commissions tab for details
             </Text>
           </View>
-          <TouchableOpacity onPress={()=>navigation.navigate('broker-commissions')}>
+          <TouchableOpacity onPress={()=>navigateBroker(navigation, 'broker-commissions')}>
             <AntDesign name="arrowright" size={18} color={color.primary}/>
           </TouchableOpacity>
         </View>
@@ -143,7 +171,7 @@ export default function BrokerDashboard({navigation}) {
           {QUICK_ACTIONS.map((a,i)=>(
             <TouchableOpacity key={i}
               style={[styles.actionTile,{backgroundColor:a.bg}]}
-              onPress={()=>navigation.navigate(a.route)}
+              onPress={()=>navigateBroker(navigation, a.route)}
               activeOpacity={0.8}>
               <MaterialCommunityIcons name={a.icon} size={26} color={a.color}/>
               <Text style={[{fontSize:scale(10),color:a.color,

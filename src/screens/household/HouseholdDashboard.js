@@ -44,7 +44,7 @@ export default function HouseholdDashboard({navigation}) {
   const {partyProfile, getMyPartyProfile, loadCachedPartyProfile} =
     useContext(PartyContext);
 
-  const hhId = userInfo?._id || userInfo?.party_id || 'demo_hh';
+  const hhId = userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
   const hhName =
     partyProfile?.name ||
     userInfo?.agency_name ||
@@ -69,7 +69,8 @@ export default function HouseholdDashboard({navigation}) {
     const candidates = [
       localPhoto,
       partyProfile?._localPhoto,
-      resolvePartyPhotoUrl(partyProfile?.photo),
+      partyProfile?.photo_url,
+      resolvePartyPhotoUrl(partyProfile),
       userInfo?.profilePicture,
       userInfo?.avatar,
     ].filter(Boolean);
@@ -87,10 +88,11 @@ export default function HouseholdDashboard({navigation}) {
       getMyPartyProfile?.()
         .then(res => {
           if (res?.success) {
-            const url =
-              resolvePartyPhotoUrl(res.data?.photo) ||
-              res.data?._localPhoto;
-            if (url) syncLocalAvatar?.(url);
+          const url =
+            res.data?.photo_url ||
+            resolvePartyPhotoUrl(res.data) ||
+            res.data?._localPhoto;
+          if (url) syncLocalAvatar?.(url);
           }
         })
         .catch(() => {}) || Promise.resolve(),
@@ -293,6 +295,11 @@ export default function HouseholdDashboard({navigation}) {
                       ? `${Number(req.offered_salary).toLocaleString()} ETB`
                       : 'Salary TBD'}
                   </Text>
+                  {req._local ? (
+                    <Text style={[s.reqMeta, {color: '#C62828', marginTop: 2}]}>
+                      Not on server — brokers cannot see this. Submit again.
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={[s.chip, {backgroundColor: meta.bg}]}>
                   <Text style={[s.chipText, {color: meta.color}]}>{meta.label}</Text>

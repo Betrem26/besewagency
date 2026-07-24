@@ -11,6 +11,7 @@ import TransparentNav from '../../../components/TopNavigation/TransparentNav/Tra
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
+import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
 
 const STATUS_CONFIG = {
   [CONTRACT_STATUS.DRAFT]:      {label:'Draft',            color:'#9E9E9E', bg:'#F5F5F5',  icon:'file-document-outline'},
@@ -24,6 +25,7 @@ const STATUS_CONFIG = {
 export default function ContractDetailScreen({navigation, route}) {
   const {contractId} = route?.params || {};
   const {getContract, signContract, updateContractStatus, loadContracts} = useContext(ContractContext);
+  const {signContractAPI} = useContext(JobRequestContext);
   const [modal, setModal] = useState({visible:false, fail:false, title:'', message:''});
   const [isSigning, setIsSigning] = useState(false);
 
@@ -58,7 +60,15 @@ export default function ContractDetailScreen({navigation, route}) {
         {text:'Cancel', style:'cancel'},
         {text:'Sign', style:'default', onPress: async () => {
           setIsSigning(true);
-          await signContract(contractId, signerType);
+          // Try live Party API first, fall back to local ContractContext
+          let apiOk = false;
+          if (signContractAPI) {
+            const result = await signContractAPI(contractId, signerType);
+            apiOk = result?.success;
+          }
+          if (!apiOk) {
+            await signContract(contractId, signerType);
+          }
           setIsSigning(false);
           setModal({
             visible:true, fail:false,

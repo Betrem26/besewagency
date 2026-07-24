@@ -15,12 +15,26 @@ import {JobRequestContext} from './JobRequestContext';
 import {ContractContext} from './ContractContext';
 
 // ── Role mapping (Account API role + app account_type) ───────────────────────
-// Account Service roles: user | agency | employee
+// Account Service: user | agency | employee | broker
 // App navigates: agent | broker | household
+// Agency → role agency, app_role agent
+// Broker → role broker, app_role broker
+// Household → role user, app_role household
 const getRoleFromAccountType = (accountType) => {
-  if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
-  if (accountType == 2 || accountType === 'broker') return 'broker';
-  if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
+  if (accountType == 1 || accountType === 'agent') return 'agent';
+  if (accountType === 'agency') return 'agent';
+  if (
+    accountType == 2 ||
+    accountType === 'broker'
+  ) {
+    return 'broker';
+  }
+  if (accountType === 'employee' || accountType == 3) {
+    return 'broker';
+  }
+  if (accountType == 4 || accountType === 'household' || accountType === 'user') {
+    return 'household';
+  }
   return 'agent';
 };
 
@@ -34,10 +48,13 @@ const normalizePhone = (phone) => {
   return p;
 };
 
-/** Map signup UI role → Account API CreateAccountDto.role */
+/** Map signup UI / app role → Account API CreateAccountDto.role */
 const toAccountApiRole = (appRoleKey) => {
-  if (appRoleKey === 'agency' || appRoleKey === 'bpo') return 'agency';
-  return 'user'; // broker + household
+  if (appRoleKey === 'agency' || appRoleKey === 'bpo' || appRoleKey === 'agent') {
+    return 'agency';
+  }
+  if (appRoleKey === 'broker') return 'broker';
+  return 'user'; // household
 };
 
 export const AuthContext = createContext();
@@ -247,7 +264,8 @@ export const AuthProvider = ({children}) => {
     setWellcomeShown('true');
 
     // Prefer explicit app role (broker/household/agent) then Account API role / legacy account_type
-    const storedAppRole = data.appRole || (await AsyncStorage.getItem('appRole'));
+    const storedAppRole =
+      data.app_role || data.appRole || (await AsyncStorage.getItem('appRole'));
     const role = storedAppRole
       || getRoleFromAccountType(data.account_type)
       || getRoleFromAccountType(data.role);
@@ -258,13 +276,25 @@ export const AuthProvider = ({children}) => {
     if (token) {
       await AsyncStorage.setItem('userToken', token);
       setUserToken(token);
+      await AsyncStorage.removeItem('isDemoSession').catch(() => {});
+    } else {
+      // Demo / offline login — clear any stale JWT so Party calls fail loudly
+      await AsyncStorage.removeItem('userToken');
+      setUserToken(null);
+      await AsyncStorage.setItem('isDemoSession', 'true');
     }
     if (data.refresh_token) {
       await AsyncStorage.setItem('refreshToken', data.refresh_token);
+    } else if (!token) {
+      await AsyncStorage.removeItem('refreshToken');
     }
     const partyId = data.party_id || data.partyId || data._id;
     if (partyId) {
       await AsyncStorage.setItem('partyId', String(partyId));
+    }
+    const accountId = data.account_id || data.id;
+    if (accountId) {
+      await AsyncStorage.setItem('accountId', String(accountId));
     }
   };
 
@@ -299,12 +329,36 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
-      const storedAppRole = await AsyncStorage.getItem('appRole');
-      let appRole = storedAppRole;
+      // Prefer API app_role, then map from Account role
+      let appRole = userObject.app_role || userObject.appRole || null;
       if (!appRole) {
-        if (userObject.role === 'agency') appRole = 'agent';
-        else if (userObject.role === 'user') appRole = 'household';
-        else appRole = 'agent';
+        if (userObject.role === 'broker') {
+          appRole = 'broker';
+        } else if (userObject.role === 'agency') {
+          appRole = 'agent';
+        } else if (userObject.role === 'employee') {
+          appRole = 'broker';
+        } else if (
+          userObject.role === 'user' ||
+          userObject.role === 'household'
+        ) {
+          appRole = 'household';
+        } else {
+          appRole = 'agent';
+        }
+      }
+      // Normalize aliases
+      if (appRole === 'agency') appRole = 'agent';
+      await AsyncStorage.setItem('appRole', appRole);
+      await AsyncStorage.removeItem('isDemoSession').catch(() => {});
+
+      if (!data.access_token && !data.token && !data.accessToken) {
+        setIsloading(false);
+        return {
+          success: false,
+          message:
+            'Login succeeded but no access_token was returned. Cannot call Party APIs.',
+        };
       }
 
       await login({
@@ -312,12 +366,17 @@ export const AuthProvider = ({children}) => {
         access_token: data.access_token,
         refresh_token: data.refresh_token,
         token: data.access_token,
+        account_id: userObject.account_id || userObject.id,
         party_id: userObject.party_id,
         profile_name: userObject.profile_name,
         role: userObject.role,
-        status: userObject.status,
+        app_role: appRole,
         appRole,
+        status: userObject.status,
+        avatar: userObject.avatar,
+        profilePicture: userObject.avatar || userObject.profilePicture,
         account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+        _demo: false,
       });
       return {success: true, data};
     } catch {
@@ -344,21 +403,39 @@ export const AuthProvider = ({children}) => {
     }
     const userObject = user || {};
     const storedAppRole = await AsyncStorage.getItem('appRole');
-    let appRole = storedAppRole;
+    let appRole =
+      userObject.app_role || userObject.appRole || storedAppRole || null;
     if (!appRole) {
-      if (userObject.role === 'agency') appRole = 'agent';
-      else if (userObject.role === 'user') appRole = 'household';
-      else appRole = 'agent';
+      if (userObject.role === 'broker') {
+        appRole = 'broker';
+      } else if (userObject.role === 'agency') {
+        appRole = 'agent';
+      } else if (userObject.role === 'employee') {
+        appRole = 'broker';
+      } else if (
+        userObject.role === 'user' ||
+        userObject.role === 'household'
+      ) {
+        appRole = 'household';
+      } else {
+        appRole = 'agent';
+      }
     }
+    if (appRole === 'agency') appRole = 'agent';
+    await AsyncStorage.setItem('appRole', appRole);
     await login({
       ...userObject,
       access_token,
       refresh_token,
       token: access_token,
+      account_id: userObject.account_id || userObject.id,
       party_id: userObject.party_id,
       profile_name: userObject.profile_name,
       role: userObject.role,
+      app_role: appRole,
       status: userObject.status,
+      avatar: userObject.avatar,
+      profilePicture: userObject.avatar || userObject.profilePicture,
       appRole,
       account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
     });
@@ -369,26 +446,30 @@ export const AuthProvider = ({children}) => {
     'https://account.besewonline.com/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
-  // Required: profile_name, password, role (user|agency|employee), country
+  // Required: profile_name, password, role (user|agency|employee|broker), country
+  // Agency: role=agency, app_role=agent | Broker: role=broker, app_role=broker
   const registerWithAPI = async ({
     profile_name,
     password,
     email,
     phonenumber,
-    role, // Account API: user | agency | employee
+    role, // Account API: user | agency | employee | broker
     country = 'Ethiopia',
     appRole, // App nav: agent | broker | household
+    app_role,
   }) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
+      const resolvedAppRole = app_role || appRole;
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
-        role: role || 'user',
+        role: role || toAccountApiRole(resolvedAppRole) || 'user',
         country: country || 'Ethiopia',
         phonenumber: normalizePhone(phonenumber),
         ...(email ? {email: String(email).trim().toLowerCase()} : {}),
+        ...(resolvedAppRole ? {app_role: resolvedAppRole} : {}),
       };
 
       const response = await fetch(url, {
@@ -399,16 +480,20 @@ export const AuthProvider = ({children}) => {
       const data = await response.json();
       setIsloading(false);
       if (!response.ok) {
-        return {
-          success: false,
-          message: data.message || data.msg || data.error || 'Registration failed',
-          data,
-        };
+        const raw = data.message || data.msg || data.error;
+        const message = Array.isArray(raw)
+          ? raw.join('\n')
+          : typeof raw === 'string'
+            ? raw
+            : 'Registration failed';
+        return {success: false, message, data};
       }
-      if (appRole) await AsyncStorage.setItem('appRole', appRole);
+      if (appRole || app_role) {
+        await AsyncStorage.setItem('appRole', resolvedAppRole);
+      }
       await AsyncStorage.setItem(
         'pendingRegistration',
-        JSON.stringify({...payload, ...data, appRole}),
+        JSON.stringify({...payload, ...data, appRole: resolvedAppRole}),
       );
       return {success: true, data};
     } catch {
@@ -470,6 +555,45 @@ const setwellcomeShown = async (val) => {
   setWellcomeShown(value);
 };
 
+  /** POST /auth/refresh-token → new access_token */
+  const refreshAccessToken = async () => {
+    try {
+      const refreshToken = await AsyncStorage.getItem('refreshToken');
+      if (!refreshToken) {
+        return {success: false, message: 'No refresh token. Please log in again.'};
+      }
+      const url =
+        REACT_NATIVE_AUTH_REFRESH ||
+        'https://account.besewonline.com/auth/refresh-token';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({refresh_token: refreshToken}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message:
+            data.message || data.msg || 'Session expired. Please log in again.',
+        };
+      }
+      const next =
+        data.access_token || data.token || data.accessToken || null;
+      if (!next) {
+        return {success: false, message: 'Refresh did not return a token.'};
+      }
+      await AsyncStorage.setItem('userToken', next);
+      setUserToken(next);
+      return {success: true, access_token: next};
+    } catch {
+      return {success: false, message: 'Could not refresh session.'};
+    }
+  };
+
   /** GET /accounts/me/status */
   const getAccountStatus = async () => {
     try {
@@ -500,8 +624,7 @@ const setwellcomeShown = async (val) => {
         updates.account_id ||
         userInfo?.account_id ||
         userInfo?._id ||
-        userInfo?.id ||
-        userInfo?.party_id;
+        userInfo?.id;
 
       if (!accountId) {
         return {success: false, message: 'Missing account id'};
@@ -690,6 +813,7 @@ const setwellcomeShown = async (val) => {
         verifyOTP,
         resendOTP,
         logout,
+        refreshAccessToken,
         isloading,
         userToken,
         userInfo,
