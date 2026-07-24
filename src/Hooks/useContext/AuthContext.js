@@ -57,6 +57,76 @@ const toAccountApiRole = (appRoleKey) => {
   return 'user'; // household
 };
 
+/** Decode JWT payload (no verify) — login claims may only live in the token */
+const decodeJwtPayload = (token) => {
+  try {
+    if (!token || typeof token !== 'string') return null;
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const padded = b64 + pad;
+    let json = '';
+    if (typeof globalThis.atob === 'function') {
+      json = globalThis.atob(padded);
+    } else {
+      // Minimal base64 decode for RN environments without atob
+      const chars =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      let str = '';
+      const cleaned = padded.replace(/[^A-Za-z0-9+/]/g, '');
+      for (let i = 0; i < cleaned.length; i += 4) {
+        const enc1 = chars.indexOf(cleaned.charAt(i));
+        const enc2 = chars.indexOf(cleaned.charAt(i + 1));
+        const enc3 = chars.indexOf(cleaned.charAt(i + 2));
+        const enc4 = chars.indexOf(cleaned.charAt(i + 3));
+        str += String.fromCharCode((enc1 << 2) | (enc2 >> 4));
+        if (enc3 !== 64 && cleaned.charAt(i + 2) !== '') {
+          str += String.fromCharCode(((enc2 & 15) << 4) | (enc3 >> 2));
+        }
+        if (enc4 !== 64 && cleaned.charAt(i + 3) !== '') {
+          str += String.fromCharCode(((enc3 & 3) << 6) | enc4);
+        }
+      }
+      json = str;
+    }
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Resolve app nav role from Account login `user` (preferred) or JWT claims.
+ * Mapping: user→household, agency→agent, broker→broker
+ */
+const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
+  let appRole =
+    userObject.app_role || userObject.appRole || null;
+  const accountRole = userObject.role || null;
+  if (!appRole && accountRole) {
+    if (accountRole === 'broker') appRole = 'broker';
+    else if (accountRole === 'agency') appRole = 'agent';
+    else if (accountRole === 'employee') appRole = 'broker';
+    else if (accountRole === 'user' || accountRole === 'household') {
+      appRole = 'household';
+    }
+  }
+  if (!appRole && accessToken) {
+    const claims = decodeJwtPayload(accessToken) || {};
+    appRole = claims.app_role || claims.appRole || null;
+    if (!appRole && claims.role) {
+      if (claims.role === 'broker') appRole = 'broker';
+      else if (claims.role === 'agency') appRole = 'agent';
+      else if (claims.role === 'user' || claims.role === 'household') {
+        appRole = 'household';
+      }
+    }
+  }
+  if (appRole === 'agency') appRole = 'agent';
+  return appRole || 'agent';
+};
+
 export const AuthContext = createContext();
 export const AuthProvider = ({children}) => {
   const [isloading, setIsloading] = useState(false);
@@ -329,30 +399,14 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
-      // Prefer API app_role, then map from Account role
-      let appRole = userObject.app_role || userObject.appRole || null;
-      if (!appRole) {
-        if (userObject.role === 'broker') {
-          appRole = 'broker';
-        } else if (userObject.role === 'agency') {
-          appRole = 'agent';
-        } else if (userObject.role === 'employee') {
-          appRole = 'broker';
-        } else if (
-          userObject.role === 'user' ||
-          userObject.role === 'household'
-        ) {
-          appRole = 'household';
-        } else {
-          appRole = 'agent';
-        }
-      }
-      // Normalize aliases
-      if (appRole === 'agency') appRole = 'agent';
+      const accessToken =
+        data.access_token || data.token || data.accessToken || null;
+      // Claims live under `user` (and JWT); top-level role/app_role may be absent
+      const appRole = resolveAppRoleFromLogin(userObject, accessToken);
       await AsyncStorage.setItem('appRole', appRole);
       await AsyncStorage.removeItem('isDemoSession').catch(() => {});
 
-      if (!data.access_token && !data.token && !data.accessToken) {
+      if (!accessToken) {
         setIsloading(false);
         return {
           success: false,
@@ -363,9 +417,9 @@ export const AuthProvider = ({children}) => {
 
       await login({
         ...userObject,
-        access_token: data.access_token,
+        access_token: accessToken,
         refresh_token: data.refresh_token,
-        token: data.access_token,
+        token: accessToken,
         account_id: userObject.account_id || userObject.id,
         party_id: userObject.party_id,
         profile_name: userObject.profile_name,
@@ -403,25 +457,10 @@ export const AuthProvider = ({children}) => {
     }
     const userObject = user || {};
     const storedAppRole = await AsyncStorage.getItem('appRole');
-    let appRole =
-      userObject.app_role || userObject.appRole || storedAppRole || null;
-    if (!appRole) {
-      if (userObject.role === 'broker') {
-        appRole = 'broker';
-      } else if (userObject.role === 'agency') {
-        appRole = 'agent';
-      } else if (userObject.role === 'employee') {
-        appRole = 'broker';
-      } else if (
-        userObject.role === 'user' ||
-        userObject.role === 'household'
-      ) {
-        appRole = 'household';
-      } else {
-        appRole = 'agent';
-      }
+    let appRole = resolveAppRoleFromLogin(userObject, access_token);
+    if ((!userObject.role && !userObject.app_role) && storedAppRole) {
+      appRole = storedAppRole === 'agency' ? 'agent' : storedAppRole;
     }
-    if (appRole === 'agency') appRole = 'agent';
     await AsyncStorage.setItem('appRole', appRole);
     await login({
       ...userObject,
@@ -446,8 +485,8 @@ export const AuthProvider = ({children}) => {
     'https://account.besewonline.com/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
-  // Required: profile_name, password, role (user|agency|employee|broker), country
-  // Agency: role=agency, app_role=agent | Broker: role=broker, app_role=broker
+  // Body: profile_name + password + role + country + phonenumber
+  // Do NOT send party_type (server-assigned). app_role is optional/ignored — role drives mapping.
   const registerWithAPI = async ({
     profile_name,
     password,
@@ -455,13 +494,14 @@ export const AuthProvider = ({children}) => {
     phonenumber,
     role, // Account API: user | agency | employee | broker
     country = 'Ethiopia',
-    appRole, // App nav: agent | broker | household
+    appRole, // local nav only: agent | broker | household
     app_role,
   }) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
       const resolvedAppRole = app_role || appRole;
+      // Never send party_type — Account assigns it from role (108b1cd)
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
@@ -469,7 +509,6 @@ export const AuthProvider = ({children}) => {
         country: country || 'Ethiopia',
         phonenumber: normalizePhone(phonenumber),
         ...(email ? {email: String(email).trim().toLowerCase()} : {}),
-        ...(resolvedAppRole ? {app_role: resolvedAppRole} : {}),
       };
 
       const response = await fetch(url, {
@@ -477,23 +516,46 @@ export const AuthProvider = ({children}) => {
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify(payload),
       });
-      const data = await response.json();
+      let data = {};
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
       setIsloading(false);
       if (!response.ok) {
         const raw = data.message || data.msg || data.error;
-        const message = Array.isArray(raw)
+        let message = Array.isArray(raw)
           ? raw.join('\n')
           : typeof raw === 'string'
             ? raw
-            : 'Registration failed';
-        return {success: false, message, data};
+            : `Registration failed (HTTP ${response.status})`;
+        const bits = [];
+        if (data.statusCode || response.status) {
+          bits.push(`HTTP ${data.statusCode || response.status}`);
+        }
+        if (data.error && data.error !== raw) bits.push(String(data.error));
+        if (data.requestId) bits.push(`id: ${data.requestId}`);
+        if (data.path) bits.push(String(data.path));
+        if (bits.length) message = `${message}\n\n${bits.join(' · ')}`;
+        return {success: false, message, data, status: response.status};
       }
-      if (appRole || app_role) {
-        await AsyncStorage.setItem('appRole', resolvedAppRole);
+      // Prefer server-mapped app_role when present; else keep signup preference
+      const serverAppRole =
+        data?.user?.app_role ||
+        data?.account?.app_role ||
+        data?.app_role ||
+        null;
+      const storedAppRole =
+        serverAppRole === 'agency'
+          ? 'agent'
+          : serverAppRole || resolvedAppRole || null;
+      if (storedAppRole) {
+        await AsyncStorage.setItem('appRole', storedAppRole);
       }
       await AsyncStorage.setItem(
         'pendingRegistration',
-        JSON.stringify({...payload, ...data, appRole: resolvedAppRole}),
+        JSON.stringify({...payload, ...data, appRole: storedAppRole}),
       );
       return {success: true, data};
     } catch {

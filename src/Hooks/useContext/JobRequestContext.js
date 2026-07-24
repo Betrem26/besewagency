@@ -229,14 +229,39 @@ export const JobRequestProvider = ({children}) => {
       setIsLoading(true);
       try {
         const payload = {
-          ...requestData,
+          job_type: requestData.job_type,
+          arrangement: requestData.arrangement,
+          working_days: requestData.working_days,
+          offered_salary: Number(requestData.offered_salary),
           currency: requestData.currency || 'ETB',
           location_summary:
             requestData.location_summary ||
             [requestData.region, requestData.subcity, requestData.woreda]
               .filter(Boolean)
               .join(' · '),
+          ...(requestData.languages ? {languages: requestData.languages} : {}),
+          ...(requestData.experience_level
+            ? {experience_level: requestData.experience_level}
+            : {}),
+          ...(requestData.notes ? {notes: requestData.notes} : {}),
+          ...(requestData.region ? {region: requestData.region} : {}),
+          ...(requestData.subcity ? {subcity: requestData.subcity} : {}),
+          ...(requestData.woreda ? {woreda: requestData.woreda} : {}),
         };
+        if (
+          !payload.job_type ||
+          !payload.arrangement ||
+          !Array.isArray(payload.working_days) ||
+          !payload.working_days.length ||
+          !Number.isFinite(payload.offered_salary)
+        ) {
+          return {
+            success: false,
+            message:
+              'Missing required fields: job_type, arrangement, working_days, offered_salary.',
+            status: 400,
+          };
+        }
         const {ok, data, status} = await authFetch('/household-requests', {
           method: 'POST',
           body: JSON.stringify(payload),
@@ -252,8 +277,8 @@ export const JobRequestProvider = ({children}) => {
           (Array.isArray(data?.message) ? data.message.join(', ') : null) ||
           (status === 401
             ? 'Invalid or expired token. Log out and log in again, then submit.'
-            : status === 400
-              ? 'Invalid request. Use a standard job type (e.g. Housemaid, Nanny).'
+            : status === 400 || status === 500
+              ? 'Invalid request body. Need job_type, arrangement, working_days, offered_salary.'
               : 'Could not create request on server.');
         // Do NOT invent a local "success" — brokers only see Party API records
         return {success: false, message, status, data};

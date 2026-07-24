@@ -20,6 +20,7 @@ import {
   resolvePartyPhotoUrl,
 } from '../../../Hooks/useContext/PartyContext';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
+import PhoneOtpVerify from '../../../components/auth/PhoneOtpVerify';
 
 const LOCAL_PHOTO_KEY = 'agent_local_photo';
 
@@ -305,6 +306,19 @@ export default function AgentProfile({navigation}) {
               </TouchableOpacity>
             </View>
           )}
+
+          <PhoneOtpVerify
+            phone={form.phone}
+            title="Verify phone (OTP)"
+            onVerified={() =>
+              setModal({
+                visible: true,
+                fail: false,
+                title: 'Verified',
+                message: 'Phone number verified successfully.',
+              })
+            }
+          />
 
           {/* Agency stats */}
           {!editMode && (

@@ -1,12 +1,9 @@
 /**
  * SignUp — Create Account
- * Flow: Role → Details → Security → Create Account (API) → OTP page → Sign In
- * Agency  → Account role: agency, app_role: agent
- * Broker  → Account role: broker, app_role: broker
- * Household → Account role: user, app_role: household
- * OTP after sign-in also available on Profile/Account.
+ * Flow: Role → Details → Security → Create Account → Sign In
+ * Phone OTP verification lives on Account / Profile after sign-in.
  */
-import React, {useContext, useState, useRef} from 'react';
+import React, {useContext, useState} from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, StatusBar, KeyboardAvoidingView,
@@ -56,7 +53,7 @@ const ROLES = [
   },
 ];
 
-const STEPS = ['Role', 'Details', 'Security', 'Verify'];
+const STEPS = ['Role', 'Details', 'Security'];
 
 /** Must live outside SignUp — defining it inside remounts TextInputs every keystroke and drops letters. */
 function Field({
@@ -69,27 +66,39 @@ function Field({
   half,
   showPass,
   onTogglePass,
+  fieldKey = 'field',
 }) {
+  const hidden = !!(secure && !showPass);
   return (
     <View style={[s.field, half && {flex: 1}]}>
       <MaterialCommunityIcons name={icon} size={18} color="#9CA3AF" />
       <TextInput
+        // Remount when show/hide toggles — Android often ignores secureTextEntry updates
+        key={secure ? `${fieldKey}-${hidden ? 'hide' : 'show'}` : fieldKey}
         style={s.input}
         placeholder={placeholder}
         placeholderTextColor="#9CA3AF"
         value={value}
         onChangeText={onChange}
-        secureTextEntry={secure && !showPass}
+        secureTextEntry={hidden}
         keyboardType={keyboard || 'default'}
-        autoCapitalize={keyboard === 'email-address' ? 'none' : 'words'}
+        autoCapitalize={
+          secure || keyboard === 'email-address' ? 'none' : 'words'
+        }
         autoCorrect={false}
+        textContentType={secure ? 'password' : 'none'}
+        importantForAutofill="no"
       />
       {secure ? (
-        <TouchableOpacity onPress={onTogglePass}>
+        <TouchableOpacity
+          onPress={onTogglePass}
+          hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+          accessibilityRole="button"
+          accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
           <MaterialCommunityIcons
-            name={showPass ? 'eye-off' : 'eye'}
-            size={18}
-            color="#9CA3AF"
+            name={hidden ? 'eye-outline' : 'eye-off-outline'}
+            size={20}
+            color="#6B7280"
           />
         </TouchableOpacity>
       ) : null}
@@ -98,19 +107,18 @@ function Field({
 }
 
 export default function SignUp({navigation}) {
-  const {registerWithAPI, sendOTP, verifyOTP, resendOTP} = useContext(AuthContext);
+  const {registerWithAPI} = useContext(AuthContext);
 
   const [step, setStep] = useState(0);
   const [role, setRole] = useState(null);
   const [isLoading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
-  const [accountCreated, setAccountCreated] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
   const [modal, setModal] = useState({
     visible: false,
     fail: false,
     title: '',
     message: '',
+    goLogin: false,
   });
 
   const [form, setForm] = useState({
@@ -121,8 +129,6 @@ export default function SignUp({navigation}) {
     region: '',
     city: '',
   });
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const otpRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
 
   const fullPhone = () => {
     let local = String(form.phoneLocal || '').replace(/\D/g, '');
@@ -132,9 +138,9 @@ export default function SignUp({navigation}) {
 
   const updateForm = (k, v) => setForm(p => ({...p, [k]: v}));
   const showErr = msg =>
-    setModal({visible: true, fail: true, title: 'Error', message: msg});
-  const showOk = msg =>
-    setModal({visible: true, fail: false, title: 'Success', message: msg});
+    setModal({visible: true, fail: true, title: 'Error', message: msg, goLogin: false});
+  const showOk = (msg, goLogin = false) =>
+    setModal({visible: true, fail: false, title: 'Success', message: msg, goLogin});
 
   const next = () => setStep(p => p + 1);
   const back = () => {
@@ -173,7 +179,6 @@ export default function SignUp({navigation}) {
     return true;
   };
 
-  /** Create account first — only then open OTP page */
   const handleRegister = async () => {
     if (!validateStep()) return;
     setLoading(true);
@@ -195,7 +200,6 @@ export default function SignUp({navigation}) {
         return;
       }
 
-      setAccountCreated(true);
       await AsyncStorage.setItem(
         'pendingRegistration',
         JSON.stringify({
@@ -209,81 +213,21 @@ export default function SignUp({navigation}) {
         }),
       );
 
-      const otpRes = await sendOTP(phonenumber);
-      setResendIn(60);
-      next(); // OTP page only after successful create
-      if (!otpRes.success) {
-        showErr(
-          otpRes.message ||
-            'Account created. OTP could not be sent — tap Resend on the next screen.',
-        );
-      } else {
-        showOk('Account created. Enter the OTP sent to your phone.');
-      }
+      showOk(
+        'Account created. Sign in with your phone and password. Verify your phone anytime from Account / Profile.',
+        true,
+      );
     } catch {
       showErr('Network error. Please check your connection.');
     }
     setLoading(false);
   };
 
-  /** Verify OTP after account exists → then Sign In (profile can re-verify later) */
-  const handleVerifyOTP = async () => {
-    if (!accountCreated) {
-      showErr('Create your account first, then verify OTP.');
-      return;
-    }
-    const code = otp.join('');
-    if (code.length < 6) {
-      showErr('Please enter the complete 6-digit OTP code.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const phonenumber = fullPhone();
-      const verified = await verifyOTP(phonenumber, code);
-      if (!verified.success) {
-        showErr(verified.message || 'Invalid OTP. Please try again.');
-        setLoading(false);
-        return;
-      }
-      await AsyncStorage.setItem('phoneVerified', 'true');
-      showOk('Phone verified. Please sign in with your phone and password.');
-      setTimeout(() => {
-        setModal(p => ({...p, visible: false}));
-        navigation.navigate('login');
-      }, 1400);
-    } catch {
-      showErr('Network error.');
-    }
-    setLoading(false);
+  const handleModalClose = () => {
+    const goLogin = modal.goLogin;
+    setModal(p => ({...p, visible: false, goLogin: false}));
+    if (goLogin) navigation.navigate('login');
   };
-
-  const handleResendOTP = async () => {
-    if (resendIn > 0 || !accountCreated) return;
-    setLoading(true);
-    const res = await resendOTP(fullPhone());
-    setLoading(false);
-    if (res.success) {
-      setResendIn(60);
-      showOk('A new OTP was sent to your phone.');
-    } else {
-      showErr(res.message || 'Could not resend OTP.');
-    }
-  };
-
-  const handleOtpChange = (index, value) => {
-    const updated = [...otp];
-    updated[index] = value;
-    setOtp(updated);
-    if (value && index < 5) otpRefs[index + 1].current?.focus();
-    if (!value && index > 0) otpRefs[index - 1].current?.focus();
-  };
-
-  React.useEffect(() => {
-    if (resendIn <= 0) return undefined;
-    const t = setTimeout(() => setResendIn(v => v - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
 
   return (
     <KeyboardAvoidingView
@@ -455,10 +399,11 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Account security</Text>
               <Text style={s.cardSub}>
-                Phone + password only. OTP is next. Or use Continue with Google
-                on Sign In.
+                Phone + password only. After sign-in, verify your phone from
+                Account / Profile. Or use Continue with Google on Sign In.
               </Text>
               <Field
+                fieldKey="password"
                 icon="lock-outline"
                 placeholder="Create password (min. 6 chars)"
                 value={form.password}
@@ -468,6 +413,7 @@ export default function SignUp({navigation}) {
                 onTogglePass={() => setShowPass(p => !p)}
               />
               <Field
+                fieldKey="confirm"
                 icon="lock-check-outline"
                 placeholder="Confirm password"
                 value={form.confirm}
@@ -476,56 +422,6 @@ export default function SignUp({navigation}) {
                 showPass={showPass}
                 onTogglePass={() => setShowPass(p => !p)}
               />
-            </>
-          )}
-
-          {step === 3 && (
-            <>
-              <View style={s.otpHeader}>
-                <MaterialCommunityIcons
-                  name="message-lock-outline"
-                  size={48}
-                  color={color.primary}
-                />
-                <Text style={s.cardTitle}>Verify phone</Text>
-                <Text style={s.cardSub}>
-                  Account created. Enter the 6-digit code sent to{'\n'}
-                  {fullPhone()}
-                </Text>
-              </View>
-              <View style={s.otpRow}>
-                {otp.map((digit, i) => (
-                  <TextInput
-                    key={i}
-                    ref={otpRefs[i]}
-                    style={[
-                      s.otpBox,
-                      digit && {
-                        borderColor: color.primary,
-                        backgroundColor: color.white_primary,
-                      },
-                    ]}
-                    value={digit}
-                    onChangeText={v => handleOtpChange(i, v.slice(-1))}
-                    keyboardType="number-pad"
-                    maxLength={1}
-                    textAlign="center"
-                  />
-                ))}
-              </View>
-              <TouchableOpacity
-                style={s.resendBtn}
-                onPress={handleResendOTP}
-                disabled={resendIn > 0 || isLoading || !accountCreated}>
-                <Text
-                  style={[s.resendText, resendIn > 0 && {opacity: 0.5}]}>
-                  {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend Code'}
-                </Text>
-              </TouchableOpacity>
-              <Text style={s.hint}>
-                After verify, sign in. You can also verify phone anytime from
-                Account / Profile.
-              </Text>
             </>
           )}
 
@@ -538,10 +434,8 @@ export default function SignUp({navigation}) {
             onPress={() => {
               if (step < 2) {
                 if (validateStep()) next();
-              } else if (step === 2) {
-                handleRegister();
               } else {
-                handleVerifyOTP();
+                handleRegister();
               }
             }}
             disabled={isLoading}
@@ -555,9 +449,7 @@ export default function SignUp({navigation}) {
                     ? 'Continue'
                     : step === 1
                       ? 'Continue'
-                      : step === 2
-                        ? 'Create Account'
-                        : 'Verify OTP'}
+                      : 'Create Account'}
                 </Text>
                 <AntDesign name="arrowright" size={18} color="#fff" />
               </>
@@ -581,7 +473,7 @@ export default function SignUp({navigation}) {
         fail={modal.fail}
         title={modal.title}
         message={modal.message}
-        handleClose={() => setModal(p => ({...p, visible: false}))}
+        handleClose={handleModalClose}
       />
     </KeyboardAvoidingView>
   );
@@ -716,38 +608,6 @@ const s = StyleSheet.create({
     fontFamily: 'Kanit-Regular',
     color: '#111827',
     paddingVertical: 12,
-  },
-  otpHeader: {alignItems: 'center', marginBottom: 24},
-  otpRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
-  otpBox: {
-    width: 46,
-    height: 54,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    fontSize: scale(20),
-    fontFamily: 'Nunito-Bold',
-    color: '#111827',
-    backgroundColor: '#F9FAFB',
-  },
-  resendBtn: {alignSelf: 'center', marginBottom: 8},
-  resendText: {
-    fontSize: scale(13),
-    fontFamily: 'Nunito-Bold',
-    color: color.primary,
-  },
-  hint: {
-    fontSize: scale(11),
-    fontFamily: 'Kanit-Regular',
-    color: '#6B7280',
-    textAlign: 'center',
-    marginBottom: 8,
-    lineHeight: 16,
   },
   actionBtn: {
     flexDirection: 'row',
