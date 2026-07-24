@@ -308,12 +308,13 @@ export default function RegisterDomesticWorker({navigation}) {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{flex: 1}}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={s.scroll}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
+          keyboardDismissMode="none"
           showsVerticalScrollIndicator={false}>
 
           <View style={s.card}>
@@ -363,8 +364,8 @@ export default function RegisterDomesticWorker({navigation}) {
                 <Field label="ID Number *" value={idNumber} onChange={setIdNumber}
                   placeholder="e.g. ETH123456789" />
                 <Field label="Date of Birth" value={idDob}
-                  onChange={v => setIdDob(formatDateInput(v))}
-                  placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
+                  onChange={v => setIdDob(prev => formatDateInput(v, prev))}
+                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
                 <ChipSelect label="Region" options={REGIONS} value={idRegion} onSelect={setIdRegion} />
                 <Field label="Woreda / Area" value={idWoreda} onChange={setIdWoreda}
                   placeholder="e.g. Woreda 08" />
@@ -385,8 +386,8 @@ export default function RegisterDomesticWorker({navigation}) {
                 <PhotoBox label="Medical Certificate" uri={medCertPhoto}
                   onPick={() => pickImage(setMedCertPhoto)} required />
                 <Field label="Certificate Date" value={medCertDate}
-                  onChange={v => setMedCertDate(formatDateInput(v))}
-                  placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
+                  onChange={v => setMedCertDate(prev => formatDateInput(v, prev))}
+                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
                 <ChipSelect label="Health Status *" options={HEALTH_STATUS}
                   value={medStatus} onSelect={setMedStatus} />
                 <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName}
@@ -394,8 +395,8 @@ export default function RegisterDomesticWorker({navigation}) {
                 <ChipSelect label="TB Test Result *" options={TB_RESULTS}
                   value={tbResult} onSelect={setTbResult} />
                 <Field label="TB Test Date" value={tbDate}
-                  onChange={v => setTbDate(formatDateInput(v))}
-                  placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
+                  onChange={v => setTbDate(prev => formatDateInput(v, prev))}
+                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
                 <PhotoBox label="TB Test Document" uri={tbPhoto}
                   onPick={() => pickImage(setTbPhoto)} />
                 <PhotoBox label="First Aid Certificate" uri={firstAidPhoto}
