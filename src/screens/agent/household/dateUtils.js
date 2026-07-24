@@ -1,33 +1,33 @@
 /**
- * formatDateInput
- *
- * Handles DD/MM/YYYY auto-formatting with correct backspace support.
- *
- * Logic:
- *   - Strip everything except digits
- *   - Limit to 8 digits max (DDMMYYYY)
- *   - Reinsert slashes after pos 2 and pos 4
- *   - Deletion detection: if new value is shorter than previous and ends
- *     with a slash, strip that slash so the user isn't stuck
- *
- * Usage:
- *   onChange={v => setSomeDateField(formatDateInput(v, prevValue))}
- *   Pass the previous value as second arg so backspace works correctly.
+ * parseDateParts — split a DD/MM/YYYY string into {dd, mm, yyyy}
  */
-export const formatDateInput = (value, prev = '') => {
-  const rawNew  = String(value  || '').replace(/\D/g, '');
-  const rawPrev = String(prev   || '').replace(/\D/g, '');
+export const parseDateParts = (value = '') => {
+  const parts = String(value).split('/');
+  return {
+    dd:   parts[0] || '',
+    mm:   parts[1] || '',
+    yyyy: parts[2] || '',
+  };
+};
 
-  // Detect backspace: new value is shorter
-  const isDeleting = value.length < prev.length;
+/**
+ * buildDateString — join parts back to DD/MM/YYYY (skips empty parts)
+ */
+export const buildDateString = (dd = '', mm = '', yyyy = '') => {
+  if (!dd && !mm && !yyyy) return '';
+  const parts = [dd, mm, yyyy].filter((_, i) => i === 0 ? dd : i === 1 ? mm : yyyy);
+  return [dd, mm, yyyy].join('/').replace(/\/+$/, '');
+};
 
-  // If deleting and the last char of new value is a slash, drop one digit too
-  // e.g. "12/0" → user presses back → becomes "12/" → we turn it into "12"
-  const digits = isDeleting && value.endsWith('/') && rawNew.length === rawPrev.length
-    ? rawNew.slice(0, -1)
-    : rawNew.slice(0, 8);
-
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+/**
+ * validateDateParts — returns error string or null
+ */
+export const validateDateParts = (dd, mm, yyyy) => {
+  const d = parseInt(dd, 10);
+  const m = parseInt(mm, 10);
+  const y = parseInt(yyyy, 10);
+  if (dd  && (isNaN(d) || d < 1 || d > 31))  return 'Day must be 1–31';
+  if (mm  && (isNaN(m) || m < 1 || m > 12))  return 'Month must be 1–12';
+  if (yyyy && (isNaN(y) || y < 1900 || y > new Date().getFullYear())) return 'Enter a valid year';
+  return null;
 };

@@ -22,7 +22,7 @@ import {launchImageLibrary} from 'react-native-image-picker';
 import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {registerDomesticWorker} from '../../../services/BrokerApiService';
-import {formatDateInput} from './dateUtils';
+import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
 const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','gardening','driving','security'];
 const EMPLOY_TYPES  = ['full-time','part-time','live-in','live-out'];
@@ -56,7 +56,89 @@ function Field({label, value, onChange, placeholder, keyboardType, half, autoCap
   );
 }
 
-// ─── ChipSelect ─────────────────────────────────────────────────────────────
+// ─── DateField ─────────────────────────────────────────────────────────────
+// Three separate inputs for Day / Month / Year — no auto-format tricks needed.
+// value: "DD/MM/YYYY" string, onChange: called with updated string
+function DateField({label, value, onChange}) {
+  const {dd, mm, yyyy} = parseDateParts(value);
+  const mmRef   = useRef(null);
+  const yyyyRef = useRef(null);
+
+  const error = validateDateParts(dd, mm, yyyy);
+
+  const update = (newDd, newMm, newYyyy) => {
+    onChange(buildDateString(newDd, newMm, newYyyy));
+  };
+
+  return (
+    <View style={s.fieldWrap}>
+      <Text style={s.label}>{label}</Text>
+      <View style={s.dateRow}>
+        <View style={s.datePart}>
+          <TextInput
+            style={s.dateInput}
+            value={dd}
+            onChangeText={v => {
+              const clean = v.replace(/\D/g, '').slice(0, 2);
+              update(clean, mm, yyyy);
+              if (clean.length === 2) mmRef.current?.focus();
+            }}
+            placeholder="DD"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="numeric"
+            maxLength={2}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => mmRef.current?.focus()}
+          />
+          <Text style={s.dateLabel}>Day</Text>
+        </View>
+        <Text style={s.dateSep}>/</Text>
+        <View style={s.datePart}>
+          <TextInput
+            ref={mmRef}
+            style={s.dateInput}
+            value={mm}
+            onChangeText={v => {
+              const clean = v.replace(/\D/g, '').slice(0, 2);
+              update(dd, clean, yyyy);
+              if (clean.length === 2) yyyyRef.current?.focus();
+            }}
+            placeholder="MM"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="numeric"
+            maxLength={2}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => yyyyRef.current?.focus()}
+          />
+          <Text style={s.dateLabel}>Month</Text>
+        </View>
+        <Text style={s.dateSep}>/</Text>
+        <View style={[s.datePart, {flex: 2}]}>
+          <TextInput
+            ref={yyyyRef}
+            style={s.dateInput}
+            value={yyyy}
+            onChangeText={v => {
+              const clean = v.replace(/\D/g, '').slice(0, 4);
+              update(dd, mm, clean);
+            }}
+            placeholder="YYYY"
+            placeholderTextColor="#9CA3AF"
+            keyboardType="numeric"
+            maxLength={4}
+            returnKeyType="done"
+          />
+          <Text style={s.dateLabel}>Year</Text>
+        </View>
+      </View>
+      {error ? <Text style={s.dateError}>{error}</Text> : null}
+    </View>
+  );
+}
+
+
 function ChipSelect({label, options, value, onSelect}) {
   return (
     <View style={s.fieldWrap}>
@@ -363,9 +445,7 @@ export default function RegisterDomesticWorker({navigation}) {
                 <ChipSelect label="ID Type *" options={ID_TYPES} value={idType} onSelect={setIdType} />
                 <Field label="ID Number *" value={idNumber} onChange={setIdNumber}
                   placeholder="e.g. ETH123456789" />
-                <Field label="Date of Birth" value={idDob}
-                  onChange={v => setIdDob(prev => formatDateInput(v, prev))}
-                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
+                <DateField label="Date of Birth" value={idDob} onChange={setIdDob} />
                 <ChipSelect label="Region" options={REGIONS} value={idRegion} onSelect={setIdRegion} />
                 <Field label="Woreda / Area" value={idWoreda} onChange={setIdWoreda}
                   placeholder="e.g. Woreda 08" />
@@ -385,18 +465,14 @@ export default function RegisterDomesticWorker({navigation}) {
                 <Text style={s.sub}>Required for household placement</Text>
                 <PhotoBox label="Medical Certificate" uri={medCertPhoto}
                   onPick={() => pickImage(setMedCertPhoto)} required />
-                <Field label="Certificate Date" value={medCertDate}
-                  onChange={v => setMedCertDate(prev => formatDateInput(v, prev))}
-                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
+                <DateField label="Certificate Date" value={medCertDate} onChange={setMedCertDate} />
                 <ChipSelect label="Health Status *" options={HEALTH_STATUS}
                   value={medStatus} onSelect={setMedStatus} />
                 <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName}
                   placeholder="e.g. Black Lion Hospital" />
                 <ChipSelect label="TB Test Result *" options={TB_RESULTS}
                   value={tbResult} onSelect={setTbResult} />
-                <Field label="TB Test Date" value={tbDate}
-                  onChange={v => setTbDate(prev => formatDateInput(v, prev))}
-                  placeholder="DD/MM/YYYY" keyboardType="numeric" />
+                <DateField label="TB Test Date" value={tbDate} onChange={setTbDate} />
                 <PhotoBox label="TB Test Document" uri={tbPhoto}
                   onPick={() => pickImage(setTbPhoto)} />
                 <PhotoBox label="First Aid Certificate" uri={firstAidPhoto}
@@ -500,4 +576,11 @@ const s = StyleSheet.create({
   infoText:    {flex: 1, fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#374151', lineHeight: 16},
   cta:         {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: color.primary, borderRadius: 14, paddingVertical: 15, marginTop: 20, elevation: 4},
   ctaText:     {fontSize: scale(15), fontFamily: 'Nunito-Bold', color: '#fff'},
+  // DateField
+  dateRow:     {flexDirection: 'row', alignItems: 'center', gap: 6},
+  datePart:    {flex: 1, alignItems: 'center'},
+  dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
+  dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
+  dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
+  dateError:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#F44336', marginTop: 4},
 });
