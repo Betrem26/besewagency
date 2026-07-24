@@ -16,6 +16,7 @@ import TransparentNav from '../../../components/TopNavigation/TransparentNav/Tra
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {FeedbackContext} from '../../../Hooks/useContext/FeedbackContext';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 
 const RATING_CATEGORIES = [
   {
@@ -56,6 +57,10 @@ const MONTH_OPTIONS = [
 export default function WorkerRatingScreen({navigation, route}) {
   const {householdId, householdName, workerId, workerName} = route?.params || {};
   const {submitWorkerFeedback} = useContext(FeedbackContext);
+  const {userInfo} = useContext(AuthContext);
+
+  // Brokers are not allowed to rate households
+  const isBroker = (userInfo?.appRole || '').toString() === 'broker' || (userInfo?.account_type === 2);
 
   const currentMonth = MONTH_OPTIONS[new Date().getMonth()];
 
@@ -98,6 +103,10 @@ export default function WorkerRatingScreen({navigation, route}) {
   };
 
   const handleSubmit = async () => {
+    if (isBroker) {
+      setModal({visible: true, fail: true, title: 'Not allowed', message: 'Brokers cannot rate households.'});
+      return;
+    }
     if (!validate()) return;
     setIsLoading(true);
     try {

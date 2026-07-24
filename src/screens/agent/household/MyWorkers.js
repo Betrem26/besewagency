@@ -16,7 +16,7 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 //   Assigned  — workers currently on an active household assignment
 // Broker can register a new worker from here.
 
-import {PARTY_URL, JOB_URL} from '../../../config/api';
+import {PARTY_URL} from '../../../config/api';
 import {DEMO_AVAILABLE_WORKERS, DEMO_ASSIGNED_WORKERS} from '../../../services/demoData';
 const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', probation: color.outline};
 
@@ -198,23 +198,36 @@ export default function MyWorkers({navigation}) {
                 </View>
               </View>
 
-              {/* Verification column */}
+              {/* Verification column + actions */}
               <View style={styles.verifyCol}>
-                <MaterialCommunityIcons
-                  name="card-account-details-outline"
-                  size={16}
-                  color={w.id_verified ? color.green : color.outline}
-                />
-                <MaterialCommunityIcons
-                  name="medical-bag"
-                  size={16}
-                  color={w.health_verified ? color.green : color.outline}
-                />
-                <MaterialCommunityIcons
-                  name="shield-check-outline"
-                  size={16}
-                  color={w.background_checked ? color.green : color.outline}
-                />
+                <View style={styles.chipsRow}>
+                  <View style={styles.chip}><Text style={styles.chipText}>Registered</Text></View>
+                  <View style={[styles.chip, w.id_verified && styles.chipActive]}>
+                    <Text style={[styles.chipText, w.id_verified && styles.chipTextActive]}>ID Verified</Text>
+                  </View>
+                  <View style={[styles.chip, w.health_verified && styles.chipActive]}>
+                    <Text style={[styles.chipText, w.health_verified && styles.chipTextActive]}>Health</Text>
+                  </View>
+                  <View style={[styles.chip, w.background_checked && styles.chipActive]}>
+                    <Text style={[styles.chipText, w.background_checked && styles.chipTextActive]}>Background</Text>
+                  </View>
+                </View>
+
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={styles.manageBtn}
+                    onPress={() => navigation.navigate('worker-verification', {worker: w})}
+                  >
+                    <Text style={[textStyles.text_regular, {color: color.textGray, fontSize: 12}]}>Verify / Manage</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.proposeBtn}
+                    onPress={() => navigation.navigate('broker-requests', {candidate: w})}
+                  >
+                    <Text style={[textStyles.text_Bold, {color: 'white', fontSize: 12}]}>Propose</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           ))}
@@ -250,7 +263,18 @@ const styles = StyleSheet.create({
     backgroundColor: color.light_primary, borderRadius: 10,
     paddingHorizontal: 6, paddingVertical: 2,
   },
-  verifyCol: {gap: 6, alignItems: 'center', justifyContent: 'center', paddingLeft: 4},
+  verifyCol: {gap: 8, alignItems: 'center', justifyContent: 'center', paddingLeft: 4, minWidth: 120},
+  chipsRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center'},
+  chip: {
+    backgroundColor: '#F5F5F5', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4,
+    marginBottom: 6,
+  },
+  chipActive: {backgroundColor: color.light_green},
+  chipText: {fontSize: 10, color: color.textGray},
+  chipTextActive: {color: color.green},
+  actionRow: {flexDirection: 'row', gap: 8, marginTop: 6},
+  manageBtn: {paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: color.outline, backgroundColor: 'white'},
+  proposeBtn: {paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center'},
   empty: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40},
   registerBtn: {
     flexDirection: 'row', alignItems: 'center',

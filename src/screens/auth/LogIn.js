@@ -172,28 +172,6 @@ export default function LogIn({navigation}) {
           </View>
         </View>
 
-        <View style={s.divRow}>
-          <View style={s.div} />
-          <Text style={s.divText}>Quick Demo Access</Text>
-          <View style={s.div} />
-        </View>
-
-        <View style={s.roleRow}>
-          {DEMO_ROLES.map((r, i) => (
-            <TouchableOpacity
-              key={i}
-              style={[s.roleCard, {borderTopColor: r.color, borderTopWidth: 3}]}
-              onPress={() => login(r.user)}
-              activeOpacity={0.85}>
-              <View style={[s.roleIcon, {backgroundColor: r.color + '18'}]}>
-                <MaterialCommunityIcons name={r.icon} size={24} color={r.color} />
-              </View>
-              <Text style={[s.roleLabel, {color: r.color}]}>{r.label}</Text>
-              <Text style={s.roleSub}>{r.sub}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
         <Text style={s.footer}>
           Besew Platform · Licensed Brokers · Verified Workers
         </Text>

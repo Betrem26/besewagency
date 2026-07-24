@@ -6,26 +6,34 @@ import { color, textStyles } from '../../styles/Styles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 
-function BottomModal({ title,modalVisible, setModalVisible, data, handleSelected ,radio, defaultSelected, setNewData,innerModal}) {
-    const [selected, setSelected] = useState(defaultSelected);
+function BottomModal({ title,modalVisible, setModalVisible, data, handleSelected = () => {}, radio, defaultSelected, setNewData,innerModal}) {
+    const [selected, setSelected] = useState(() => {
+        if (typeof defaultSelected !== 'undefined') return defaultSelected;
+        return radio ? null : [];
+    });
     const select = (selectedIndex) => {
         if(radio){
             setSelected(selectedIndex)
         }else{
             setSelected((prevSelected) => {
-                if (prevSelected.includes(selectedIndex)) {
-                    return prevSelected.filter((value) => value !== selectedIndex);
+                const prev = Array.isArray(prevSelected) ? prevSelected : [];
+                if (prev.includes(selectedIndex)) {
+                    return prev.filter((value) => value !== selectedIndex);
                 } else {
-                    return [...prevSelected, selectedIndex];
+                    return [...prev, selectedIndex];
                 }
             });
         }
     };
     useEffect(() => {
-        if(!innerModal){
-            handleSelected(selected)
+        try {
+            if (!innerModal && typeof handleSelected === 'function') {
+                handleSelected(selected);
+            }
+        } catch (err) {
+            console.warn('BottomModal: handleSelected call failed', err);
         }
-    }, [selected])
+    }, [selected, innerModal, handleSelected]);
   return (
     <Modal
     animationType="slide"

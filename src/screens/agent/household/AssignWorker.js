@@ -13,11 +13,17 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 
 // What this screen does:
 // Broker picks one of their available workers and assigns them to a household request.
-// Uses POST /party-employment-history to record the assignment.
-// Workers are fetched from GET /employer/employees (broker's registered workers).
+// Step 1: PATCH /worker-requests/:id/assign  (job-service — marks request as assigned)
+// Step 2: POST  /household-assignments       (job-service — creates formal assignment record)
+// Workers are fetched from GET /employer/employees (party-service — broker's registered workers).
 
 
-import {PARTY_URL, JOB_URL} from '../../../config/api';
+import {PARTY_URL} from '../../../config/api';
+import {
+  assignWorkerToRequest,
+  createHouseholdAssignment,
+  updateWorkerAvailability,
+} from '../../../services/BrokerApiService';
 import {DEMO_AVAILABLE_WORKERS} from '../../../services/demoData';
 
 const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', probation: color.outline};
@@ -89,42 +95,40 @@ export default function AssignWorker({route, navigation}) {
     }
     setIsAssigning(true);
     try {
-      // Use POST /party-employment-history to record the assignment
-      // This is the available equivalent for household assignments
-      const assignRes = await fetch(`${PARTY_URL}/party-employment-history`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          party_id: selectedWorker.party_id || selectedWorker._id,
-          employer_party_id: request.household_party_id || brokerPartyId,
-          broker_party_id: brokerPartyId,
-          worker_name: selectedWorker.full_name ||
-            `${selectedWorker.first_name || ''} ${selectedWorker.last_name || ''}`.trim(),
-          services: request.required_services || [],
-          employment_type: request.employment_type,
-          salary: request.salary_budget,
-          salary_currency: request.salary_currency || 'ETB',
-          schedule: request.schedule,
-          accommodation_provided: request.accommodation_provided,
-          meals_provided: request.meals_provided,
-          status: 'active',
-          start_date: new Date().toISOString(),
-          contract_type: 'domestic_worker',
-          location: request.location,
-        }),
-      });
-      const assignData = await assignRes.json();
-      if (!assignRes.ok) {
-        throw new Error(assignData.message || 'Failed to create assignment');
+      const workerPartyId = selectedWorker.party_id || selectedWorker._id;
+
+      // Step 1: Mark the worker-request as assigned (job-service)
+      if (request._id || request.id) {
+        await assignWorkerToRequest(
+          request._id || request.id,
+          workerPartyId,
+          brokerPartyId,
+        );
       }
 
-      // Update worker availability status
+      // Step 2: Create a formal household assignment record (job-service)
+      await createHouseholdAssignment({
+        household_party_id:   request.household_party_id,
+        household_company_id: request.household_company_id || request.household_party_id,
+        worker_party_id:      workerPartyId,
+        broker_party_id:      brokerPartyId,
+        broker_company_id:    userInfo?.company_id || brokerPartyId,
+        services:             request.required_services || [],
+        employment_type:      request.employment_type || 'full-time',
+        salary:               request.salary_budget,
+        salary_currency:      request.salary_currency || 'ETB',
+        schedule:             request.schedule,
+        accommodation_provided: request.accommodation_provided || false,
+        meals_provided:       request.meals_provided || false,
+        start_date:           new Date().toISOString(),
+        broker_commission_amount: request.salary_budget
+          ? Math.round(request.salary_budget * 0.1)
+          : undefined,
+      });
+
+      // Step 3: Mark worker as assigned on party-service (best effort)
       if (selectedWorker._id) {
-        await fetch(`${PARTY_URL}/employer/employees/${selectedWorker._id}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({availability_status: 'assigned'}),
-        });
+        updateWorkerAvailability(selectedWorker._id, 'assigned').catch(() => {});
       }
 
       setIsAssigning(false);

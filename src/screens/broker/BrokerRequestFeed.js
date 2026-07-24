@@ -14,6 +14,7 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {DEMO_WORKER_REQUESTS} from '../../services/demoData';
 
 // Demo broker candidate pool — verified domestic workers
 const BROKER_CANDIDATES = [
@@ -43,7 +44,8 @@ const TIER_COLORS = {Gold:'#FFD700',Silver:'#A8A9AD',Bronze:'#CD7F32'};
 
 export default function BrokerRequestFeed({navigation}) {
   const {userInfo} = useContext(AuthContext);
-  const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META} = useContext(JobRequestContext);
+  const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META,
+    claimRequestServer, sendProposalServer, fetchBrokerRequests} = useContext(JobRequestContext);
 
   const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
   const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Demo Broker';
@@ -57,13 +59,40 @@ export default function BrokerRequestFeed({navigation}) {
   const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
   const [activeTab, setActiveTab]   = useState('open');   // 'open' | 'claimed' | 'done'
 
-  useEffect(() => { loadRequests(brokerId); }, [brokerId]);
+  useEffect(() => {
+    if (userInfo?.isDemo) { return; }
+    // Load from server (job-service) first, fall back to local storage on error
+    fetchBrokerRequests().catch(() => loadRequests(brokerId));
+  }, [brokerId]);
 
-  const openReqs = availableRequests.filter(r => r.status===REQUEST_STATUS.PENDING);
-  const claimedReqs = availableRequests.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
-  const doneReqs = availableRequests.filter(r => r.agency_id===brokerId &&
-    [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE].includes(r.status));
-  const awaitingReply = availableRequests.filter(r => r.agency_id===brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status));
+  // When in demo mode, use curated demo requests and map them to the expected shape
+  const mapDemoReq = (d) => {
+    const statusMap = {
+      open: REQUEST_STATUS.PENDING,
+      assigned: REQUEST_STATUS.ASSIGNED,
+      closed: REQUEST_STATUS.COMPLETED,
+    };
+    return {
+      id: d.id,
+      status: statusMap[d.status] || REQUEST_STATUS.PENDING,
+      job_type: (d.required_services && d.required_services[0]) || 'Domestic Worker',
+      arrangement: d.employment_type || '—',
+      salary_range: d.salary_budget ? `${d.salary_budget} ${d.salary_currency||'ETB'}` : '—',
+      region: d.location || 'Addis Ababa',
+      experience_level: d.experience_level || '—',
+      created_at: d.created_at || new Date().toISOString(),
+      household_name: d.household_name || d.requester_name || null,
+      agency_id: d.agency_id || null,
+    };
+  };
+
+  const dataSource = userInfo?.isDemo ? DEMO_WORKER_REQUESTS.map(mapDemoReq) : availableRequests;
+
+  const openReqs = dataSource.filter(r => r.status===REQUEST_STATUS.PENDING);
+  const claimedReqs = dataSource.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
+  const doneReqs = dataSource.filter(r => r.agency_id===brokerId &&
+    [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status));
+  const awaitingReply = dataSource.filter(r => r.agency_id===brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status));
 
   const TABS = [
     {key:'open',    label:`Open Requests (${openReqs.length})`,   data:openReqs},
@@ -77,7 +106,16 @@ export default function BrokerRequestFeed({navigation}) {
       `Claim request from "${req.household_name||'Household'}" for ${req.job_type}?`,
       [{text:'Cancel',style:'cancel'},
        {text:'Claim',onPress:async()=>{
-         await claimRequest(req.id, brokerId, brokerName);
+         // Prefer server-backed claim when available and not demo
+         if (!userInfo?.isDemo && typeof claimRequestServer === 'function') {
+           const r = await claimRequestServer(req.id, brokerId, brokerName);
+           if (r?.success) {
+             // optimistic local update
+             await claimRequest(req.id, brokerId, brokerName);
+           }
+         } else {
+           await claimRequest(req.id, brokerId, brokerName);
+         }
          setSelected({...req,status:REQUEST_STATUS.ASSIGNED,agency_id:brokerId,agency_name:brokerName});
          setView('match');
        }}]);
@@ -90,20 +128,50 @@ export default function BrokerRequestFeed({navigation}) {
     }
     setLoading(true);
     try {
-      await sendProposal(selected.id, {
-        reference_code:     candidate.ref,
-        experience_summary: candidate.experience,
-        trust_score:        candidate.trust_score,
-        trust_tier:         candidate.tier,
-        id_verified:        candidate.id_verified,
-        health_verified:    candidate.health_verified,
-        tb_tested:          candidate.tb_tested,
-        languages:          candidate.languages,
-        proposed_salary:    `${proposedSalary} ETB/month`,
-        proposed_start_date:'Within 7 days',
-        agent_note:         note,
-        // ⛔ NO name, phone, address sent
-      });
+      // Prefer server-backed proposal when available
+      if (!userInfo?.isDemo && typeof sendProposalServer === 'function') {
+        await sendProposalServer(selected.id, {
+          reference_code:     candidate.ref,
+          experience_summary: candidate.experience,
+          trust_score:        candidate.trust_score,
+          trust_tier:         candidate.tier,
+          id_verified:        candidate.id_verified,
+          health_verified:    candidate.health_verified,
+          tb_tested:          candidate.tb_tested,
+          languages:          candidate.languages,
+          proposed_salary:    `${proposedSalary} ETB/month`,
+          proposed_start_date:'Within 7 days',
+          agent_note:         note,
+        });
+        // also update local state so UI reflects change
+        await sendProposal(selected.id, {
+          reference_code:     candidate.ref,
+          experience_summary: candidate.experience,
+          trust_score:        candidate.trust_score,
+          trust_tier:         candidate.tier,
+          id_verified:        candidate.id_verified,
+          health_verified:    candidate.health_verified,
+          tb_tested:          candidate.tb_tested,
+          languages:          candidate.languages,
+          proposed_salary:    `${proposedSalary} ETB/month`,
+          proposed_start_date:'Within 7 days',
+          agent_note:         note,
+        });
+      } else {
+        await sendProposal(selected.id, {
+          reference_code:     candidate.ref,
+          experience_summary: candidate.experience,
+          trust_score:        candidate.trust_score,
+          trust_tier:         candidate.tier,
+          id_verified:        candidate.id_verified,
+          health_verified:    candidate.health_verified,
+          tb_tested:          candidate.tb_tested,
+          languages:          candidate.languages,
+          proposed_salary:    `${proposedSalary} ETB/month`,
+          proposed_start_date:'Within 7 days',
+          agent_note:         note,
+        });
+      }
       setModal({visible:true,fail:false,
         title:'Proposal Sent!',
         message:`Anonymized proposal for ${candidate.ref} sent to household. Commission: ${Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB (10% first month).`});

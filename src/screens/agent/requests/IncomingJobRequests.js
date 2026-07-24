@@ -37,7 +37,7 @@ const TIER_COLORS = {Gold:'#FFD700', Silver:'#A8A9AD', Bronze:'#CD7F32', Probati
 
 export default function IncomingJobRequests({navigation}) {
   const {userInfo} = useContext(AuthContext);
-  const {availableRequests, claimRequest, sendProposal, STATUS_META} = useContext(JobRequestContext);
+  const {availableRequests, claimRequest, sendProposal, STATUS_META, claimRequestServer, sendProposalServer} = useContext(JobRequestContext);
 
   const agentId   = userInfo?._id || 'demo_agent';
   const agentName = userInfo?.agency_name || 'Demo Agency';
@@ -62,7 +62,12 @@ export default function IncomingJobRequests({navigation}) {
       [
         {text:'Cancel', style:'cancel'},
         {text:'Claim', onPress: async () => {
-          await claimRequest(request.id, agentId, agentName);
+          if (!userInfo?.isDemo && typeof claimRequestServer === 'function') {
+            const r = await claimRequestServer(request.id, agentId, agentName);
+            if (r?.success) await claimRequest(request.id, agentId, agentName);
+          } else {
+            await claimRequest(request.id, agentId, agentName);
+          }
           setSelected({...request, status:REQUEST_STATUS.ASSIGNED,
             agency_id:agentId, agency_name:agentName});
           setView('match');

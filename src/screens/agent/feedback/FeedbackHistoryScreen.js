@@ -14,6 +14,7 @@ import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import Button from '../../../components/Button/Button';
 import {FeedbackContext} from '../../../Hooks/useContext/FeedbackContext';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 
 const CATEGORY_LABELS = {
@@ -26,6 +27,8 @@ const CATEGORY_LABELS = {
 export default function FeedbackHistoryScreen({navigation, route}) {
   const {workerId, workerName} = route?.params || {};
   const {getWorkerFeedbacks, getWorkerStats, loadFeedbacks} = useContext(FeedbackContext);
+  const {userInfo} = useContext(AuthContext);
+  const isBroker = (userInfo?.appRole || '').toString() === 'broker' || (userInfo?.account_type === 2);
   const {getScore} = useContext(TrustScoreContext);
   const [activeTab, setActiveTab] = useState('received');
 
@@ -225,25 +228,34 @@ export default function FeedbackHistoryScreen({navigation, route}) {
           ))
         )}
 
-        {/* Action buttons */}
-        <View style={styles.actionsRow}>
-          <View style={{flex: 1}}>
-            <Button
-              theme="primary"
-              label="rate_worker"
-              fontSize={scale(13)}
-              onPress={() => navigation.navigate('household-rating', {workerId, workerName})}
-            />
+        {/* Action buttons — brokers only view feedback, they cannot submit ratings here */}
+        {!isBroker && (
+          <View style={styles.actionsRow}>
+            <View style={{flex: 1}}>
+              <Button
+                theme="primary"
+                label="rate_worker"
+                fontSize={scale(13)}
+                onPress={() => navigation.navigate('household-rating', {workerId, workerName})}
+              />
+            </View>
+            <View style={{flex: 1}}>
+              <Button
+                theme="secondary"
+                label="worker_rates_household"
+                fontSize={scale(13)}
+                onPress={() => navigation.navigate('worker-rating', {workerId, workerName})}
+              />
+            </View>
           </View>
-          <View style={{flex: 1}}>
-            <Button
-              theme="secondary"
-              label="worker_rates_household"
-              fontSize={scale(13)}
-              onPress={() => navigation.navigate('worker-rating', {workerId, workerName})}
-            />
+        )}
+        {isBroker && (
+          <View style={{marginTop: 8}}>
+            <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
+              Brokers can view household feedback for workers here. Only households and workers can submit ratings.
+            </Text>
           </View>
-        </View>
+        )}
 
         <View style={{height: 30}} />
       </ScrollView>

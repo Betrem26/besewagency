@@ -19,7 +19,7 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 // This is the core matching screen — broker bridges household ↔ worker.
 
 
-import {PARTY_URL} from '../../../config/api';
+import {getOpenWorkerRequests} from '../../../services/BrokerApiService';
 import {DEMO_WORKER_REQUESTS} from '../../../services/demoData';
 
 export default function HouseholdRequests({navigation}) {
@@ -30,11 +30,7 @@ export default function HouseholdRequests({navigation}) {
   const [modal, setModal] = useState({visibility: false, message: '', fail: false, title: ''});
 
   const token = userInfo?.token || userInfo?.access_token;
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    ...(token ? {Authorization: `Bearer ${token}`} : {}),
-  };
+  // headers managed by BrokerApiService
 
   useEffect(() => {
     if (userInfo?.isDemo) {
@@ -47,22 +43,10 @@ export default function HouseholdRequests({navigation}) {
 
   const fetchRequests = () => {
     setIsLoading(true);
-    const params = new URLSearchParams({post_type: 'worker_request', status: 'open'});
-    if (locationFilter) params.append('location', locationFilter);
-
-    fetch(`${PARTY_URL}/job-posts?${params.toString()}`, {headers})
-      .then(async (r) => {
-        const text = await r.text();
-        let data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
-        if (!r.ok) {
-          throw new Error(data?.message || 'Unable to load household requests');
-        }
-        return data;
-      })
+    getOpenWorkerRequests(locationFilter ? {location: locationFilter} : {})
       .then(data => {
-        const posts = Array.isArray(data) ? data : data?.posts || data?.data || [];
-        setRequests(Array.isArray(posts) ? posts : []);
+        const list = Array.isArray(data) ? data : data?.requests || data?.data || [];
+        setRequests(list);
         setIsLoading(false);
       })
       .catch(() => {

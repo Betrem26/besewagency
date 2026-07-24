@@ -17,13 +17,14 @@ import BrokerStack            from './stackNavigation/BrokerStack/BrokerStack';
 const Stack = createNativeStackNavigator();
 
 export default function TopLevelStack() {
-  const {loggedIn, accountType} = useContext(AuthContext);
+  const {loggedIn, accountType, userInfo} = useContext(AuthContext);
+  const role = accountType || userInfo?.appRole;
   const isLoggedIn = loggedIn === 'true';
 
   // key forces a full remount when auth flips — required for reliable logout
   return (
     <Stack.Navigator
-      key={isLoggedIn ? `app-${accountType || 'agent'}` : 'auth'}
+      key={isLoggedIn ? `app-${role || 'agent'}` : 'auth'}
       screenOptions={{headerShown: false}}>
       {!isLoggedIn ? (
         <>
@@ -39,13 +40,13 @@ export default function TopLevelStack() {
         </>
       ) : (
         <>
-          {(accountType === 'agent' || !accountType) && (
+          {(role === 'agent' || !role) && (
             <Stack.Screen name="agent" component={BottomTabAgent} />
           )}
-          {accountType === 'broker' && (
+          {role === 'broker' && (
             <Stack.Screen name="broker" component={BrokerStack} />
           )}
-          {accountType === 'household' && (
+          {role === 'household' && (
             <Stack.Screen name="household" component={HouseholdStack} />
           )}
         </>

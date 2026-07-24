@@ -240,18 +240,24 @@ export const AuthProvider = ({children}) => {
   };
 // GetAccounts()
   const login = async (data) => {
-    setUserInfo(data);
-    await AsyncStorage.setItem('userInfo', JSON.stringify(data));
-    await AsyncStorage.setItem('loggedIn', 'true');
-    setLoggedIn('true');
-    setWellcomeShown('true');
-
-    // Prefer explicit app role (broker/household/agent) then Account API role / legacy account_type
     const storedAppRole = data.appRole || (await AsyncStorage.getItem('appRole'));
     const role = storedAppRole
       || getRoleFromAccountType(data.account_type)
       || getRoleFromAccountType(data.role);
+
+    const normalizedUserInfo = {
+      ...data,
+      appRole: role,
+      account_type: role === 'agent' ? 1 : role === 'broker' ? 2 : 4,
+    };
+
+    setUserInfo(normalizedUserInfo);
+    await AsyncStorage.setItem('userInfo', JSON.stringify(normalizedUserInfo));
+    await AsyncStorage.setItem('loggedIn', 'true');
+    setLoggedIn('true');
+    setWellcomeShown('true');
     await AsyncStorage.setItem('accountType', role);
+    await AsyncStorage.setItem('appRole', role);
     setaccountType(role);
 
     const token = data.access_token || data.token || data.accessToken;
@@ -299,13 +305,22 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
+      // Determine appRole: stored appRole from signup takes priority,
+      // then check account_type, then fallback from server role
       const storedAppRole = await AsyncStorage.getItem('appRole');
       let appRole = storedAppRole;
       if (!appRole) {
+        // Map server role to app role
         if (userObject.role === 'agency') appRole = 'agent';
-        else if (userObject.role === 'user') appRole = 'household';
+        else if (userObject.role === 'user') {
+          // 'user' is used for BOTH broker and household — can't tell from role alone
+          // Default to household if not stored; broker must be set during signup
+          appRole = 'household';
+        }
         else appRole = 'agent';
       }
+      // If stored appRole is broker, preserve it regardless of server role
+      // (broker registers with role:'user' on account service)
 
       await login({
         ...userObject,

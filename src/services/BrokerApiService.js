@@ -1,0 +1,364 @@
+/**
+ * BrokerApiService
+ *
+ * Centralized API layer for all broker-side operations.
+ *
+ * Services used:
+ *   job-service  (JOB_URL  — port 1203)  → worker-requests, household-assignments
+ *   party-service (PARTY_URL)            → employer/employees (worker registration & list)
+ *   account-service (ACCOUNT_URL)        → auth, company data, broker search
+ *
+ * Flow:
+ *   Household → POST /worker-requests          (household creates request)
+ *   Broker    → GET  /worker-requests           (broker sees open requests)
+ *   Broker    → PATCH /worker-requests/:id/assign (broker assigns worker)
+ *   Broker    → POST  /household-assignments    (broker creates formal assignment record)
+ *   Broker    → GET   /household-assignments/broker/:partyId (broker's assignments)
+ *   Household → GET   /household-assignments/household/:partyId (household sees assignment)
+ *   Household → PUT   /household-assignments/:id/rate (rate worker)
+ *   Broker    → GET   /employer/employees       (broker's registered workers)
+ *   Broker    → POST  /employer/employees       (register a new domestic worker)
+ */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+const getToken = () => AsyncStorage.getItem('userToken');
+
+const headers = async () => {
+  const token = await getToken();
+  return {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    ...(token ? {Authorization: `Bearer ${token}`} : {}),
+  };
+};
+
+const parseResponse = async (res) => {
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+  if (!res.ok) {
+    const msg = data?.message || data?.error || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+};
+
+// ── Worker Requests (job-service) ─────────────────────────────────────────────
+
+/**
+ * Broker: get all open worker requests
+ * Supports filters: location, service, employment_type
+ */
+export const getOpenWorkerRequests = async (filters = {}) => {
+  const h = await headers();
+  const params = new URLSearchParams();
+  if (filters.location) params.append('location', filters.location);
+  if (filters.service) params.append('service', filters.service);
+  if (filters.employment_type) params.append('employment_type', filters.employment_type);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`${JOB_URL}/worker-requests${query}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Household: get my own requests
+ * Uses JWT sub claim server-side, no partyId needed in path
+ */
+export const getMyWorkerRequests = async () => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/worker-requests/my-requests`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Household: create a worker request
+ * @param {object} dto — matches CreateWorkerRequestDto
+ */
+export const createWorkerRequest = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/worker-requests`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get a single worker request by ID
+ */
+export const getWorkerRequestById = async (id) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(id)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Broker: assign a worker to an open request
+ * Changes request status: OPEN → ASSIGNED
+ * @param {string} requestId
+ * @param {string} workerPartyId
+ * @param {string} brokerPartyId
+ */
+export const assignWorkerToRequest = async (requestId, workerPartyId, brokerPartyId) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/assign`, {
+    method: 'PATCH',
+    headers: h,
+    body: JSON.stringify({
+      worker_party_id: workerPartyId,
+      broker_party_id: brokerPartyId,
+    }),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Household: close their own request
+ */
+export const closeWorkerRequest = async (requestId) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/close`, {
+    method: 'PATCH',
+    headers: h,
+    body: JSON.stringify({}),
+  });
+  return parseResponse(res);
+};
+
+// ── Household Assignments (job-service) ───────────────────────────────────────
+
+/**
+ * Broker: create a formal household assignment after assigning worker to request
+ * @param {object} dto — matches CreateHouseholdAssignmentDto
+ * Required fields:
+ *   household_party_id, household_company_id,
+ *   worker_party_id, broker_party_id, broker_company_id,
+ *   start_date
+ * Optional: services, employment_type, salary, salary_currency, schedule,
+ *           broker_commission_amount, accommodation_provided, meals_provided, end_date
+ */
+export const createHouseholdAssignment = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get a single assignment by ID
+ */
+export const getAssignmentById = async (id) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/${encodeURIComponent(id)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Household: get all assignments for this household
+ */
+export const getAssignmentsByHousehold = async (partyId) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/household/${encodeURIComponent(partyId)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Broker: get all assignments managed by this broker
+ */
+export const getAssignmentsByBroker = async (partyId) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/broker/${encodeURIComponent(partyId)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Get all assignments for a specific worker
+ */
+export const getAssignmentsByWorker = async (partyId) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/worker/${encodeURIComponent(partyId)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Update assignment status or details
+ * @param {string} id
+ * @param {object} dto — matches UpdateHouseholdAssignmentDto
+ * status: 'active' | 'completed' | 'terminated' | 'suspended'
+ * commission_paid: boolean
+ */
+export const updateAssignment = async (id, dto) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Rate an assignment (household rates worker, or worker rates household)
+ * @param {string} id
+ * @param {object} dto — matches RateAssignmentDto
+ * {
+ *   household_rating?: number (1-5),
+ *   household_feedback?: string,
+ *   worker_rating?: number (1-5),
+ *   worker_feedback?: string
+ * }
+ */
+export const rateAssignment = async (id, dto) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/${encodeURIComponent(id)}/rate`, {
+    method: 'PUT',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Delete an assignment (admin/broker action)
+ */
+export const deleteAssignment = async (id) => {
+  const h = await headers();
+  const res = await fetch(`${JOB_URL}/household-assignments/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: h,
+  });
+  return parseResponse(res);
+};
+
+// ── Workers / Employees (party-service) ───────────────────────────────────────
+
+/**
+ * Broker: get all registered domestic workers
+ */
+export const getBrokerWorkers = async () => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/employer/employees`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Broker: register a new domestic worker
+ * @param {object} dto
+ */
+export const registerWorker = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/employer/employees`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Broker: update a worker's availability status
+ * @param {string} workerId  — worker's _id
+ * @param {'available'|'assigned'|'unavailable'} status
+ */
+export const updateWorkerAvailability = async (workerId, status) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/employer/employees/${encodeURIComponent(workerId)}`, {
+    method: 'PATCH',
+    headers: h,
+    body: JSON.stringify({availability_status: status}),
+  });
+  return parseResponse(res);
+};
+
+// ── Commissions (commission-service port 1207) ────────────────────────────────
+
+/**
+ * Get broker commission stats
+ * GET /commission/stats
+ */
+export const getCommissionStats = async () => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/stats`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Get broker commission orders (history)
+ * GET /commission/orders/search
+ */
+export const getCommissionOrders = async () => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/orders/search`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Calculate commission for a placement
+ * POST /commission/calculate
+ */
+export const calculateCommission = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/calculate`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+// ── Service health checks ─────────────────────────────────────────────────────
+
+/**
+ * Check if a service is reachable
+ * Returns true/false — never throws
+ */
+export const checkServiceHealth = async (url) => {
+  try {
+    const res = await fetch(`${url}/health`, {
+      method: 'GET',
+      headers: {Accept: 'application/json'},
+      // short timeout via AbortController
+      signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined,
+    });
+    return res.ok || res.status === 401; // 401 = service up but needs auth
+  } catch {
+    return false;
+  }
+};
+
+export const checkAllServices = async () => {
+  const [job, commission] = await Promise.all([
+    checkServiceHealth(JOB_URL),
+    checkServiceHealth(COMMISSION_URL),
+  ]);
+  return {job, commission, party: true, account: true}; // party/account are cloud — always assume up
+};
+
+/**
+ * Search brokers by company type and optional city
+ * Used by households to find a licensed broker
+ */
+export const searchBrokers = async (city = '') => {
+  const h = await headers();
+  const params = new URLSearchParams({company_type: 'Broker'});
+  if (city) params.append('city', city);
+  const res = await fetch(`${ACCOUNT_URL}/company-data?${params.toString()}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Get broker company profile by company ID
+ */
+export const getBrokerProfile = async (companyId) => {
+  const h = await headers();
+  const res = await fetch(`${ACCOUNT_URL}/company-data/${encodeURIComponent(companyId)}`, {headers: h});
+  return parseResponse(res);
+};

@@ -12,14 +12,13 @@ import TopNavigationBar from '../../components/TopNavigation/TopNavigationBar';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {PartyContext} from '../../Hooks/useContext/PartyContext';
+import {getCommissionStats, checkServiceHealth} from '../../services/BrokerApiService';
+import {COMMISSION_URL, JOB_URL} from '../../config/api';
 
 const QUICK_ACTIONS = [
-  // ── Core broker workflow ─────────────────────────────────────────────
   {label:'Household Requests',    icon:'home-search-outline',       color:'#3680E1', bg:'#E3F2FD', route:'broker-requests'},
-  {label:'My Workers',            icon:'account-group-outline',     color:'#9C27B0', bg:'#F3E5F5', route:'broker-candidates'},
-  {label:'Register Worker',       icon:'account-plus-outline',      color:'#4CAF50', bg:'#E8F5E9', route:'broker-add-candidate'},
+  {label:'My Workers · Register', icon:'account-multiple-plus',     color:'#9C27B0', bg:'#F3E5F5', route:'my-domestic-workers'},
   {label:'Commissions',           icon:'cash-check',                color:'#E91E63', bg:'#FCE4EC', route:'broker-commissions'},
-  // ── Worker verification & management ────────────────────────────────
   {label:'Trust Score',           icon:'shield-star-outline',       color:'#3680E1', bg:'#E3F2FD', route:'trust-score'},
   {label:'Verify National ID',    icon:'card-account-details-outline', color:'#9C27B0', bg:'#F3E5F5', route:'worker-verification'},
   {label:'Health Documents',      icon:'heart-pulse',               color:'#E91E63', bg:'#FCE4EC', route:'health-verification'},
@@ -31,41 +30,50 @@ const QUICK_ACTIONS = [
   {label:'Worker Training',       icon:'school-outline',            color:'#FF7043', bg:'#FBE9E7', route:'training'},
 ];
 
-const STATS = {
-  my_candidates: 23,
-  commission_month: 24000,
-};
-
 export default function BrokerDashboard({navigation}) {
   const {userInfo} = useContext(AuthContext);
-  const {availableRequests, loadRequests} = useContext(JobRequestContext);
+  const {availableRequests, fetchBrokerRequests} = useContext(JobRequestContext);
   const {getMyPartyProfile, getMyCompany, partyProfile} = useContext(PartyContext);
   const [refreshing, setRefreshing] = useState(false);
+  const [commissionMonth, setCommissionMonth] = useState(0);
+  const [servicesUp, setServicesUp] = useState({job: null, commission: null});
 
   const brokerId = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
   const brokerName = partyProfile?.name || partyProfile?.agencyName ||
-                     userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Demo Broker';
-  const openReqs = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
-  const claimedReqs = availableRequests.filter(r => r.agency_id === brokerId && r.status === REQUEST_STATUS.ASSIGNED).length;
-  const pendingProposals = availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status)).length;
-  const activePlacements = availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
+                     userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Broker';
+  const openReqs        = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+  const claimedReqs     = availableRequests.filter(r => r.agency_id === brokerId && r.status === REQUEST_STATUS.ASSIGNED).length;
+  const pendingProposals= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status)).length;
+  const activePlacements= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
+
+  const loadData = async () => {
+    // 1. Real requests from job-service
+    fetchBrokerRequests().catch(() => {});
+    // 2. Real commission total from commission-service
+    try {
+      const stats = await getCommissionStats();
+      const amount = stats?.total_earned ?? stats?.month_total ?? stats?.commission_month ?? 0;
+      setCommissionMonth(amount);
+    } catch (_) {}
+    // 3. Party + company profiles
+    try { await getMyPartyProfile(); } catch(_) {}
+    try { await getMyCompany(); }     catch(_) {}
+    // 4. Service health status (non-blocking)
+    Promise.all([
+      checkServiceHealth(JOB_URL).catch(() => false),
+      checkServiceHealth(COMMISSION_URL).catch(() => false),
+    ]).then(([job, commission]) => setServicesUp({job, commission}));
+  };
 
   useEffect(() => {
     let mounted = true;
-    const load = async () => {
-      if (mounted) {
-        loadRequests(brokerId);
-        try { await getMyPartyProfile(); } catch(_) {}
-        try { await getMyCompany(); } catch(_) {}
-      }
-    };
-    load();
+    if (mounted) loadData();
     return () => { mounted = false; };
-  }, [brokerId, getMyPartyProfile, getMyCompany, loadRequests]);
+  }, [brokerId]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadRequests(brokerId);
+    await loadData();
     setRefreshing(false);
   };
 
@@ -120,15 +128,28 @@ export default function BrokerDashboard({navigation}) {
           ))}
         </View>
 
-        {/* Commission this month */}
+        {/* Service status — only show if a service is down */}
+        {(servicesUp.job === false || servicesUp.commission === false) && (
+          <View style={styles.serviceWarn}>
+            <MaterialCommunityIcons name="server-off" size={14} color="#FF9800"/>
+            <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),marginLeft:6,flex:1}]}>
+              {[
+                servicesUp.job === false && 'Job service (port 1203)',
+                servicesUp.commission === false && 'Commission service (port 1207)',
+              ].filter(Boolean).join(', ')} not reachable — showing cached data
+            </Text>
+          </View>
+        )}
+
+        {/* Commission card */}
         <View style={styles.commCard}>
           <MaterialCommunityIcons name="cash-multiple" size={22} color={color.green}/>
           <View style={{flex:1,marginLeft:12}}>
             <Text style={[textStyles.text_Bold,{fontSize:scale(15),color:color.green}]}>
-              {STATS.commission_month.toLocaleString()} ETB
+              {commissionMonth.toLocaleString()} ETB
             </Text>
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-              Commission earned this month · 10% per first-month placement
+              Total commissions earned · 10% per first-month placement
             </Text>
           </View>
           <TouchableOpacity onPress={()=>navigation.navigate('broker-commissions')}>
@@ -153,30 +174,11 @@ export default function BrokerDashboard({navigation}) {
           ))}
         </View>
 
-        <View style={styles.pipelineCard}>
-          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>Proposal Pipeline</Text>
-            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>Live status</Text>
-          </View>
-          <View style={styles.pipelineRow}>
-            <View style={styles.pipelineItem}>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:color.primary}]}>{openReqs}</Text>
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>New requests</Text>
-            </View>
-            <View style={styles.pipelineItem}>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:'#9C27B0'}]}>{claimedReqs}</Text>
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>Claimed</Text>
-            </View>
-            <View style={styles.pipelineItem}>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:'#FF9800'}]}>{pendingProposals}</Text>
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>Awaiting reply</Text>
-            </View>
-          </View>
-        </View>
+        
 
         {/* Value proposition */}
         <View style={styles.valueCard}>
-          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Broker Advantage</Text>
+          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Advantage</Text>
           {[
             {icon:'trending-up',    color:'#4CAF50', text:'3x more placements with digital tools'},
             {icon:'clock-fast',     color:'#3680E1', text:'3–7 day placement vs 15–30 days manual'},
@@ -207,7 +209,8 @@ const styles = StyleSheet.create({
   licBadge: {flexDirection:'row',alignItems:'center',marginTop:4},
   bannerIcon: {width:66,height:66,borderRadius:33,backgroundColor:color.white_primary,
     alignItems:'center',justifyContent:'center'},
-  alertBanner: {flexDirection:'row',alignItems:'center',backgroundColor:color.primary,
+  serviceWarn: {flexDirection:'row',alignItems:'center',backgroundColor:'#FFF3E0',
+    borderRadius:10,padding:10,marginBottom:10},
     borderRadius:14,padding:14,marginBottom:12,elevation:3},
   statsRow:   {flexDirection:'row',gap:8,marginBottom:14},
   statBox: {flex:1,backgroundColor:color.white,borderRadius:12,padding:8,
