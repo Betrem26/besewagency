@@ -28,10 +28,11 @@ const TransparentNav = ({back, backLabel, rightBtns, title}) => {
   return (
     <View
       style={{
-        paddingHorizontal: 20,
-        paddingVertical: 5,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
         borderColor: color.light_primary,
         borderBottomWidth: 1,
+        minHeight: 48,
       }}>
       <View
         style={{
@@ -43,14 +44,14 @@ const TransparentNav = ({back, backLabel, rightBtns, title}) => {
         }}>
         {showBack ? (
           <TouchableOpacity
-            style={{flexDirection: 'row', alignItems: 'center', flex: 1}}
+            style={{flexDirection: 'row', alignItems: 'center', flex: 1, paddingVertical: 2, marginLeft: -4}}
             onPress={handleBack}>
-            <Entypo name="chevron-left" size={26} color={color.textBlack} />
+            <Entypo name="chevron-left" size={20} color={color.textBlack} />
             <Text
               style={[
                 textStyles.text_Bold,
                 {
-                  fontSize: scale(18),
+                  fontSize: scale(14),
                   flex: 1,
                   color: color.textBlack,
                   textTransform: 'capitalize',
@@ -80,7 +81,7 @@ const TransparentNav = ({back, backLabel, rightBtns, title}) => {
             style={[
               textStyles.text_Bold,
               {
-                fontSize: scale(22),
+                fontSize: scale(16),
                 fontWeight: '600',
                 color: color.textBlack,
                 textTransform: 'capitalize',

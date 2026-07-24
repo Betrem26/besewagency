@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {createContext, useState, useEffect, useContext} from 'react';
 import {Alert} from 'react-native';
+import {normalizePhone, resolveAccountId} from './authUtils';
 import {
   REACT_NATIVE_AUTH_LOGIN,
   REACT_NATIVE_AUTH_REGISTER,
@@ -15,116 +16,19 @@ import {JobRequestContext} from './JobRequestContext';
 import {ContractContext} from './ContractContext';
 
 // ── Role mapping (Account API role + app account_type) ───────────────────────
-// Account Service: user | agency | employee | broker
+// Account Service roles: user | agency | employee
 // App navigates: agent | broker | household
-// Agency → role agency, app_role agent
-// Broker → role broker, app_role broker
-// Household → role user, app_role household
 const getRoleFromAccountType = (accountType) => {
-  if (accountType == 1 || accountType === 'agent') return 'agent';
-  if (accountType === 'agency') return 'agent';
-  if (
-    accountType == 2 ||
-    accountType === 'broker'
-  ) {
-    return 'broker';
-  }
-  if (accountType === 'employee' || accountType == 3) {
-    return 'broker';
-  }
-  if (accountType == 4 || accountType === 'household' || accountType === 'user') {
-    return 'household';
-  }
+  if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
+  if (accountType == 2 || accountType === 'broker') return 'broker';
+  if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
   return 'agent';
 };
 
-/** Normalize Ethiopian / E.164 phone for Account OTP + auth */
-const normalizePhone = (phone) => {
-  if (!phone) return '';
-  let p = String(phone).replace(/[\s\-()]/g, '');
-  if (p.startsWith('0') && p.length >= 9) p = `+251${p.slice(1)}`;
-  if (p.startsWith('251') && !p.startsWith('+')) p = `+${p}`;
-  if (!p.startsWith('+') && /^9\d{8}$/.test(p)) p = `+251${p}`;
-  return p;
-};
-
-/** Map signup UI / app role → Account API CreateAccountDto.role */
+/** Map signup UI role → Account API CreateAccountDto.role */
 const toAccountApiRole = (appRoleKey) => {
-  if (appRoleKey === 'agency' || appRoleKey === 'bpo' || appRoleKey === 'agent') {
-    return 'agency';
-  }
-  if (appRoleKey === 'broker') return 'broker';
-  return 'user'; // household
-};
-
-/** Decode JWT payload (no verify) — login claims may only live in the token */
-const decodeJwtPayload = (token) => {
-  try {
-    if (!token || typeof token !== 'string') return null;
-    const part = token.split('.')[1];
-    if (!part) return null;
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
-    const padded = b64 + pad;
-    let json = '';
-    if (typeof globalThis.atob === 'function') {
-      json = globalThis.atob(padded);
-    } else {
-      // Minimal base64 decode for RN environments without atob
-      const chars =
-        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-      let str = '';
-      const cleaned = padded.replace(/[^A-Za-z0-9+/]/g, '');
-      for (let i = 0; i < cleaned.length; i += 4) {
-        const enc1 = chars.indexOf(cleaned.charAt(i));
-        const enc2 = chars.indexOf(cleaned.charAt(i + 1));
-        const enc3 = chars.indexOf(cleaned.charAt(i + 2));
-        const enc4 = chars.indexOf(cleaned.charAt(i + 3));
-        str += String.fromCharCode((enc1 << 2) | (enc2 >> 4));
-        if (enc3 !== 64 && cleaned.charAt(i + 2) !== '') {
-          str += String.fromCharCode(((enc2 & 15) << 4) | (enc3 >> 2));
-        }
-        if (enc4 !== 64 && cleaned.charAt(i + 3) !== '') {
-          str += String.fromCharCode(((enc3 & 3) << 6) | enc4);
-        }
-      }
-      json = str;
-    }
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Resolve app nav role from Account login `user` (preferred) or JWT claims.
- * Mapping: user→household, agency→agent, broker→broker
- */
-const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
-  let appRole =
-    userObject.app_role || userObject.appRole || null;
-  const accountRole = userObject.role || null;
-  if (!appRole && accountRole) {
-    if (accountRole === 'broker') appRole = 'broker';
-    else if (accountRole === 'agency') appRole = 'agent';
-    else if (accountRole === 'employee') appRole = 'broker';
-    else if (accountRole === 'user' || accountRole === 'household') {
-      appRole = 'household';
-    }
-  }
-  if (!appRole && accessToken) {
-    const claims = decodeJwtPayload(accessToken) || {};
-    appRole = claims.app_role || claims.appRole || null;
-    if (!appRole && claims.role) {
-      if (claims.role === 'broker') appRole = 'broker';
-      else if (claims.role === 'agency') appRole = 'agent';
-      else if (claims.role === 'user' || claims.role === 'household') {
-        appRole = 'household';
-      }
-    }
-  }
-  if (appRole === 'agency') appRole = 'agent';
-  return appRole || 'agent';
+  if (appRoleKey === 'agency' || appRoleKey === 'bpo') return 'agency';
+  return 'user'; // broker + household
 };
 
 export const AuthContext = createContext();
@@ -327,20 +231,31 @@ export const AuthProvider = ({children}) => {
   };
 // GetAccounts()
   const login = async (data) => {
-    setUserInfo(data);
-    await AsyncStorage.setItem('userInfo', JSON.stringify(data));
+    const storedAppRole = data.appRole || data.app_role || (await AsyncStorage.getItem('appRole'));
+    const role =
+      getRoleFromAccountType(storedAppRole) ||
+      getRoleFromAccountType(data.account_type) ||
+      getRoleFromAccountType(data.role);
+
+    const accountId = resolveAccountId(data);
+    const partyId = data.party_id || data.partyId || data._id || data.id;
+
+    const normalizedUserInfo = {
+      ...data,
+      appRole: role,
+      app_role: role,
+      account_type: role === 'agent' ? 1 : role === 'broker' ? 2 : 4,
+      phonenumber: data.phonenumber || data.phone_number || null,
+      phone_number: data.phone_number || data.phonenumber || null,
+      ...(accountId ? {account_id: accountId} : {}),
+      ...(partyId ? {party_id: partyId} : {}),
+    };
+
+    setUserInfo(normalizedUserInfo);
+    await AsyncStorage.setItem('userInfo', JSON.stringify(normalizedUserInfo));
     await AsyncStorage.setItem('loggedIn', 'true');
     setLoggedIn('true');
     setWellcomeShown('true');
-
-    // Always resolve to nav role: agent | broker | household (never raw API role)
-    const rawRole =
-      data.app_role ||
-      data.appRole ||
-      (await AsyncStorage.getItem('appRole')) ||
-      data.account_type ||
-      data.role;
-    const role = getRoleFromAccountType(rawRole);
     await AsyncStorage.setItem('accountType', role);
     await AsyncStorage.setItem('appRole', role);
     setaccountType(role);
@@ -349,23 +264,13 @@ export const AuthProvider = ({children}) => {
     if (token) {
       await AsyncStorage.setItem('userToken', token);
       setUserToken(token);
-      await AsyncStorage.removeItem('isDemoSession').catch(() => {});
-    } else {
-      // Demo / offline login — clear any stale JWT so Party calls fail loudly
-      await AsyncStorage.removeItem('userToken');
-      setUserToken(null);
-      await AsyncStorage.setItem('isDemoSession', 'true');
     }
     if (data.refresh_token) {
       await AsyncStorage.setItem('refreshToken', data.refresh_token);
-    } else if (!token) {
-      await AsyncStorage.removeItem('refreshToken');
     }
-    const partyId = data.party_id || data.partyId || data._id;
     if (partyId) {
       await AsyncStorage.setItem('partyId', String(partyId));
     }
-    const accountId = data.account_id || data.id;
     if (accountId) {
       await AsyncStorage.setItem('accountId', String(accountId));
     }
@@ -383,9 +288,10 @@ export const AuthProvider = ({children}) => {
         forcePhone ||
         trimmed.startsWith('+') ||
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
+      const loginIdentifier = isPhone ? trimmed : trimmed.toLowerCase();
       const body = isPhone
         ? {phonenumber: normalizePhone(trimmed), password}
-        : {email: trimmed.toLowerCase(), password};
+        : {email: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
@@ -402,21 +308,26 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
-      const accessToken =
-        data.access_token || data.token || data.accessToken || null;
-      // Claims live under `user` (and JWT); top-level role/app_role may be absent
-      const appRole = resolveAppRoleFromLogin(userObject, accessToken);
-      await AsyncStorage.setItem('appRole', appRole);
-      await AsyncStorage.removeItem('isDemoSession').catch(() => {});
-
-      if (!accessToken) {
-        setIsloading(false);
-        return {
-          success: false,
-          message:
-            'Login succeeded but no access_token was returned. Cannot call Party APIs.',
-        };
+      // Determine appRole: stored appRole from signup takes priority,
+      // then check account_type, then fallback from server role
+      const storedAppRole = await AsyncStorage.getItem('appRole');
+      let appRole = storedAppRole;
+      if (!appRole) {
+        // Map server role to app role
+        if (userObject.role === 'agency') appRole = 'agent';
+        else if (userObject.role === 'user') {
+          // 'user' is used for BOTH broker and household — can't tell from role alone
+          // Default to household if not stored; broker must be set during signup
+          appRole = 'household';
+        }
+        else appRole = 'agent';
       }
+      // If stored appRole is broker, preserve it regardless of server role
+      // (broker registers with role:'user' on account service)
+
+      const accessToken = data.access_token || data.token || data.accessToken;
+      const statusResult = await getAccountStatus(accessToken);
+      const accountInfo = statusResult?.success ? statusResult.data || {} : {};
 
       // Prefer Account registration/login phone so Profile can hydrate it
       const accountPhone =
@@ -427,22 +338,20 @@ export const AuthProvider = ({children}) => {
 
       await login({
         ...userObject,
+        ...accountInfo,
         access_token: accessToken,
         refresh_token: data.refresh_token,
         token: accessToken,
-        account_id: userObject.account_id || userObject.id,
-        party_id: userObject.party_id,
-        profile_name: userObject.profile_name,
-        role: userObject.role,
-        app_role: appRole,
+        party_id: userObject.party_id || accountInfo.party_id,
+        profile_name: userObject.profile_name || accountInfo.profile_name,
+        role: userObject.role || accountInfo.role,
+        status: userObject.status || accountInfo.status,
         appRole,
-        status: userObject.status,
         avatar: userObject.avatar,
         profilePicture: userObject.avatar || userObject.profilePicture,
         phonenumber: accountPhone,
         phone_number: accountPhone,
         account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
-        _demo: false,
       });
       return {success: true, data};
     } catch {
@@ -469,21 +378,20 @@ export const AuthProvider = ({children}) => {
     }
     const userObject = user || {};
     const storedAppRole = await AsyncStorage.getItem('appRole');
-    let appRole = resolveAppRoleFromLogin(userObject, access_token);
-    if ((!userObject.role && !userObject.app_role) && storedAppRole) {
-      appRole = storedAppRole === 'agency' ? 'agent' : storedAppRole;
+    let appRole = storedAppRole;
+    if (!appRole) {
+      if (userObject.role === 'agency') appRole = 'agent';
+      else if (userObject.role === 'user') appRole = 'household';
+      else appRole = 'agent';
     }
-    await AsyncStorage.setItem('appRole', appRole);
     await login({
       ...userObject,
       access_token,
       refresh_token,
       token: access_token,
-      account_id: userObject.account_id || userObject.id,
       party_id: userObject.party_id,
       profile_name: userObject.profile_name,
       role: userObject.role,
-      app_role: appRole,
       status: userObject.status,
       avatar: userObject.avatar,
       profilePicture: userObject.avatar || userObject.profilePicture,
@@ -499,27 +407,23 @@ export const AuthProvider = ({children}) => {
     'https://account.besewonline.com/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
-  // Body: profile_name + password + role + country + phonenumber
-  // Do NOT send party_type (server-assigned). app_role is optional/ignored — role drives mapping.
+  // Required: profile_name, password, role (user|agency|employee), country
   const registerWithAPI = async ({
     profile_name,
     password,
     email,
     phonenumber,
-    role, // Account API: user | agency | employee | broker
+    role, // Account API: user | agency | employee
     country = 'Ethiopia',
-    appRole, // local nav only: agent | broker | household
-    app_role,
+    appRole, // App nav: agent | broker | household
   }) => {
     setIsloading(true);
     try {
       const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
-      const resolvedAppRole = app_role || appRole;
-      // Never send party_type — Account assigns it from role (108b1cd)
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
-        role: role || toAccountApiRole(resolvedAppRole) || 'user',
+        role: role || 'user',
         country: country || 'Ethiopia',
         phonenumber: normalizePhone(phonenumber),
         ...(email ? {email: String(email).trim().toLowerCase()} : {}),
@@ -530,46 +434,19 @@ export const AuthProvider = ({children}) => {
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify(payload),
       });
-      let data = {};
-      try {
-        data = await response.json();
-      } catch {
-        data = {};
-      }
+      const data = await response.json();
       setIsloading(false);
       if (!response.ok) {
-        const raw = data.message || data.msg || data.error;
-        let message = Array.isArray(raw)
-          ? raw.join('\n')
-          : typeof raw === 'string'
-            ? raw
-            : `Registration failed (HTTP ${response.status})`;
-        const bits = [];
-        if (data.statusCode || response.status) {
-          bits.push(`HTTP ${data.statusCode || response.status}`);
-        }
-        if (data.error && data.error !== raw) bits.push(String(data.error));
-        if (data.requestId) bits.push(`id: ${data.requestId}`);
-        if (data.path) bits.push(String(data.path));
-        if (bits.length) message = `${message}\n\n${bits.join(' · ')}`;
-        return {success: false, message, data, status: response.status};
+        return {
+          success: false,
+          message: data.message || data.msg || data.error || 'Registration failed',
+          data,
+        };
       }
-      // Prefer server-mapped app_role when present; else keep signup preference
-      const serverAppRole =
-        data?.user?.app_role ||
-        data?.account?.app_role ||
-        data?.app_role ||
-        null;
-      const storedAppRole =
-        serverAppRole === 'agency'
-          ? 'agent'
-          : serverAppRole || resolvedAppRole || null;
-      if (storedAppRole) {
-        await AsyncStorage.setItem('appRole', storedAppRole);
-      }
+      if (appRole) await AsyncStorage.setItem('appRole', appRole);
       await AsyncStorage.setItem(
         'pendingRegistration',
-        JSON.stringify({...payload, ...data, appRole: storedAppRole}),
+        JSON.stringify({...payload, ...data, appRole}),
       );
       return {success: true, data};
     } catch {
@@ -631,49 +508,10 @@ const setwellcomeShown = async (val) => {
   setWellcomeShown(value);
 };
 
-  /** POST /auth/refresh-token → new access_token */
-  const refreshAccessToken = async () => {
-    try {
-      const refreshToken = await AsyncStorage.getItem('refreshToken');
-      if (!refreshToken) {
-        return {success: false, message: 'No refresh token. Please log in again.'};
-      }
-      const url =
-        REACT_NATIVE_AUTH_REFRESH ||
-        'https://account.besewonline.com/auth/refresh-token';
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({refresh_token: refreshToken}),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return {
-          success: false,
-          message:
-            data.message || data.msg || 'Session expired. Please log in again.',
-        };
-      }
-      const next =
-        data.access_token || data.token || data.accessToken || null;
-      if (!next) {
-        return {success: false, message: 'Refresh did not return a token.'};
-      }
-      await AsyncStorage.setItem('userToken', next);
-      setUserToken(next);
-      return {success: true, access_token: next};
-    } catch {
-      return {success: false, message: 'Could not refresh session.'};
-    }
-  };
-
   /** GET /accounts/me/status */
-  const getAccountStatus = async () => {
+  const getAccountStatus = async (tokenOverride) => {
     try {
-      const token = userToken || (await AsyncStorage.getItem('userToken'));
+      const token = tokenOverride || userToken || (await AsyncStorage.getItem('userToken'));
       const res = await fetch('https://account.besewonline.com/accounts/me/status', {
         method: 'GET',
         headers: {
@@ -696,11 +534,14 @@ const setwellcomeShown = async (val) => {
   const updateAccountProfile = async (updates = {}) => {
     try {
       const token = userToken || (await AsyncStorage.getItem('userToken'));
-      const accountId =
-        updates.account_id ||
-        userInfo?.account_id ||
-        userInfo?._id ||
-        userInfo?.id;
+      let accountId = resolveAccountId({...userInfo, ...updates});
+
+      if (!accountId) {
+        const accountStatus = await getAccountStatus(token);
+        accountId = accountStatus?.success
+          ? resolveAccountId(accountStatus.data || {})
+          : null;
+      }
 
       if (!accountId) {
         return {success: false, message: 'Missing account id'};
@@ -717,6 +558,12 @@ const setwellcomeShown = async (val) => {
       }
       if (updates.email != null) {
         body.email = String(updates.email).trim().toLowerCase();
+      }
+      if (updates.firstName != null) {
+        body.profile_name = String(updates.firstName).trim();
+      }
+      if (updates.lastName != null) {
+        body.profile_name = [body.profile_name || userInfo?.profile_name || '', String(updates.lastName).trim()].filter(Boolean).join(' ');
       }
 
       const base = (
@@ -777,35 +624,40 @@ const setwellcomeShown = async (val) => {
   };
 
   const logout = async () => {
-    try {
-      // Capture token before clearing state (for server logout)
-      const token =
-        userToken || (await AsyncStorage.getItem('userToken'));
-      const refreshToken = await AsyncStorage.getItem('refreshToken');
-
-      // Clear auth state first so navigation flips to login immediately
+    setIsloading(true);
+    const clearAuthState = () => {
       setUserToken(null);
       setUserInfo(null);
       setUserId(null);
       setLoggedIn('false');
       setaccountType(null);
       setWellcomeShown('false');
+    };
 
-      // Persist logged-out state (set false, don't only remove — avoids restore races)
-      await AsyncStorage.multiSet([
-        ['loggedIn', 'false'],
-        ['wellcomeShown', 'false'],
-      ]);
-      await AsyncStorage.multiRemove([
-        'userId',
-        'userInfo',
-        'accountType',
-        'userToken',
-        'refreshToken',
-        'partyId',
-        'partyProfile',
-        'appRole',
-        'pendingRegistration',
+    try {
+      // Capture token before clearing state (for server logout)
+      const token = userToken || (await AsyncStorage.getItem('userToken').catch(() => null));
+      const refreshToken = await AsyncStorage.getItem('refreshToken').catch(() => null);
+
+      // Clear auth state first so the app immediately falls back to the auth stack.
+      clearAuthState();
+
+      await Promise.allSettled([
+        AsyncStorage.multiSet([
+          ['loggedIn', 'false'],
+          ['wellcomeShown', 'false'],
+        ]),
+        AsyncStorage.multiRemove([
+          'userId',
+          'userInfo',
+          'accountType',
+          'userToken',
+          'refreshToken',
+          'partyId',
+          'partyProfile',
+          'appRole',
+          'pendingRegistration',
+        ]),
       ]);
 
       // Server logout — best effort, never block UI
@@ -825,15 +677,15 @@ const setwellcomeShown = async (val) => {
           },
         ).catch(() => {});
       }
+
+      return true;
     } catch (e) {
       // Absolute fallback — still force logged-out UI
-      setLoggedIn('false');
-      setUserToken(null);
-      setUserInfo(null);
-      setaccountType(null);
+      clearAuthState();
       try {
         await AsyncStorage.setItem('loggedIn', 'false');
       } catch (_) {}
+      return false;
     } finally {
       setIsloading(false);
     }
@@ -911,7 +763,6 @@ const setwellcomeShown = async (val) => {
         verifyOTP,
         resendOTP,
         logout,
-        refreshAccessToken,
         isloading,
         userToken,
         userInfo,

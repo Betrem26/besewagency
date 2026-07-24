@@ -4,8 +4,8 @@
  * health docs, references, skills, and trust score assignment.
  * Anonymized profile generated for household matching.
  */
-import React, {useContext, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useContext, useState, useCallback} from 'react';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform} from 'react-native';
 import {color, textStyles} from '../../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -23,12 +23,12 @@ import Step5Skills     from './steps/Step5Skills';
 import Step6Review     from './steps/Step6Review';
 
 const STEPS = [
-  {label:'Personal',    icon:'account-outline'},
-  {label:'ID Verify',   icon:'card-account-details-outline'},
-  {label:'Health',      icon:'heart-pulse'},
-  {label:'References',  icon:'account-multiple-check'},
-  {label:'Skills',      icon:'star-circle-outline'},
-  {label:'Review',      icon:'check-circle-outline'},
+  {label:'Personal',     icon:'account-outline'},
+  {label:'Verify ID',    icon:'card-account-details-outline'},
+  {label:'Health Docs',  icon:'heart-pulse'},
+  {label:'Worker Ref.',  icon:'account-multiple-check'},
+  {label:'Skills',       icon:'star-circle-outline'},
+  {label:'Review',       icon:'check-circle-outline'},
 ];
 
 function AddCandidates({navigation}) {
@@ -58,7 +58,9 @@ function AddCandidates({navigation}) {
     cv:'',
   });
 
-  const set = (key, val) => setCandidate(p => ({...p, [key]:val}));
+  const set = useCallback((key, val) => {
+    setCandidate(p => ({...p, [key]: val}));
+  }, []);
 
   const next = () => setStep(p => Math.min(p+1, STEPS.length-1));
   const back = () => setStep(p => Math.max(p-1, 0));
@@ -130,18 +132,37 @@ function AddCandidates({navigation}) {
     } finally { setLoading(false); }
   };
 
-  const STEP_VIEWS = [
-    <Step1Personal   key={0} candidate={candidate} set={set} />,
-    <Step2Identity   key={1} candidate={candidate} set={set} />,
-    <Step3Health     key={2} candidate={candidate} set={set} />,
-    <Step4References key={3} candidate={candidate} set={set} />,
-    <Step5Skills     key={4} candidate={candidate} set={set} />,
-    <Step6Review     key={5} candidate={candidate} />,
-  ];
+  const renderStep = () => {
+    switch (step) {
+      case 0:
+        return <Step1Personal key="step-1" candidate={candidate} set={set} />;
+      case 1:
+        return <Step2Identity key="step-2" candidate={candidate} set={set} />;
+      case 2:
+        return <Step3Health key="step-3" candidate={candidate} set={set} />;
+      case 3:
+        return <Step4References key="step-4" candidate={candidate} set={set} />;
+      case 4:
+        return <Step5Skills key="step-5" candidate={candidate} set={set} />;
+      default:
+        return <Step6Review key="step-6" candidate={candidate} />;
+    }
+  };
 
   return (
-    <View style={styles.container}>
-      <TransparentNav back backLabel="candidates" />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+      <TransparentNav back backLabel="Register Domestic Worker" />
+
+      <View style={styles.infoCard}>
+        <MaterialCommunityIcons name="clipboard-check-outline" size={18} color={color.primary} />
+        <View style={{flex:1, marginLeft:8}}>
+          <Text style={[textStyles.text_Bold, {fontSize:scale(12), color:color.primary}]}>Registration includes</Text>
+          <Text style={[textStyles.text_regular_gray, {fontSize:scale(10)}]}>Verify ID, Health Documents, and Worker References.</Text>
+        </View>
+      </View>
 
       {/* Step progress bar */}
       <View style={styles.stepBar}>
@@ -164,8 +185,12 @@ function AddCandidates({navigation}) {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {STEP_VIEWS[step]}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="none"
+        nestedScrollEnabled>
+        {renderStep()}
 
         {/* Nav buttons */}
         <View style={styles.navRow}>
@@ -192,12 +217,18 @@ function AddCandidates({navigation}) {
         fail={modal.fail} title={modal.title} message={modal.message} id={modal.id}
         handleClose={() => { setModal(p=>({...p,visible:false})); if(!modal.fail) navigation.navigate('candidates-screen'); }}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {flex:1, backgroundColor:color.white},
+  infoCard: {
+    flexDirection:'row', alignItems:'center',
+    marginHorizontal:12, marginTop:10, marginBottom:8,
+    padding:12, borderRadius:12, backgroundColor:color.white_primary,
+    borderWidth:1, borderColor:color.light_primary,
+  },
   stepBar: {
     flexDirection:'row', justifyContent:'space-between',
     paddingHorizontal:12, paddingVertical:8,

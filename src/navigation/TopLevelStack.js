@@ -41,7 +41,8 @@ function resolveNavRole(accountType) {
 }
 
 export default function TopLevelStack() {
-  const {loggedIn, accountType} = useContext(AuthContext);
+  const {loggedIn, accountType, userInfo} = useContext(AuthContext);
+  const role = accountType || userInfo?.appRole;
   const isLoggedIn = loggedIn === 'true';
   const navRole = useMemo(() => resolveNavRole(accountType), [accountType]);
 

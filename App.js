@@ -9,6 +9,7 @@ import {TrustScoreProvider} from './src/Hooks/useContext/TrustScoreContext';
 import {FeedbackProvider} from './src/Hooks/useContext/FeedbackContext';
 import {ContractProvider} from './src/Hooks/useContext/ContractContext';
 import {JobRequestProvider} from './src/Hooks/useContext/JobRequestContext';
+import {BrokerProvider} from './src/Hooks/useContext/BrokerContext';
 import {enableScreens} from 'react-native-screens';
 
 enableScreens();
@@ -25,9 +26,11 @@ function App() {
             <FeedbackProvider>
               <ContractProvider>
                 <JobRequestProvider>
-                  <NavigationContainer>
-                    <TopLevelStack />
-                  </NavigationContainer>
+                  <BrokerProvider>
+                    <NavigationContainer>
+                      <TopLevelStack />
+                    </NavigationContainer>
+                  </BrokerProvider>
                 </JobRequestProvider>
               </ContractProvider>
             </FeedbackProvider>

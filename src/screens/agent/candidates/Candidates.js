@@ -167,7 +167,7 @@ export default function Candidates({navigation}) {
 
       <TransparentNav
         back={true}
-        backLabel={'candidates'}
+        backLabel={'My Domestic Workers'}
         rightBtns={
           <View style={[{flexDirection: 'row', gap: 15, alignItems: 'center'}]}>
             <TouchableOpacity
