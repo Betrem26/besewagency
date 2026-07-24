@@ -93,9 +93,9 @@ export default function WorkerProfile({navigation, route}) {
 
   // Verification checklist items
   const checks = [
-    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: 'worker-verification', tab: 0, icon: 'card-account-details-outline',  color: '#3680E1'},
-    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: 'worker-verification', tab: 1, icon: 'heart-pulse',                   color: '#E91E63'},
-    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: 'worker-verification', tab: 0, icon: 'shield-check-outline',         color: '#4CAF50'},
+    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: null, icon: 'card-account-details-outline',  color: '#3680E1'},
+    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: null, icon: 'heart-pulse',                   color: '#E91E63'},
+    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: null, icon: 'shield-check-outline',         color: '#4CAF50'},
     {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', icon: 'account-multiple-check',  color: '#9C27B0'},
     {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   icon: 'school-outline',           color: '#FF7043'},
   ];
@@ -196,11 +196,11 @@ export default function WorkerProfile({navigation, route}) {
             <TouchableOpacity
               key={chk.key}
               style={s.checkRow}
-              onPress={() => navigation.navigate(chk.route, {
+              onPress={() => chk.route && navigation.navigate(chk.route, {
                 candidateId: workerPartyId,
                 candidateName: workerName,
-                initialTab: chk.tab,
-              })}>
+              })}
+              activeOpacity={chk.route ? 0.7 : 1}>
               <View style={[s.checkIcon, {backgroundColor: chk.done ? chk.color + '18' : '#F5F5F5'}]}>
                 <MaterialCommunityIcons
                   name={chk.done ? 'check-circle' : chk.icon}
@@ -213,34 +213,37 @@ export default function WorkerProfile({navigation, route}) {
                   {chk.label}
                 </Text>
                 <Text style={s.checkSub}>
-                  {chk.done ? 'Completed' : 'Tap to complete'} · +{chk.pts} pts
+                  {chk.done
+                    ? 'Verified ✓'
+                    : chk.route
+                      ? 'Tap to complete'
+                      : 'Collected at registration'}{' '}· +{chk.pts} pts
                 </Text>
               </View>
-              {!chk.done && (
-                <AntDesign name="arrowright" size={14} color={color.primary} />
-              )}
-              {chk.done && (
-                <MaterialCommunityIcons name="check-circle" size={18} color={chk.color} />
-              )}
+              {chk.done
+                ? <MaterialCommunityIcons name="check-circle" size={18} color={chk.color} />
+                : chk.route
+                  ? <AntDesign name="arrowright" size={14} color={color.primary} />
+                  : null}
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* ── Quick Actions ── */}
+        {/* ── Quick Actions — only non-registration actions ── */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>Actions</Text>
           <View style={s.actionsGrid}>
             {[
-              {label: 'ID Verify',    icon: 'card-account-details-outline', color: '#3680E1', bg: '#E3F2FD',
-               onPress: () => navigation.navigate('worker-verification', {candidateId: workerPartyId, candidateName: workerName, initialTab: 0})},
-              {label: 'Health Docs',  icon: 'heart-pulse',                  color: '#E91E63', bg: '#FCE4EC',
-               onPress: () => navigation.navigate('worker-verification', {candidateId: workerPartyId, candidateName: workerName, initialTab: 1})},
+              {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
+               onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',
                onPress: () => navigation.navigate('references', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'Training',     icon: 'school-outline',               color: '#FF7043', bg: '#FBE9E7',
                onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
-               onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
+              {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
+               onPress: () => navigation.navigate('household-requests-broker')},
+              {label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
+               onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
                onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
             ].map((a, i) => (
