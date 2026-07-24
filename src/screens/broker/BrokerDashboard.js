@@ -16,9 +16,6 @@ import {getCommissionStats, checkServiceHealth} from '../../services/BrokerApiSe
 import {COMMISSION_URL, JOB_URL} from '../../config/api';
 
 const QUICK_ACTIONS = [
-  {label:'Household Requests',    icon:'home-search-outline',       color:'#3680E1', bg:'#E3F2FD', route:'broker-requests'},
-  {label:'My Workers · Register', icon:'account-multiple-plus',     color:'#9C27B0', bg:'#F3E5F5', route:'my-domestic-workers'},
-  {label:'Commissions',           icon:'cash-check',                color:'#E91E63', bg:'#FCE4EC', route:'broker-commissions'},
   {label:'Trust Score',           icon:'shield-star-outline',       color:'#3680E1', bg:'#E3F2FD', route:'trust-score'},
   {label:'Verify National ID',    icon:'card-account-details-outline', color:'#9C27B0', bg:'#F3E5F5', route:'worker-verification'},
   {label:'Health Documents',      icon:'heart-pulse',               color:'#E91E63', bg:'#FCE4EC', route:'health-verification'},
@@ -211,6 +208,7 @@ const styles = StyleSheet.create({
     alignItems:'center',justifyContent:'center'},
   serviceWarn: {flexDirection:'row',alignItems:'center',backgroundColor:'#FFF3E0',
     borderRadius:10,padding:10,marginBottom:10},
+  alertBanner: {flexDirection:'row',alignItems:'center',backgroundColor:color.primary,
     borderRadius:14,padding:14,marginBottom:12,elevation:3},
   statsRow:   {flexDirection:'row',gap:8,marginBottom:14},
   statBox: {flex:1,backgroundColor:color.white,borderRadius:12,padding:8,

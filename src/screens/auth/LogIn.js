@@ -184,8 +184,6 @@ export default function LogIn({navigation}) {
           </View>
         </View>
 
-<<<<<<< HEAD
-=======
         <View style={s.divRow}>
           <View style={s.div} />
           <Text style={s.divText}>Quick Demo Access</Text>
@@ -208,7 +206,6 @@ export default function LogIn({navigation}) {
           ))}
         </View>
 
->>>>>>> origin/broker-role-and-party-wire
         <Text style={s.footer}>
           Besew Platform · Licensed Brokers · Verified Workers
         </Text>

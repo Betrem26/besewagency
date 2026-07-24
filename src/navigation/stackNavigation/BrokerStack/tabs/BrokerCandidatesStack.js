@@ -14,13 +14,9 @@ import TrainingScreen        from '../../../../screens/agent/training/TrainingSc
 const Stack = createNativeStackNavigator();
 export default function BrokerCandidatesStack() {
   return (
-    <Stack.Navigator screenOptions={{headerShown:false}}>
-<<<<<<< HEAD
-      <Stack.Screen name="broker-cand-home"    component={Candidates}/>
-      <Stack.Screen name="broker-candidates"   component={Candidates}/>
-=======
+    <Stack.Navigator screenOptions={{headerShown: false}}>
       <Stack.Screen name="broker-cand-home"     component={Candidates}/>
->>>>>>> origin/broker-role-and-party-wire
+      <Stack.Screen name="broker-candidates"    component={Candidates}/>
       <Stack.Screen name="broker-add-candidate" component={AddCandidates}/>
       <Stack.Screen name="edit-candidate"       component={EditCandidate}/>
       <Stack.Screen name="trust-score"          component={TrustScoreDashboard}/>

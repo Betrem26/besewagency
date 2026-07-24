@@ -23,12 +23,12 @@ import Step5Skills     from './steps/Step5Skills';
 import Step6Review     from './steps/Step6Review';
 
 const STEPS = [
-  {label:'Personal',    icon:'account-outline'},
-  {label:'ID Verify',   icon:'card-account-details-outline'},
-  {label:'Health',      icon:'heart-pulse'},
-  {label:'References',  icon:'account-multiple-check'},
-  {label:'Skills',      icon:'star-circle-outline'},
-  {label:'Review',      icon:'check-circle-outline'},
+  {label:'Personal',     icon:'account-outline'},
+  {label:'Verify ID',    icon:'card-account-details-outline'},
+  {label:'Health Docs',  icon:'heart-pulse'},
+  {label:'Worker Ref.',  icon:'account-multiple-check'},
+  {label:'Skills',       icon:'star-circle-outline'},
+  {label:'Review',       icon:'check-circle-outline'},
 ];
 
 function AddCandidates({navigation}) {
@@ -143,6 +143,14 @@ function AddCandidates({navigation}) {
     <View style={styles.container}>
       <TransparentNav back backLabel="Register Domestic Worker" />
 
+      <View style={styles.infoCard}>
+        <MaterialCommunityIcons name="clipboard-check-outline" size={18} color={color.primary} />
+        <View style={{flex:1, marginLeft:8}}>
+          <Text style={[textStyles.text_Bold, {fontSize:scale(12), color:color.primary}]}>Registration includes</Text>
+          <Text style={[textStyles.text_regular_gray, {fontSize:scale(10)}]}>Verify ID, Health Documents, and Worker References.</Text>
+        </View>
+      </View>
+
       {/* Step progress bar */}
       <View style={styles.stepBar}>
         {STEPS.map((s, i) => (
@@ -198,6 +206,12 @@ function AddCandidates({navigation}) {
 
 const styles = StyleSheet.create({
   container: {flex:1, backgroundColor:color.white},
+  infoCard: {
+    flexDirection:'row', alignItems:'center',
+    marginHorizontal:12, marginTop:10, marginBottom:8,
+    padding:12, borderRadius:12, backgroundColor:color.white_primary,
+    borderWidth:1, borderColor:color.light_primary,
+  },
   stepBar: {
     flexDirection:'row', justifyContent:'space-between',
     paddingHorizontal:12, paddingVertical:8,

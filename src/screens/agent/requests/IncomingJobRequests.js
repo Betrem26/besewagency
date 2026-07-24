@@ -46,9 +46,6 @@ const TIER_COLORS = {
 
 export default function IncomingJobRequests({navigation}) {
   const {userInfo} = useContext(AuthContext);
-<<<<<<< HEAD
-  const {availableRequests, claimRequest, sendProposal, STATUS_META, claimRequestServer, sendProposalServer} = useContext(JobRequestContext);
-=======
   const {getMyCandidates, partyProfile} = useContext(PartyContext);
   const {
     availableRequests,
@@ -58,7 +55,6 @@ export default function IncomingJobRequests({navigation}) {
     loadBrokerRequests,
     STATUS_META,
   } = useContext(JobRequestContext);
->>>>>>> origin/broker-role-and-party-wire
 
   const agentId = agencyIdOf(userInfo);
   const agentName = agencyNameOf(userInfo, partyProfile);
@@ -128,20 +124,6 @@ export default function IncomingJobRequests({navigation}) {
       'Claim Request',
       `Claim this job request from ${request.household_name || 'household'}? You'll be responsible for finding a match.`,
       [
-<<<<<<< HEAD
-        {text:'Cancel', style:'cancel'},
-        {text:'Claim', onPress: async () => {
-          if (!userInfo?.isDemo && typeof claimRequestServer === 'function') {
-            const r = await claimRequestServer(request.id, agentId, agentName);
-            if (r?.success) await claimRequest(request.id, agentId, agentName);
-          } else {
-            await claimRequest(request.id, agentId, agentName);
-          }
-          setSelected({...request, status:REQUEST_STATUS.ASSIGNED,
-            agency_id:agentId, agency_name:agentName});
-          setView('match');
-        }},
-=======
         {text: 'Cancel', style: 'cancel'},
         {
           text: 'Claim',
@@ -170,7 +152,6 @@ export default function IncomingJobRequests({navigation}) {
             setView('match');
           },
         },
->>>>>>> origin/broker-role-and-party-wire
       ],
     );
   };

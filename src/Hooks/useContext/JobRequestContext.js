@@ -115,57 +115,100 @@ export const JobRequestProvider = ({children}) => {
 
   // ── Agent: Claim a request ───────────────────────────────────────────────
   const claimRequest = useCallback(async (requestId, agentId, agencyName) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.ASSIGNED, agency_id: agentId,
-          agency_name: agencyName, updated_at: new Date().toISOString()}
-      : req;
+    // Try server first
+    let serverData = null;
+    try {
+      const h = await buildHeaders();
+      const res = await fetch(
+        `${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/assign`,
+        {
+          method: 'PATCH',
+          headers: h,
+          body: JSON.stringify({broker_party_id: agentId, worker_party_id: 'pending'}),
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok) serverData = data;
+    } catch (_) {}
 
-    setAvailableRequests(prev => prev.map(updateRequest));
+    const updated = {
+      status: REQUEST_STATUS.ASSIGNED,
+      agency_id: agentId,
+      agency_name: agencyName,
+      updated_at: new Date().toISOString(),
+    };
+    const updateFn = (req) =>
+      (req.id === requestId || req._id === requestId)
+        ? {...req, ...updated}
+        : req;
+
+    setAvailableRequests(prev => prev.map(updateFn));
     setHouseholdRequests(prev => {
-      const updated = {};
+      const next = {};
       Object.keys(prev).forEach(hhId => {
-        updated[hhId] = prev[hhId].map(updateRequest);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(()=>{});
+        next[hhId] = prev[hhId].map(updateFn);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
       });
-      return updated;
+      return next;
     });
+
+    return {success: true, data: serverData || {id: requestId, ...updated}};
   }, []);
 
   // ── Agent: Send anonymized proposal to household ─────────────────────────
-  // IMPORTANT: proposal contains NO direct contact info — only Trust Score,
-  // verification status, experience summary, and a reference code.
   const sendProposal = useCallback(async (requestId, proposal) => {
     const safeProposal = {
-      reference_code:       proposal.reference_code,       // e.g. "CAND-AB123"
-      job_type:             proposal.job_type,
-      experience_summary:   proposal.experience_summary,   // "3 years housekeeping"
-      trust_score:          proposal.trust_score,
-      trust_tier:           proposal.trust_tier,
-      id_verified:          proposal.id_verified,
-      health_verified:      proposal.health_verified,
-      tb_tested:            proposal.tb_tested,
-      languages:            proposal.languages,
-      // ⛔ NO: name, phone, address, photo — these are agent-only
-      proposed_salary:      proposal.proposed_salary,
-      proposed_start_date:  proposal.proposed_start_date,
-      agent_note:           proposal.agent_note,
-      sent_at:              new Date().toISOString(),
+      reference_code:         proposal.reference_code,
+      job_type:               proposal.job_type,
+      experience_summary:     proposal.experience_summary,
+      trust_score:            proposal.trust_score,
+      trust_tier:             proposal.trust_tier,
+      id_verified:            proposal.id_verified,
+      health_verified:        proposal.health_verified,
+      tb_tested:              proposal.tb_tested,
+      languages:              proposal.languages,
+      employer_rating:        proposal.employer_rating,
+      proposed_salary:        proposal.proposed_salary,
+      proposed_salary_amount: proposal.proposed_salary_amount,
+      proposed_start_date:    proposal.proposed_start_date,
+      agent_note:             proposal.agent_note,
+      sent_at:                new Date().toISOString(),
     };
 
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.PROPOSAL_SENT,
-          proposal: safeProposal, updated_at: new Date().toISOString()}
-      : req;
-
-    setAvailableRequests(prev => prev.map(updateRequest));
-    setHouseholdRequests(prev => {
-      const updated = {};
-      Object.keys(prev).forEach(hhId => {
-        updated[hhId] = prev[hhId].map(updateRequest);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(()=>{});
+    // Best-effort server persist
+    try {
+      const h = await buildHeaders();
+      await fetch(`${JOB_URL}/household-assignments`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({
+          worker_party_id:    proposal.candidate_party_id || proposal.worker_party_id,
+          household_party_id: proposal.household_party_id,
+          broker_party_id:    proposal.broker_party_id,
+          services:           proposal.services || [],
+          salary:             proposal.proposed_salary_amount,
+          start_date:         new Date().toISOString(),
+        }),
       });
-      return updated;
+    } catch (_) {}
+
+    const updateFn = (req) =>
+      (req.id === requestId || req._id === requestId)
+        ? {...req, status: REQUEST_STATUS.PROPOSAL_SENT,
+            proposal: safeProposal, updated_at: new Date().toISOString()}
+        : req;
+
+    setAvailableRequests(prev => prev.map(updateFn));
+    setHouseholdRequests(prev => {
+      const next = {};
+      Object.keys(prev).forEach(hhId => {
+        next[hhId] = prev[hhId].map(updateFn);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
+      });
+      return next;
     });
+
+    return {success: true, data: safeProposal};
   }, []);
 
   // ── Household: Accept proposal ───────────────────────────────────────────
@@ -520,7 +563,7 @@ export const JobRequestProvider = ({children}) => {
   return (
     <JobRequestContext.Provider value={{
       postJobRequest,
-      submitJobRequest,        // ← preferred: tries server, falls back local
+      submitJobRequest,
       claimRequest,
       sendProposal,
       // server-backed variants
@@ -530,8 +573,9 @@ export const JobRequestProvider = ({children}) => {
       claimRequestServer,
       sendProposalServer,
       // high-level screen helpers
-      fetchHouseholdRequests,  // ← household screens use this
-      fetchBrokerRequests,     // ← broker request feed uses this
+      fetchHouseholdRequests,
+      fetchBrokerRequests,
+      loadBrokerRequests: fetchBrokerRequests,   // alias used by IncomingJobRequests
       acceptProposal,
       rejectProposal,
       scheduleInterview,
@@ -541,12 +585,17 @@ export const JobRequestProvider = ({children}) => {
       loadRequests,
       getHouseholdRequests,
       availableRequests,
+      claimedRequests: availableRequests.filter(   // subset used by IncomingJobRequests
+        r => r.status !== REQUEST_STATUS.PENDING
+      ),
       REQUEST_STATUS,
       STATUS_META,
       JOB_TYPES,
       ARRANGEMENT_TYPES,
       EXPERIENCE_LEVELS,
       LANGUAGE_OPTIONS,
+      ADDIS_SUBCITIES,
+      WORKING_DAYS,
     }}>
       {children}
     </JobRequestContext.Provider>
