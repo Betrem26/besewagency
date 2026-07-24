@@ -250,15 +250,64 @@ export const getBrokerWorkers = async () => {
 };
 
 /**
- * Broker: register a new domestic worker
- * @param {object} dto
+ * Register a new domestic worker profile
+ * POST /domestic-workers (party-service)
+ * Called by broker on behalf of worker — workers don't need accounts.
+ * party_id is generated from broker_party_id + timestamp.
  */
-export const registerWorker = async (dto) => {
+export const registerDomesticWorker = async (dto) => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/employer/employees`, {
+  const res = await fetch(`${PARTY_URL}/domestic-workers`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Search domestic workers
+ * GET /domestic-workers/search
+ */
+export const searchDomesticWorkers = async (filters = {}) => {
+  const h = await headers();
+  const params = new URLSearchParams();
+  if (filters.service)          params.append('service', filters.service);
+  if (filters.employment_type)  params.append('employment_type', filters.employment_type);
+  if (filters.location)         params.append('location', filters.location);
+  if (filters.min_trust_score)  params.append('min_trust_score', filters.min_trust_score);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`${PARTY_URL}/domestic-workers/search${query}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Get domestic worker profile by party ID
+ */
+export const getDomesticWorkerProfile = async (partyId) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Update domestic worker profile (availability, services etc.)
+ */
+export const updateDomesticWorkerProfile = async (partyId, dto) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
+    method: 'PUT', headers: h, body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Rate a worker after assignment completes
+ */
+export const rateDomesticWorker = async (partyId, rating) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}/rating`, {
+    method: 'PUT', headers: h, body: JSON.stringify({rating}),
   });
   return parseResponse(res);
 };

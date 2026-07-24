@@ -16,10 +16,6 @@ import {getCommissionStats, checkServiceHealth} from '../../services/BrokerApiSe
 import {COMMISSION_URL, JOB_URL} from '../../config/api';
 
 const QUICK_ACTIONS = [
-  {label:'Trust Score',           icon:'shield-star-outline',       color:'#3680E1', bg:'#E3F2FD', route:'trust-score'},
-  {label:'Verify National ID',    icon:'card-account-details-outline', color:'#9C27B0', bg:'#F3E5F5', route:'worker-verification'},
-  {label:'Health Documents',      icon:'heart-pulse',               color:'#E91E63', bg:'#FCE4EC', route:'health-verification'},
-  {label:'Worker References',     icon:'account-multiple-check',    color:'#FF9800', bg:'#FFF3E0', route:'references'},
   {label:'Feedback & Ratings',    icon:'star-circle-outline',       color:'#4CAF50', bg:'#E8F5E9', route:'feedback-history'},
   {label:'Employment Contract',   icon:'file-document-outline',     color:'#673AB7', bg:'#EDE7F6', route:'create-contract'},
   {label:'Salary Tracker',        icon:'cash-multiple',             color:'#00897B', bg:'#E0F2F1', route:'salary-tracker'},

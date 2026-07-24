@@ -131,8 +131,9 @@ export default function AgentProfile({navigation}) {
           if (url) await syncLocalAvatar(url);
         }
       }
+      const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
       await updateAccountProfile({
-        account_id: userInfo?.account_id,
+        account_id: accountId,
         profile_name: form.name.trim(),
         phonenumber: form.phone.trim(),
         email: form.email.trim(),

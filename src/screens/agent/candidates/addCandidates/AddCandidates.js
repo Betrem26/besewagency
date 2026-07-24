@@ -4,8 +4,8 @@
  * health docs, references, skills, and trust score assignment.
  * Anonymized profile generated for household matching.
  */
-import React, {useContext, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useContext, useState, useCallback} from 'react';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform} from 'react-native';
 import {color, textStyles} from '../../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -58,7 +58,9 @@ function AddCandidates({navigation}) {
     cv:'',
   });
 
-  const set = (key, val) => setCandidate(p => ({...p, [key]:val}));
+  const set = useCallback((key, val) => {
+    setCandidate(p => ({...p, [key]: val}));
+  }, []);
 
   const next = () => setStep(p => Math.min(p+1, STEPS.length-1));
   const back = () => setStep(p => Math.max(p-1, 0));
@@ -130,17 +132,28 @@ function AddCandidates({navigation}) {
     } finally { setLoading(false); }
   };
 
-  const STEP_VIEWS = [
-    <Step1Personal   key={0} candidate={candidate} set={set} />,
-    <Step2Identity   key={1} candidate={candidate} set={set} />,
-    <Step3Health     key={2} candidate={candidate} set={set} />,
-    <Step4References key={3} candidate={candidate} set={set} />,
-    <Step5Skills     key={4} candidate={candidate} set={set} />,
-    <Step6Review     key={5} candidate={candidate} />,
-  ];
+  const renderStep = () => {
+    switch (step) {
+      case 0:
+        return <Step1Personal key="step-1" candidate={candidate} set={set} />;
+      case 1:
+        return <Step2Identity key="step-2" candidate={candidate} set={set} />;
+      case 2:
+        return <Step3Health key="step-3" candidate={candidate} set={set} />;
+      case 3:
+        return <Step4References key="step-4" candidate={candidate} set={set} />;
+      case 4:
+        return <Step5Skills key="step-5" candidate={candidate} set={set} />;
+      default:
+        return <Step6Review key="step-6" candidate={candidate} />;
+    }
+  };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
       <TransparentNav back backLabel="Register Domestic Worker" />
 
       <View style={styles.infoCard}>
@@ -172,8 +185,12 @@ function AddCandidates({navigation}) {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {STEP_VIEWS[step]}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="none"
+        nestedScrollEnabled>
+        {renderStep()}
 
         {/* Nav buttons */}
         <View style={styles.navRow}>
@@ -200,7 +217,7 @@ function AddCandidates({navigation}) {
         fail={modal.fail} title={modal.title} message={modal.message} id={modal.id}
         handleClose={() => { setModal(p=>({...p,visible:false})); if(!modal.fail) navigation.navigate('candidates-screen'); }}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -308,18 +308,8 @@ export default function BrokerRequestFeed({navigation}) {
   // ── Request list ────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="home" title="Household Placement Requests"/>
+      <TransparentNav back title="Household Requests"/>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.helperCard}>
-          <View style={{flex:1}}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>Broker proposal flow</Text>
-            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),marginTop:3}]}>Claim, match, and send an anonymized proposal. Households will respond from their side.</Text>
-          </View>
-          <View style={styles.helperBadge}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(12),color:color.primary}]}>{awaitingReply.length}</Text>
-            <Text style={[textStyles.text_regular_gray,{fontSize:scale(9)}]}>Awaiting reply</Text>
-          </View>
-        </View>
 
         {/* Tabs */}
         <View style={styles.tabBar}>
@@ -336,7 +326,7 @@ export default function BrokerRequestFeed({navigation}) {
           <View style={[styles.card,{alignItems:'center',padding:40}]}>
             <MaterialCommunityIcons name="inbox-outline" size={48} color={color.outline}/>
             <Text style={[textStyles.text_regular_gray,{marginTop:12,textAlign:'center',fontSize:scale(13)}]}>
-              {activeTab==='open' ? 'No open household placement requests yet. Pull to refresh.' :
+              {activeTab==='open' ? 'No open placement requests yet. Pull to refresh.' :
                activeTab==='claimed' ? 'No requests claimed yet.' : 'No completed placements yet.'}
             </Text>
           </View>

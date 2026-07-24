@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {createContext, useState, useEffect, useContext} from 'react';
 import {Alert} from 'react-native';
+import {normalizePhone, resolveAccountId} from './authUtils';
 import {
   REACT_NATIVE_AUTH_LOGIN,
   REACT_NATIVE_AUTH_REGISTER,
@@ -22,16 +23,6 @@ const getRoleFromAccountType = (accountType) => {
   if (accountType == 2 || accountType === 'broker') return 'broker';
   if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
   return 'agent';
-};
-
-/** Normalize Ethiopian / E.164 phone for Account OTP + auth */
-const normalizePhone = (phone) => {
-  if (!phone) return '';
-  let p = String(phone).replace(/[\s\-()]/g, '');
-  if (p.startsWith('0') && p.length >= 9) p = `+251${p.slice(1)}`;
-  if (p.startsWith('251') && !p.startsWith('+')) p = `+${p}`;
-  if (!p.startsWith('+') && /^9\d{8}$/.test(p)) p = `+251${p}`;
-  return p;
 };
 
 /** Map signup UI role → Account API CreateAccountDto.role */
@@ -245,10 +236,15 @@ export const AuthProvider = ({children}) => {
       || getRoleFromAccountType(data.account_type)
       || getRoleFromAccountType(data.role);
 
+    const accountId = resolveAccountId(data);
+    const partyId = data.party_id || data.partyId || data._id || data.id;
+
     const normalizedUserInfo = {
       ...data,
       appRole: role,
       account_type: role === 'agent' ? 1 : role === 'broker' ? 2 : 4,
+      ...(accountId ? {account_id: accountId} : {}),
+      ...(partyId ? {party_id: partyId} : {}),
     };
 
     setUserInfo(normalizedUserInfo);
@@ -268,9 +264,11 @@ export const AuthProvider = ({children}) => {
     if (data.refresh_token) {
       await AsyncStorage.setItem('refreshToken', data.refresh_token);
     }
-    const partyId = data.party_id || data.partyId || data._id;
     if (partyId) {
       await AsyncStorage.setItem('partyId', String(partyId));
+    }
+    if (accountId) {
+      await AsyncStorage.setItem('accountId', String(accountId));
     }
   };
 
@@ -286,9 +284,10 @@ export const AuthProvider = ({children}) => {
         forcePhone ||
         trimmed.startsWith('+') ||
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
+      const loginIdentifier = isPhone ? trimmed : trimmed.toLowerCase();
       const body = isPhone
         ? {phonenumber: normalizePhone(trimmed), password}
-        : {email: trimmed.toLowerCase(), password};
+        : {email: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
@@ -322,15 +321,20 @@ export const AuthProvider = ({children}) => {
       // If stored appRole is broker, preserve it regardless of server role
       // (broker registers with role:'user' on account service)
 
+      const accessToken = data.access_token || data.token || data.accessToken;
+      const statusResult = await getAccountStatus(accessToken);
+      const accountInfo = statusResult?.success ? statusResult.data || {} : {};
+
       await login({
         ...userObject,
-        access_token: data.access_token,
+        ...accountInfo,
+        access_token: accessToken,
         refresh_token: data.refresh_token,
-        token: data.access_token,
-        party_id: userObject.party_id,
-        profile_name: userObject.profile_name,
-        role: userObject.role,
-        status: userObject.status,
+        token: accessToken,
+        party_id: userObject.party_id || accountInfo.party_id,
+        profile_name: userObject.profile_name || accountInfo.profile_name,
+        role: userObject.role || accountInfo.role,
+        status: userObject.status || accountInfo.status,
         appRole,
         account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
       });
@@ -486,9 +490,9 @@ const setwellcomeShown = async (val) => {
 };
 
   /** GET /accounts/me/status */
-  const getAccountStatus = async () => {
+  const getAccountStatus = async (tokenOverride) => {
     try {
-      const token = userToken || (await AsyncStorage.getItem('userToken'));
+      const token = tokenOverride || userToken || (await AsyncStorage.getItem('userToken'));
       const res = await fetch('https://account.besewonline.com/accounts/me/status', {
         method: 'GET',
         headers: {
@@ -511,12 +515,14 @@ const setwellcomeShown = async (val) => {
   const updateAccountProfile = async (updates = {}) => {
     try {
       const token = userToken || (await AsyncStorage.getItem('userToken'));
-      const accountId =
-        updates.account_id ||
-        userInfo?.account_id ||
-        userInfo?._id ||
-        userInfo?.id ||
-        userInfo?.party_id;
+      let accountId = resolveAccountId({...userInfo, ...updates});
+
+      if (!accountId) {
+        const accountStatus = await getAccountStatus(token);
+        accountId = accountStatus?.success
+          ? resolveAccountId(accountStatus.data || {})
+          : null;
+      }
 
       if (!accountId) {
         return {success: false, message: 'Missing account id'};
@@ -533,6 +539,12 @@ const setwellcomeShown = async (val) => {
       }
       if (updates.email != null) {
         body.email = String(updates.email).trim().toLowerCase();
+      }
+      if (updates.firstName != null) {
+        body.profile_name = String(updates.firstName).trim();
+      }
+      if (updates.lastName != null) {
+        body.profile_name = [body.profile_name || userInfo?.profile_name || '', String(updates.lastName).trim()].filter(Boolean).join(' ');
       }
 
       const base = (
@@ -555,6 +567,7 @@ const setwellcomeShown = async (val) => {
           profile_name: body.profile_name || userInfo?.profile_name,
           agency_name: body.profile_name || userInfo?.agency_name,
           phone_number: body.phonenumber || userInfo?.phone_number,
+          phonenumber: body.phonenumber || userInfo?.phonenumber || userInfo?.phone_number,
           email: body.email || userInfo?.email,
           avatar: updates.avatar || userInfo?.avatar,
           profilePicture: updates.avatar || userInfo?.profilePicture,

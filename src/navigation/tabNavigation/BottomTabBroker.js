@@ -8,7 +8,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 
 import BrokerHomeStack        from '../stackNavigation/BrokerStack/tabs/BrokerHomeStack';
 import BrokerRequestsStack    from '../stackNavigation/BrokerStack/tabs/BrokerRequestsStack';
-import BrokerCandidatesStack  from '../stackNavigation/BrokerStack/tabs/BrokerCandidatesStack';
+import BrokerWorkersStack     from '../stackNavigation/BrokerStack/tabs/BrokerWorkersStack';
 import BrokerContractsStack   from '../stackNavigation/BrokerStack/tabs/BrokerContractsStack';
 import BrokerAccountStack     from '../stackNavigation/BrokerStack/tabs/BrokerAccountStack';
 
@@ -39,7 +39,7 @@ export default function BottomTabBroker() {
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="home-search-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
             label="HH Requests" focused={focused}/>)}}/>
-      <Tab.Screen name="broker-cand-tab" component={BrokerCandidatesStack}
+      <Tab.Screen name="broker-cand-tab" component={BrokerWorkersStack}
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="account-group-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
             label="My Workers" focused={focused}/>)}}/>

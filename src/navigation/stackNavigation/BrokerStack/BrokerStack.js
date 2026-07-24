@@ -18,6 +18,7 @@ import AddCandidates        from '../../../screens/agent/candidates/addCandidate
 import Candidates            from '../../../screens/agent/candidates/Candidates';
 import Commisions            from '../../../screens/agent/commisions/Commisions';
 import HouseholdRatingScreen from '../../../screens/agent/feedback/HouseholdRatingScreen';
+import BrokerEditProfileScreen from '../../../screens/broker/BrokerEditProfileScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -34,6 +35,7 @@ export default function BrokerStack() {
       <Stack.Screen name="broker-commissions"  component={Commisions}/>
       <Stack.Screen name="broker-contracts"    component={ContractDetailScreen}/>
       <Stack.Screen name="profile"             component={BrokerProfile}/>
+      <Stack.Screen name="edit-profile"        component={BrokerEditProfileScreen}/>
       <Stack.Screen name="notification"        component={BrokerRequestFeed}/>
       <Stack.Screen name="broker-add-candidate" component={AddCandidates}/>
       <Stack.Screen name="create-contract"     component={CreateContractScreen}/>

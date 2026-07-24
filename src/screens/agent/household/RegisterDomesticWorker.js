@@ -6,10 +6,11 @@
  * Step 4: Health Documents (inline — no separate screen)
  * Step 5: Review & Submit
  */
-import React, {useContext, useState} from 'react';
+import React, {useContext, useState, useCallback} from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Alert, StatusBar, Image,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -66,10 +67,10 @@ export default function RegisterDomesticWorker({navigation}) {
   const [tbPhoto, setTbPhoto]             = useState('');
   const [firstAidPhoto, setFirstAidPhoto] = useState('');
 
-  const toggleService = s =>
-    setServices(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
+  const toggleService = useCallback((service) =>
+    setServices(prev => prev.includes(service) ? prev.filter(x => x !== service) : [...prev, service]), []);
 
-  const pickImage = async (setter) => {
+  const pickImage = useCallback(async (setter) => {
     try {
       const res = await launchImageLibrary({mediaType:'photo', selectionLimit:1});
       if (res.assets?.[0]) {
@@ -79,9 +80,9 @@ export default function RegisterDomesticWorker({navigation}) {
         setter(res.assets[0].uri);
       }
     } catch (_) {}
-  };
+  }, []);
 
-  const validate = () => {
+  const validate = useCallback(() => {
     if (step === 0) {
       if (!fullName.trim() || fullName.trim().length < 2) { Alert.alert('Required','Enter full name (min 2 chars)'); return false; }
       if (phone.replace(/\D/g,'').length < 11)            { Alert.alert('Required','Enter valid phone (+251...)'); return false; }
@@ -100,10 +101,10 @@ export default function RegisterDomesticWorker({navigation}) {
       if (!tbResult)     { Alert.alert('Required','Select TB test result'); return false; }
     }
     return true;
-  };
+  }, [step, fullName, phone, location, services, idType, idNumber, idFront, medCertPhoto, tbResult]);
 
-  const next = () => { if (validate()) setStep(s => s + 1); };
-  const back = () => { if (step > 0) setStep(s => s - 1); else navigation.goBack(); };
+  const next = useCallback(() => { if (validate()) setStep(s => s + 1); }, [validate]);
+  const back = useCallback(() => { if (step > 0) setStep(s => s - 1); else navigation.goBack(); }, [step, navigation]);
 
   const submit = async () => {
     setIsLoading(true);
@@ -159,14 +160,23 @@ export default function RegisterDomesticWorker({navigation}) {
     }
   };
 
-  // ── Reusable components ───────────────────────────────────────────────────
-  const Field = ({label, value, onChange, placeholder, keyboard, half}) => (
-    <View style={[s.fieldWrap, half && {flex:1}]}>
+    // ── Reusable components ───────────────────────────────────────────────────
+  const Field = ({label, value, onChange, placeholder, keyboardType, half, autoCapitalize}) => (
+    <View style={[s.fieldWrap, half && {flex:1}]}> 
       <Text style={s.label}>{label}</Text>
       <View style={s.inputWrap}>
-        <TextInput style={s.input} value={value} onChangeText={onChange}
-          placeholder={placeholder} placeholderTextColor="#9CA3AF"
-          keyboardType={keyboard || 'default'} autoCapitalize="none" />
+        <TextInput
+          style={s.input}
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor="#9CA3AF"
+          keyboardType={keyboardType || 'default'}
+          autoCapitalize={autoCapitalize || 'none'}
+          autoCorrect={false}
+          blurOnSubmit={false}
+          returnKeyType="next"
+        />
       </View>
     </View>
   );
@@ -254,18 +264,26 @@ export default function RegisterDomesticWorker({navigation}) {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <View style={s.card}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{flex: 1}}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
+        <ScrollView
+          contentContainerStyle={s.scroll}
+          keyboardShouldPersistTaps="always"
+          showsVerticalScrollIndicator={false}
+          bounces={false}>
+          <View style={s.card}>
 
           {/* ── STEP 0: Personal ── */}
           {step === 0 && <>
             <Text style={s.title}>Personal Information</Text>
             <Text style={s.sub}>Basic details of the domestic worker</Text>
-            <Field label="Full Name *" value={fullName} onChange={setFullName} placeholder="e.g. Tigist Bekele" />
-            <Field label="Phone Number *" value={phone} onChange={setPhone} placeholder="+251XXXXXXXXX" keyboard="phone-pad" />
-            <Field label="Preferred Work Location *" value={location} onChange={setLocation} placeholder="e.g. Bole, Addis Ababa" />
+            <Field label="Full Name *" value={fullName} onChange={setFullName} placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
+            <Field label="Phone Number *" value={phone} onChange={setPhone} placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
+            <Field label="Preferred Work Location *" value={location} onChange={setLocation} placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />
             <ChipSelect label="Gender" options={['female','male','other']} value={gender} onSelect={setGender} />
-            <Field label="Age" value={age} onChange={setAge} placeholder="e.g. 28" keyboard="number-pad" />
+            <Field label="Age" value={age} onChange={setAge} placeholder="e.g. 28" keyboardType="number-pad" />
           </>}
 
           {/* ── STEP 1: Services & Preferences ── */}
@@ -273,10 +291,10 @@ export default function RegisterDomesticWorker({navigation}) {
             <Text style={s.title}>Services & Preferences</Text>
             <Text style={s.sub}>Select all services this worker can offer</Text>
             <MultiChip label="Services *" options={SERVICES} selected={services} onToggle={toggleService} />
-            <Field label="Years of Experience" value={experience} onChange={setExperience} placeholder="e.g. 3" keyboard="number-pad" />
+            <Field label="Years of Experience" value={experience} onChange={setExperience} placeholder="e.g. 3" keyboardType="number-pad" />
             <Field label="Languages (comma separated)" value={languages} onChange={setLanguages} placeholder="Amharic, English" />
             <ChipSelect label="Preferred Employment Type" options={EMPLOY_TYPES} value={employType} onSelect={setEmployType} />
-            <Field label="Salary Expectation (ETB/month)" value={salaryExpect} onChange={setSalaryExpect} placeholder="e.g. 3500" keyboard="number-pad" />
+            <Field label="Salary Expectation (ETB/month)" value={salaryExpect} onChange={setSalaryExpect} placeholder="e.g. 3500" keyboardType="number-pad" />
           </>}
 
           {/* ── STEP 2: ID Verification ── */}
@@ -285,7 +303,7 @@ export default function RegisterDomesticWorker({navigation}) {
             <Text style={s.sub}>Worker's national identity documents</Text>
             <ChipSelect label="ID Type *" options={ID_TYPES} value={idType} onSelect={setIdType} />
             <Field label="ID Number *" value={idNumber} onChange={setIdNumber} placeholder="e.g. ETH123456789" />
-            <Field label="Date of Birth" value={idDob} onChange={setIdDob} placeholder="DD/MM/YYYY" keyboard="numbers-and-punctuation" />
+            <Field label="Date of Birth" value={idDob} onChange={setIdDob} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
             <ChipSelect label="Region" options={REGIONS} value={idRegion} onSelect={setIdRegion} />
             <Field label="Woreda / Area" value={idWoreda} onChange={setIdWoreda} placeholder="e.g. Woreda 08" />
             <View style={s.photoRow}>
@@ -299,11 +317,11 @@ export default function RegisterDomesticWorker({navigation}) {
             <Text style={s.title}>Health Documents</Text>
             <Text style={s.sub}>Required for household placement</Text>
             <PhotoBox label="Medical Certificate" uri={medCertPhoto} onPick={()=>pickImage(setMedCertPhoto)} required />
-            <Field label="Certificate Date" value={medCertDate} onChange={setMedCertDate} placeholder="DD/MM/YYYY" keyboard="numbers-and-punctuation" />
+            <Field label="Certificate Date" value={medCertDate} onChange={setMedCertDate} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
             <ChipSelect label="Health Status *" options={HEALTH_STATUS} value={medStatus} onSelect={setMedStatus} />
             <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName} placeholder="e.g. Black Lion Hospital" />
             <ChipSelect label="TB Test Result *" options={TB_RESULTS} value={tbResult} onSelect={setTbResult} />
-            <Field label="TB Test Date" value={tbDate} onChange={setTbDate} placeholder="DD/MM/YYYY" keyboard="numbers-and-punctuation" />
+            <Field label="TB Test Date" value={tbDate} onChange={setTbDate} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" />
             <PhotoBox label="TB Test Document" uri={tbPhoto} onPick={()=>pickImage(setTbPhoto)} />
             <PhotoBox label="First Aid Certificate" uri={firstAidPhoto} onPick={()=>pickImage(setFirstAidPhoto)} />
           </>}
@@ -351,8 +369,9 @@ export default function RegisterDomesticWorker({navigation}) {
               <AntDesign name={step < 4 ? 'arrowright':'check'} size={18} color="#fff"/>
             </>}
           </TouchableOpacity>
-        </View>
-      </ScrollView>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

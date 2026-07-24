@@ -1,5 +1,5 @@
 import { View, Text, TextInput, Pressable, TouchableOpacity } from 'react-native';
-import React, { useContext } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { color, textStyles } from '../../styles/Styles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { PreferenceContext } from '../../Hooks/useContext/Preference';
@@ -33,8 +33,21 @@ const CustomTextInput = ({
   height,
   bottomBorder,
   labelColor,
+  multiline = false,
 }) => {
   const {translate} = useContext(PreferenceContext);
+  const [localValue, setLocalValue] = useState(input ?? '');
+
+  useEffect(() => {
+    if (input !== undefined && input !== localValue) {
+      setLocalValue(input ?? '');
+    }
+  }, [input]);
+
+  const handleTextChange = value => {
+    setLocalValue(value);
+    setInput?.(value);
+  };
 
   return (
     <View style={{marginBottom: 10}}>
@@ -105,18 +118,23 @@ const CustomTextInput = ({
               justifyContent: 'flex-start',
             },
           ]}
-          value={input?.toString()}
+          value={localValue?.toString()}
           placeholder={
             placeholder ? translate(placeholder) : 'Pass Placeholder'
           }
           placeholderTextColor={color.outline}
           color={color.black}
-          onChangeText={value => setInput(value)}
+          onChangeText={handleTextChange}
           onFocus={handleFocus}
           onBlur={handleBlur}
           keyboardType={keyboardType}
-          multiline={true}
+          multiline={multiline}
           autoCapitalize={autoCapitalize}
+          autoCorrect={false}
+          autoComplete="off"
+          blurOnSubmit={false}
+          returnKeyType={keyboardType === 'phone-pad' ? 'done' : 'next'}
+          importantForAutocorrection="no"
           secureTextEntry={secureTextEntry}
           editable={uneditableTextEntry}
           showSoftInputOnFocus={keyboard == false ? false : true}

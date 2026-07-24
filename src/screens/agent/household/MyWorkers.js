@@ -15,7 +15,7 @@ import {scale} from 'react-native-size-matters';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {getBrokerWorkers} from '../../../services/BrokerApiService';
+import {getBrokerWorkers, registerWorker} from '../../../services/BrokerApiService';
 
 const TIER_COLORS = {
   gold:      '#FFD700',
@@ -69,18 +69,7 @@ export default function MyWorkers({navigation}) {
 
   return (
     <View style={{flex: 1, backgroundColor: color.white}}>
-      <TransparentNav
-        back
-        backLabel="My Workers"
-        rightBtns={
-          <TouchableOpacity
-            onPress={() => navigation.navigate('register-domestic-worker')}
-            style={styles.addBtn}>
-            <AntDesign name="plus" size={18} color={color.white} />
-            <Text style={styles.addBtnText}>Add</Text>
-          </TouchableOpacity>
-        }
-      />
+      <TransparentNav back backLabel="My Workers" />
 
       {/* Tab toggle */}
       <View style={styles.tabRow}>
@@ -105,46 +94,46 @@ export default function MyWorkers({navigation}) {
       </View>
 
       {isLoading ? (
-        <ActivityIndicator color={color.primary} style={{marginTop: 40}} />
-      ) : currentList.length === 0 ? (
-        <View style={styles.empty}>
-          <MaterialCommunityIcons
-            name={tab === 'available' ? 'account-off-outline' : 'briefcase-off-outline'}
-            size={56}
-            color={color.outline}
-          />
-          <Text style={styles.emptyTitle}>
-            {tab === 'available' ? 'No available workers' : 'No workers on assignment'}
-          </Text>
-          <Text style={styles.emptySub}>
-            {tab === 'available'
-              ? 'Register domestic workers to get started'
-              : 'Assign an available worker to a household request'}
-          </Text>
-          {tab === 'available' && (
-            <TouchableOpacity
-              style={styles.registerBtn}
-              onPress={() => navigation.navigate('register-domestic-worker')}>
-              <AntDesign name="pluscircleo" size={16} color={color.primary} />
-              <Text style={{color: color.primary, marginLeft: 6, fontFamily: 'Nunito-Bold', fontSize: scale(13)}}>
-                Register a Worker
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={{padding: scale(14), gap: 12}}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]} />
-          }>
-          {currentList.map((w, i) => (
-            <TouchableOpacity
-              key={w._id || w.party_id || i}
-              onPress={() => navigation.navigate('worker-profile', {worker: w})}
-              activeOpacity={0.85}>
+          <ActivityIndicator color={color.primary} style={{marginTop: 40}} />
+        ) : currentList.length === 0 ? (
+          <View style={styles.empty}>
+            {tab === 'available' && (
+              <TouchableOpacity
+                style={[styles.registerBtn, {marginBottom: 16}]}
+                onPress={() => navigation.navigate('register-domestic-worker')}>
+                <AntDesign name="pluscircleo" size={16} color={color.primary} />
+                <Text style={{color: color.primary, marginLeft: 6, fontFamily: 'Nunito-Bold', fontSize: scale(13)}}>
+                  Register a Worker
+                </Text>
+              </TouchableOpacity>
+            )}
+            <MaterialCommunityIcons
+              name={tab === 'available' ? 'account-off-outline' : 'briefcase-off-outline'}
+              size={56}
+              color={color.outline}
+            />
+            <Text style={styles.emptyTitle}>
+              {tab === 'available' ? 'No available workers' : 'No workers on assignment'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {tab === 'available'
+                ? 'Register domestic workers to get started'
+                : 'Assign an available worker to a household request'}
+            </Text>
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={{padding: scale(14), gap: 12}}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]} />
+            }>
+            {currentList.map((w, i) => (
               <WorkerCard
+                key={w._id || w.party_id || i}
                 worker={w}
+                onPress={() => navigation.navigate('worker-profile', {
+                  worker: w,
+                })}
                 onVerify={() => navigation.navigate('worker-verification', {
                   candidateId: w.party_id || w._id,
                   candidateName: w.full_name,
@@ -153,24 +142,27 @@ export default function MyWorkers({navigation}) {
                   candidateId: w.party_id || w._id,
                   candidateName: w.full_name,
                 })}
+                onReferences={() => navigation.navigate('references', {
+                  candidateId: w.party_id || w._id,
+                  candidateName: w.full_name,
+                })}
                 onAssign={() => navigation.navigate('household-requests-broker')}
               />
-            </TouchableOpacity>
-          ))}
-          <View style={{height: 20}} />
-        </ScrollView>
-      )}
+            ))}
+            <View style={{height: 20}} />
+          </ScrollView>
+        )}
     </View>
   );
 }
 
-function WorkerCard({worker: w, onVerify, onTrustScore, onAssign}) {
+function WorkerCard({worker: w, onPress, onVerify, onTrustScore, onReferences, onAssign}) {
   const tier = (w.trust_tier || 'probation').toLowerCase();
   const tierColor = TIER_COLORS[tier] || color.outline;
   const tierBg    = TIER_BG[tier]    || '#F5F5F5';
 
   return (
-    <View style={styles.card}>
+    <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={styles.card}>
       {/* Header row */}
       <View style={styles.cardHeader}>
         <View style={styles.avatar}>
@@ -242,14 +234,18 @@ function WorkerCard({worker: w, onVerify, onTrustScore, onAssign}) {
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={onTrustScore}>
           <MaterialCommunityIcons name="star-circle-outline" size={14} color="#FF9800" />
-          <Text style={[styles.actionText, {color: '#FF9800'}]}>Trust Score</Text>
+          <Text style={[styles.actionText, {color: '#FF9800'}]}>Trust</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.actionBtn} onPress={onReferences}>
+          <MaterialCommunityIcons name="account-multiple-check" size={14} color="#9C27B0" />
+          <Text style={[styles.actionText, {color: '#9C27B0'}]}>References</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.actionBtn, styles.actionBtnPrimary]} onPress={onAssign}>
           <MaterialCommunityIcons name="home-search-outline" size={14} color={color.white} />
           <Text style={[styles.actionText, {color: color.white}]}>Assign</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -308,11 +304,29 @@ const styles = StyleSheet.create({
     fontSize: scale(12),
     fontFamily: 'Nunito-Bold',
   },
+  inlineFormWrap: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: color.white,
+  },
+  inlineFormCard: {
+    backgroundColor:'#fff',
+    borderRadius:12,
+    padding:16,
+    elevation:6,
+    width:'100%',
+    borderWidth:1,
+    borderColor: color.light_primary,
+  },
+  modalTitle: {fontFamily:'Nunito-Bold', fontSize:scale(16), marginBottom:8},
+  modalInput: {borderWidth:1, borderColor:'#E5E7EB', borderRadius:8, padding:10, marginBottom:8},
   empty: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 40,
+    paddingTop: 28,
+    paddingBottom: 24,
   },
   emptyTitle: {
     fontFamily: 'Nunito-Bold',

@@ -64,13 +64,7 @@ export default function BrokerProfile({navigation}) {
   const isActive = status === 'active';
 
   const MENU = [
-    {icon: 'home-search-outline',        label: 'Household Requests',   color: '#3680E1', route: 'broker-requests'},
-    {icon: 'account-multiple-outline',   label: 'My Workers',           color: '#9C27B0', route: 'my-domestic-workers'},
-    {icon: 'cash-check',                 label: 'Commissions',          color: '#4CAF50', route: 'broker-commissions'},
-    {icon: 'file-document-outline',      label: 'Contracts',            color: '#FF9800', route: 'broker-contracts'},
-    {icon: 'shield-star-outline',        label: 'Trust & Verification', color: '#00897B', route: 'trust-score'},
-    {icon: 'bell-outline',               label: 'Notifications',        color: '#00BCD4', route: null},
-    {icon: 'help-circle-outline',        label: 'Help & Support',       color: '#9E9E9E', route: null},
+    {icon: 'help-circle-outline', label: 'Help & Support', color: '#9E9E9E', route: null},
   ];
 
   return (
