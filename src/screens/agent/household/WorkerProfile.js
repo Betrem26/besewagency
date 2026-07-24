@@ -25,6 +25,7 @@ import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustScoreContext';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import {getAssignmentsByWorker, updateWorkerAvailability} from '../../../services/BrokerApiService';
+import {getProposalCoverageItems} from './proposalCoverage';
 
 const TIER_COLORS = {Gold: '#FFD700', Silver: '#A8A9AD', Bronze: '#CD7F32', Probation: '#F44336'};
 const TIER_BG     = {Gold: '#FFF9E6', Silver: '#F5F5F5', Bronze: '#FBF0E6', Probation: '#FFEBEE'};
@@ -103,6 +104,7 @@ export default function WorkerProfile({navigation, route}) {
   const completedChecks = checks.filter(c => c.done).length;
   const totalPtsGained  = checks.filter(c => c.done).reduce((s, c) => s + c.pts, 0);
   const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
+  const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
 
   return (
     <View style={s.root}>
@@ -229,6 +231,26 @@ export default function WorkerProfile({navigation, route}) {
           ))}
         </View>
 
+        {/* ── Proposal coverage overview ── */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>Proposal Coverage</Text>
+            <Text style={s.sectionLink}>Lifecycle check</Text>
+          </View>
+          <View style={s.coverageGrid}>
+            {coverageItems.map(item => (
+              <View key={item.key} style={[s.coverageTile, {borderColor: item.done ? item.color : '#E5E7EB'}]}>
+                <MaterialCommunityIcons name={item.icon} size={18} color={item.done ? item.color : color.outline} />
+                <Text style={s.coverageTitle}>{item.label}</Text>
+                <Text style={s.coverageDesc}>{item.description}</Text>
+                <Text style={[s.coverageStatus, {color: item.done ? color.green : color.textGray}]}> 
+                  {item.done ? 'Covered' : 'Pending'}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
         {/* ── Quick Actions — only non-registration actions ── */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>Actions</Text>
@@ -242,6 +264,8 @@ export default function WorkerProfile({navigation, route}) {
                onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
                onPress: () => navigation.navigate('household-requests-broker')},
+              {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
+               onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
               {label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
                onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
@@ -386,6 +410,14 @@ const s = StyleSheet.create({
   checkLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(13)},
   checkSub:   {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 1},
 
+  coverageGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  coverageTile: {
+    width: '48%', borderWidth: 1.2, borderRadius: 12, padding: 10,
+    backgroundColor: '#FAFAFA',
+  },
+  coverageTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#111827', marginTop: 6},
+  coverageDesc: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 2, lineHeight: 14},
+  coverageStatus: {fontFamily: 'Nunito-Bold', fontSize: scale(10), marginTop: 6},
   actionsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4},
   actionTile: {
     width: '30%', alignItems: 'center', paddingVertical: 14,
