@@ -58,6 +58,45 @@ const ROLES = [
 
 const STEPS = ['Role', 'Details', 'Security', 'Verify'];
 
+/** Must live outside SignUp — defining it inside remounts TextInputs every keystroke and drops letters. */
+function Field({
+  icon,
+  placeholder,
+  value,
+  onChange,
+  secure,
+  keyboard,
+  half,
+  showPass,
+  onTogglePass,
+}) {
+  return (
+    <View style={[s.field, half && {flex: 1}]}>
+      <MaterialCommunityIcons name={icon} size={18} color="#9CA3AF" />
+      <TextInput
+        style={s.input}
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry={secure && !showPass}
+        keyboardType={keyboard || 'default'}
+        autoCapitalize={keyboard === 'email-address' ? 'none' : 'words'}
+        autoCorrect={false}
+      />
+      {secure ? (
+        <TouchableOpacity onPress={onTogglePass}>
+          <MaterialCommunityIcons
+            name={showPass ? 'eye-off' : 'eye'}
+            size={18}
+            color="#9CA3AF"
+          />
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
 export default function SignUp({navigation}) {
   const {registerWithAPI, sendOTP, verifyOTP, resendOTP} = useContext(AuthContext);
 
@@ -77,7 +116,6 @@ export default function SignUp({navigation}) {
   const [form, setForm] = useState({
     name: '',
     phoneLocal: '',
-    email: '',
     password: '',
     confirm: '',
     region: '',
@@ -92,7 +130,7 @@ export default function SignUp({navigation}) {
     return `+251${local}`;
   };
 
-  const set = (k, v) => setForm(p => ({...p, [k]: v}));
+  const updateForm = (k, v) => setForm(p => ({...p, [k]: v}));
   const showErr = msg =>
     setModal({visible: true, fail: true, title: 'Error', message: msg});
   const showOk = msg =>
@@ -123,14 +161,6 @@ export default function SignUp({navigation}) {
       }
     }
     if (step === 2) {
-      if (!form.email.trim()) {
-        showErr('Please enter your email address.');
-        return false;
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-        showErr('Invalid email address.');
-        return false;
-      }
       if (!form.password || form.password.length < 6) {
         showErr('Password must be at least 6 characters.');
         return false;
@@ -152,7 +182,6 @@ export default function SignUp({navigation}) {
       const reg = await registerWithAPI({
         profile_name: form.name.trim(),
         password: form.password,
-        email: form.email.trim(),
         phonenumber,
         role: role.accountApiRole,
         country: 'Ethiopia',
@@ -171,7 +200,6 @@ export default function SignUp({navigation}) {
         'pendingRegistration',
         JSON.stringify({
           phonenumber,
-          email: form.email.trim(),
           appRole: role.appRole,
           accountApiRole: role.accountApiRole,
           partyType: role.partyType,
@@ -256,32 +284,6 @@ export default function SignUp({navigation}) {
     const t = setTimeout(() => setResendIn(v => v - 1), 1000);
     return () => clearTimeout(t);
   }, [resendIn]);
-
-  const Field = ({icon, placeholder, value, onChange, secure, keyboard, half}) => (
-    <View style={[s.field, half && {flex: 1}]}>
-      <MaterialCommunityIcons name={icon} size={18} color="#9CA3AF" />
-      <TextInput
-        style={s.input}
-        placeholder={placeholder}
-        placeholderTextColor="#9CA3AF"
-        value={value}
-        onChangeText={onChange}
-        secureTextEntry={secure && !showPass}
-        keyboardType={keyboard || 'default'}
-        autoCapitalize={keyboard === 'email-address' ? 'none' : 'words'}
-        autoCorrect={false}
-      />
-      {secure && (
-        <TouchableOpacity onPress={() => setShowPass(p => !p)}>
-          <MaterialCommunityIcons
-            name={showPass ? 'eye-off' : 'eye'}
-            size={18}
-            color="#9CA3AF"
-          />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
 
   return (
     <KeyboardAvoidingView
@@ -405,7 +407,7 @@ export default function SignUp({navigation}) {
                       : 'Agency / organization name'
                 }
                 value={form.name}
-                onChange={v => set('name', v)}
+                onChange={v => updateForm('name', v)}
               />
               <Text style={s.fieldLabel}>Phone Number</Text>
               <View style={s.field}>
@@ -421,7 +423,10 @@ export default function SignUp({navigation}) {
                   placeholderTextColor="#9CA3AF"
                   value={form.phoneLocal}
                   onChangeText={t =>
-                    set('phoneLocal', t.replace(/[^\d]/g, '').slice(0, 10))
+                    updateForm(
+                      'phoneLocal',
+                      t.replace(/[^\d]/g, '').slice(0, 10),
+                    )
                   }
                   keyboardType="phone-pad"
                   maxLength={10}
@@ -432,14 +437,14 @@ export default function SignUp({navigation}) {
                   icon="map-marker-outline"
                   placeholder="Region"
                   value={form.region}
-                  onChange={v => set('region', v)}
+                  onChange={v => updateForm('region', v)}
                   half
                 />
                 <Field
                   icon="city-variant-outline"
                   placeholder="City"
                   value={form.city}
-                  onChange={v => set('city', v)}
+                  onChange={v => updateForm('city', v)}
                   half
                 />
               </View>
@@ -450,28 +455,26 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Account security</Text>
               <Text style={s.cardSub}>
-                Create account first. OTP verification is the next step.
+                Phone + password only. OTP is next. Or use Continue with Google
+                on Sign In.
               </Text>
-              <Field
-                icon="email-outline"
-                placeholder="Email address"
-                value={form.email}
-                onChange={v => set('email', v)}
-                keyboard="email-address"
-              />
               <Field
                 icon="lock-outline"
                 placeholder="Create password (min. 6 chars)"
                 value={form.password}
-                onChange={v => set('password', v)}
+                onChange={v => updateForm('password', v)}
                 secure
+                showPass={showPass}
+                onTogglePass={() => setShowPass(p => !p)}
               />
               <Field
                 icon="lock-check-outline"
                 placeholder="Confirm password"
                 value={form.confirm}
-                onChange={v => set('confirm', v)}
+                onChange={v => updateForm('confirm', v)}
                 secure
+                showPass={showPass}
+                onTogglePass={() => setShowPass(p => !p)}
               />
             </>
           )}
