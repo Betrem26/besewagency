@@ -5,8 +5,10 @@ const AGENCY_URL  = process.env.REACT_NATIVE_AGENCY_URL  || 'https://agency.bese
 
 // Local services — point to machine IP so phone can reach them
 // Machine IP: 192.168.0.111  (run: ip addr show | grep "inet " | grep -v 127)
-const JOB_URL        = process.env.REACT_NATIVE_JOB_URL        || 'http://192.168.0.111:1203';
-const COMMISSION_URL = process.env.REACT_NATIVE_COMMISSION_URL  || 'http://192.168.0.111:1207';
+const JOB_URL          = process.env.REACT_NATIVE_JOB_URL          || 'http://192.168.0.111:1203';
+const COMMISSION_URL   = process.env.REACT_NATIVE_COMMISSION_URL    || 'http://192.168.0.111:1207';
+// Party-service runs locally on port 1205 — used for domestic worker registration
+const LOCAL_PARTY_URL  = process.env.REACT_NATIVE_LOCAL_PARTY_URL   || 'http://192.168.0.111:1205';
 
 const authHeaders = token => ({
   Accept: 'application/json',
@@ -14,4 +16,4 @@ const authHeaders = token => ({
   ...(token ? {Authorization: `Bearer ${token}`} : {}),
 });
 
-export {ACCOUNT_URL, PARTY_URL, JOB_URL, AGENCY_URL, COMMISSION_URL, authHeaders};
+export {ACCOUNT_URL, PARTY_URL, LOCAL_PARTY_URL, JOB_URL, AGENCY_URL, COMMISSION_URL, authHeaders};

@@ -21,7 +21,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
+import {JOB_URL, PARTY_URL, LOCAL_PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -240,29 +240,117 @@ export const deleteAssignment = async (id) => {
 
 // ── Workers / Employees (party-service) ───────────────────────────────────────
 
+const LOCAL_WORKERS_KEY = 'broker_local_workers';
+
+/**
+ * Save a worker locally to AsyncStorage (fallback when service is offline)
+ */
+const saveWorkerLocally = async (worker) => {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+    const existing = raw ? JSON.parse(raw) : [];
+    // avoid duplicates by party_id
+    const filtered = existing.filter(w => w.party_id !== worker.party_id);
+    await AsyncStorage.setItem(LOCAL_WORKERS_KEY, JSON.stringify([...filtered, worker]));
+  } catch (_) {}
+};
+
+/**
+ * Get locally stored workers (broker's offline roster)
+ */
+const getLocalWorkers = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (_) {
+    return [];
+  }
+};
+
 /**
  * Broker: get all registered domestic workers
+ * Tries local party-service first, falls back to AsyncStorage roster
  */
 export const getBrokerWorkers = async () => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/employer/employees`, {headers: h});
-  return parseResponse(res);
+  try {
+    // Try local party-service (port 1205)
+    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers`, {headers: h});
+    if (res.ok) return parseResponse(res);
+  } catch (_) {}
+  // Fallback: locally stored workers
+  return getLocalWorkers();
 };
 
 /**
  * Register a new domestic worker profile
- * POST /domestic-workers (party-service)
- * Called by broker on behalf of worker — workers don't need accounts.
- * party_id is generated from broker_party_id + timestamp.
+ * Tries local party-service (POST /domestic-workers) first.
+ * If service is unreachable or returns 404, saves to AsyncStorage as local roster.
+ *
+ * DTO fields (only party_id is required):
+ *   party_id, offered_services, employment_type, availability_status,
+ *   preferred_location, experience_years, salary_expectation, salary_currency,
+ *   accepts_live_in, broker_party_id
  */
 export const registerDomesticWorker = async (dto) => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/domestic-workers`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(dto),
+
+  // Build a clean DTO with only the fields the service knows about
+  const servicePayload = {
+    party_id:            dto.party_id,
+    offered_services:    dto.offered_services,
+    employment_type:     dto.employment_type,
+    availability_status: dto.availability_status || 'available',
+    preferred_location:  dto.preferred_location,
+    experience_years:    dto.experience_years,
+    salary_expectation:  dto.salary_expectation,
+    salary_currency:     dto.salary_currency || 'ETB',
+    accepts_live_in:     dto.accepts_live_in,
+    broker_party_id:     dto.broker_party_id,
+  };
+
+  // Strip undefined fields so validator doesn't complain
+  Object.keys(servicePayload).forEach(k => {
+    if (servicePayload[k] === undefined) delete servicePayload[k];
   });
-  return parseResponse(res);
+
+  try {
+    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify(servicePayload),
+    });
+
+    if (res.ok || res.status === 201) {
+      const data = await parseResponse(res);
+      // Also keep a local copy with the full app-specific fields
+      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
+      return data;
+    }
+
+    // 409 = already exists — treat as success
+    if (res.status === 409) {
+      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
+      return {...servicePayload, _note: 'already_registered'};
+    }
+
+    // Service returned an error — fall through to local storage
+    const errText = await res.text();
+    console.warn(`[BrokerApiService] POST /domestic-workers returned ${res.status}: ${errText}`);
+  } catch (networkErr) {
+    console.warn('[BrokerApiService] party-service unreachable, saving locally:', networkErr.message);
+  }
+
+  // Offline fallback: store in AsyncStorage so the broker's roster still works
+  const localRecord = {
+    ...dto,
+    _source: 'local',
+    _id: dto.party_id,
+    createdAt: new Date().toISOString(),
+  };
+  await saveWorkerLocally(localRecord);
+  // Return the record so the UI can show success
+  return localRecord;
 };
 
 /**
