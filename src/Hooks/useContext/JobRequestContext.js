@@ -11,25 +11,27 @@ import {JOB_URL} from '../../config/api';
 export const JobRequestContext = createContext();
 
 export const REQUEST_STATUS = {
-  PENDING:          'pending',           // Waiting for agency to pick up
-  ASSIGNED:         'assigned_to_agency', // Agency claimed this request
-  PROPOSAL_SENT:    'proposal_received',  // Agency sent anonymized worker proposal
-  MATCH_ACCEPTED:   'match_accepted',     // Household approved proposal
-  CONTRACT_PENDING: 'contract_pending',   // Awaiting contract signing
-  ACTIVE:           'active',            // Worker placed, contract signed
-  COMPLETED:        'completed',
-  CANCELLED:        'cancelled',
+  PENDING:              'pending',
+  ASSIGNED:             'assigned_to_agency',
+  PROPOSAL_SENT:        'proposal_received',
+  MATCH_ACCEPTED:       'match_accepted',
+  INTERVIEW_SCHEDULED:  'interview_scheduled',
+  CONTRACT_PENDING:     'contract_pending',
+  ACTIVE:               'active',
+  COMPLETED:            'completed',
+  CANCELLED:            'cancelled',
 };
 
 export const STATUS_META = {
-  [REQUEST_STATUS.PENDING]:          {label:'Pending',             color:'#9E9E9E', bg:'#F5F5F5', icon:'clock-outline',             step:1},
-  [REQUEST_STATUS.ASSIGNED]:         {label:'Assigned to Agency',  color:'#FF9800', bg:'#FFF3E0', icon:'briefcase-check-outline',   step:2},
-  [REQUEST_STATUS.PROPOSAL_SENT]:    {label:'Proposal Received',   color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',     step:3},
-  [REQUEST_STATUS.MATCH_ACCEPTED]:   {label:'Match Accepted',      color:'#9C27B0', bg:'#F3E5F5', icon:'handshake-outline',         step:4},
-  [REQUEST_STATUS.CONTRACT_PENDING]: {label:'Contract Pending',    color:'#E91E63', bg:'#FCE4EC', icon:'file-sign',                 step:5},
-  [REQUEST_STATUS.ACTIVE]:           {label:'Active',              color:'#4CAF50', bg:'#E8F5E9', icon:'check-circle-outline',      step:6},
-  [REQUEST_STATUS.COMPLETED]:        {label:'Completed',           color:'#607D8B', bg:'#ECEFF1', icon:'flag-checkered',            step:7},
-  [REQUEST_STATUS.CANCELLED]:        {label:'Cancelled',           color:'#F44336', bg:'#FFEBEE', icon:'close-circle-outline',      step:0},
+  [REQUEST_STATUS.PENDING]:             {label:'Pending',             color:'#9E9E9E', bg:'#F5F5F5', icon:'clock-outline',             step:1},
+  [REQUEST_STATUS.ASSIGNED]:            {label:'Assigned to Agency',  color:'#FF9800', bg:'#FFF3E0', icon:'briefcase-check-outline',   step:2},
+  [REQUEST_STATUS.PROPOSAL_SENT]:       {label:'Proposal Received',   color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',     step:3},
+  [REQUEST_STATUS.MATCH_ACCEPTED]:      {label:'Match Accepted',      color:'#9C27B0', bg:'#F3E5F5', icon:'handshake-outline',         step:4},
+  [REQUEST_STATUS.INTERVIEW_SCHEDULED]: {label:'Interview Scheduled', color:'#00897B', bg:'#E0F2F1', icon:'calendar-check-outline',    step:5},
+  [REQUEST_STATUS.CONTRACT_PENDING]:    {label:'Contract Pending',    color:'#E91E63', bg:'#FCE4EC', icon:'file-sign',                 step:6},
+  [REQUEST_STATUS.ACTIVE]:              {label:'Active',              color:'#4CAF50', bg:'#E8F5E9', icon:'check-circle-outline',      step:7},
+  [REQUEST_STATUS.COMPLETED]:           {label:'Completed',           color:'#607D8B', bg:'#ECEFF1', icon:'flag-checkered',            step:8},
+  [REQUEST_STATUS.CANCELLED]:           {label:'Cancelled',           color:'#F44336', bg:'#FFEBEE', icon:'close-circle-outline',      step:0},
 };
 
 export const JOB_TYPES = [
@@ -553,11 +555,28 @@ export const JobRequestProvider = ({children}) => {
     return (householdRequests[householdId] || []).find(r => r.id === requestId) || null;
   }, [householdRequests]);
 
-  // Aliases for scheduler/interview (used by ProposalView)
-  const scheduleInterview = useCallback(async (_requestId, _householdId, _details) => {
-    // In production this would call a scheduling endpoint
-    // For now update local status
-    return Promise.resolve();
+  // Aliases for scheduler/interview (used by ProposalView and test suite)
+  const scheduleInterview = useCallback(async (requestId, householdId, details) => {
+    const updateFn = (req) =>
+      (req.id === requestId || req._id === requestId)
+        ? {
+            ...req,
+            status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
+            interview: details || {},
+            updated_at: new Date().toISOString(),
+          }
+        : req;
+
+    setHouseholdRequests(prev => {
+      const next = {};
+      Object.keys(prev).forEach(hhId => {
+        next[hhId] = prev[hhId].map(updateFn);
+        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
+      });
+      return next;
+    });
+    setAvailableRequests(prev => prev.map(updateFn));
+    return {success: true};
   }, []);
 
   return (
