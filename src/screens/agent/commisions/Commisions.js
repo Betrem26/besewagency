@@ -50,19 +50,6 @@ export default function Commisions({navigation}) {
   }), [token]);
 
   const fetchData = useCallback(async () => {
-    if (userInfo?.isDemo) {
-      // Demo data
-      setStats({total_earned: 5400, pending: 2, paid: 4});
-      setCommissions([
-        {id: '1', status: 'deposit', amount: 200,  date: 'Jan 10, 2023', customer: 'Ethio Electric Power',   employee: 'Solomon Deneke', payment: 'TeleBirr', invoice: '00001'},
-        {id: '2', status: 'credit',  amount: 200,  date: 'Jan 10, 2023', customer: 'Ethio Electric Power',   employee: 'Solomon Deneke', payment: 'TeleBirr', invoice: '00002'},
-        {id: '3', status: 'deposit', amount: 10000,date: 'Jan 10, 2023', customer: 'Tigist Cleaning Service', employee: 'Solomon Deneke', payment: 'TeleBirr', invoice: '00003'},
-        {id: '4', status: 'deposit', amount: 500,  date: 'Jan 10, 2023', customer: 'Tigist Cleaning Service', employee: 'Solomon Deneke', payment: 'TeleBirr', invoice: '00004'},
-      ]);
-      setIsLoading(false);
-      return;
-    }
-
     try {
       const h = buildHeaders();
 

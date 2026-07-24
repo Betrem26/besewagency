@@ -14,31 +14,7 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
-import {DEMO_WORKER_REQUESTS} from '../../services/demoData';
-
-// Demo broker candidate pool — verified domestic workers
-const BROKER_CANDIDATES = [
-  {id:'bc1',ref:'CAND-TK001',name:'Tigist Bekele',  trust_score:88,tier:'Gold',
-   experience:'3 yrs housekeeping',languages:'Amharic, English',
-   id_verified:true, health_verified:true, tb_tested:true,
-   job_types:['Housemaid / General Help','Cleaner','Elderly Care'],min_salary:3000},
-  {id:'bc2',ref:'CAND-AH002',name:'Almaz Hailu',    trust_score:74,tier:'Silver',
-   experience:'2 yrs nanny/childcare',languages:'Amharic',
-   id_verified:true, health_verified:true, tb_tested:true,
-   job_types:['Nanny / Childcare','Housemaid / General Help'],min_salary:3500},
-  {id:'bc3',ref:'CAND-BT003',name:'Birke Tadesse',  trust_score:91,tier:'Gold',
-   experience:'5 yrs elderly care',languages:'Amharic, Oromiffa',
-   id_verified:true, health_verified:true, tb_tested:true,
-   job_types:['Elderly Care','Housemaid / General Help'],min_salary:4500},
-  {id:'bc4',ref:'CAND-HG004',name:'Hana Girma',     trust_score:62,tier:'Bronze',
-   experience:'1 yr cook',languages:'Amharic',
-   id_verified:true, health_verified:false, tb_tested:true,
-   job_types:['Cook / Chef'],min_salary:2800},
-  {id:'bc5',ref:'CAND-MT005',name:'Meron Tesfaye',  trust_score:79,tier:'Silver',
-   experience:'2 yrs cleaning',languages:'Amharic, English',
-   id_verified:true, health_verified:true, tb_tested:true,
-   job_types:['Cleaner','Housemaid / General Help'],min_salary:3000},
-];
+import {getBrokerWorkers} from '../../services/BrokerApiService';
 
 const TIER_COLORS = {Gold:'#FFD700',Silver:'#A8A9AD',Bronze:'#CD7F32'};
 
@@ -47,46 +23,29 @@ export default function BrokerRequestFeed({navigation}) {
   const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META,
     claimRequestServer, sendProposalServer, fetchBrokerRequests} = useContext(JobRequestContext);
 
-  const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
-  const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Demo Broker';
+  const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || '';
+  const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || '';
 
-  const [view, setView]             = useState('list');   // 'list' | 'match' | 'confirm'
-  const [selected, setSelected]     = useState(null);     // selected request
-  const [candidate, setCandidate]   = useState(null);     // selected candidate
+  const [view, setView]             = useState('list');
+  const [selected, setSelected]     = useState(null);
+  const [candidate, setCandidate]   = useState(null);
   const [proposedSalary, setSalary] = useState('');
   const [note, setNote]             = useState('');
   const [isLoading, setLoading]     = useState(false);
   const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
-  const [activeTab, setActiveTab]   = useState('open');   // 'open' | 'claimed' | 'done'
+  const [activeTab, setActiveTab]   = useState('open');
+  const [myWorkers, setMyWorkers]   = useState([]);
 
   useEffect(() => {
-    if (userInfo?.isDemo) { return; }
-    // Load from server (job-service) first, fall back to local storage on error
     fetchBrokerRequests().catch(() => loadRequests(brokerId));
+    // Load real workers for candidate matching
+    getBrokerWorkers().then(data => {
+      const list = Array.isArray(data) ? data : data?.data || [];
+      setMyWorkers(list);
+    }).catch(() => setMyWorkers([]));
   }, [brokerId]);
 
-  // When in demo mode, use curated demo requests and map them to the expected shape
-  const mapDemoReq = (d) => {
-    const statusMap = {
-      open: REQUEST_STATUS.PENDING,
-      assigned: REQUEST_STATUS.ASSIGNED,
-      closed: REQUEST_STATUS.COMPLETED,
-    };
-    return {
-      id: d.id,
-      status: statusMap[d.status] || REQUEST_STATUS.PENDING,
-      job_type: (d.required_services && d.required_services[0]) || 'Domestic Worker',
-      arrangement: d.employment_type || '—',
-      salary_range: d.salary_budget ? `${d.salary_budget} ${d.salary_currency||'ETB'}` : '—',
-      region: d.location || 'Addis Ababa',
-      experience_level: d.experience_level || '—',
-      created_at: d.created_at || new Date().toISOString(),
-      household_name: d.household_name || d.requester_name || null,
-      agency_id: d.agency_id || null,
-    };
-  };
-
-  const dataSource = userInfo?.isDemo ? DEMO_WORKER_REQUESTS.map(mapDemoReq) : availableRequests;
+  const dataSource = availableRequests;
 
   const openReqs = dataSource.filter(r => r.status===REQUEST_STATUS.PENDING);
   const claimedReqs = dataSource.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
@@ -106,11 +65,9 @@ export default function BrokerRequestFeed({navigation}) {
       `Claim request from "${req.household_name||'Household'}" for ${req.job_type}?`,
       [{text:'Cancel',style:'cancel'},
        {text:'Claim',onPress:async()=>{
-         // Prefer server-backed claim when available and not demo
-         if (!userInfo?.isDemo && typeof claimRequestServer === 'function') {
+         if (typeof claimRequestServer === 'function') {
            const r = await claimRequestServer(req.id, brokerId, brokerName);
            if (r?.success) {
-             // optimistic local update
              await claimRequest(req.id, brokerId, brokerName);
            }
          } else {
@@ -128,61 +85,40 @@ export default function BrokerRequestFeed({navigation}) {
     }
     setLoading(true);
     try {
-      // Prefer server-backed proposal when available
-      if (!userInfo?.isDemo && typeof sendProposalServer === 'function') {
-        await sendProposalServer(selected.id, {
-          reference_code:     candidate.ref,
-          experience_summary: candidate.experience,
-          trust_score:        candidate.trust_score,
-          trust_tier:         candidate.tier,
-          id_verified:        candidate.id_verified,
-          health_verified:    candidate.health_verified,
-          tb_tested:          candidate.tb_tested,
-          languages:          candidate.languages,
-          proposed_salary:    `${proposedSalary} ETB/month`,
-          proposed_start_date:'Within 7 days',
-          agent_note:         note,
-        });
-        // also update local state so UI reflects change
-        await sendProposal(selected.id, {
-          reference_code:     candidate.ref,
-          experience_summary: candidate.experience,
-          trust_score:        candidate.trust_score,
-          trust_tier:         candidate.tier,
-          id_verified:        candidate.id_verified,
-          health_verified:    candidate.health_verified,
-          tb_tested:          candidate.tb_tested,
-          languages:          candidate.languages,
-          proposed_salary:    `${proposedSalary} ETB/month`,
-          proposed_start_date:'Within 7 days',
-          agent_note:         note,
-        });
-      } else {
-        await sendProposal(selected.id, {
-          reference_code:     candidate.ref,
-          experience_summary: candidate.experience,
-          trust_score:        candidate.trust_score,
-          trust_tier:         candidate.tier,
-          id_verified:        candidate.id_verified,
-          health_verified:    candidate.health_verified,
-          tb_tested:          candidate.tb_tested,
-          languages:          candidate.languages,
-          proposed_salary:    `${proposedSalary} ETB/month`,
-          proposed_start_date:'Within 7 days',
-          agent_note:         note,
-        });
+      const proposalDto = {
+        reference_code:     candidate.party_id || candidate._id || candidate.id,
+        experience_summary: `${candidate.experience_years || 0} years experience`,
+        trust_score:        candidate.trust_score || 0,
+        trust_tier:         candidate.trust_tier || 'probation',
+        id_verified:        candidate.id_verified || false,
+        health_verified:    candidate.health_verified || false,
+        tb_tested:          candidate.tb_tested || candidate.health_verified || false,
+        languages:          Array.isArray(candidate.languages) ? candidate.languages.join(', ') : (candidate.languages || 'Amharic'),
+        proposed_salary:    `${proposedSalary} ETB/month`,
+        proposed_start_date:'Within 7 days',
+        agent_note:         note,
+      };
+      if (typeof sendProposalServer === 'function') {
+        await sendProposalServer(selected.id, proposalDto);
       }
+      await sendProposal(selected.id, proposalDto);
       setModal({visible:true,fail:false,
         title:'Proposal Sent!',
-        message:`Anonymized proposal for ${candidate.ref} sent to household. Commission: ${Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB (10% first month).`});
+        message:`Anonymized proposal sent to household. Commission: ${Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB (10% first month).`});
     } catch {
       setModal({visible:true,fail:true,title:'Error',message:'Could not send proposal.'});
     } finally { setLoading(false); }
   };
 
-  // ── Match view ─────────────────────────────────────────────────────────
   if (view==='match' && selected) {
-    const matched = BROKER_CANDIDATES.filter(c=>c.job_types.includes(selected.job_type));
+    // Filter real registered workers by matching service
+    const matched = myWorkers.filter(w =>
+      !selected.job_type ||
+      (w.offered_services || []).some(s =>
+        s.toLowerCase().includes((selected.job_type||'').toLowerCase()) ||
+        (selected.job_type||'').toLowerCase().includes(s.toLowerCase())
+      )
+    );
     return (
       <View style={{flex:1,backgroundColor:color.white}}>
         <TransparentNav back backLabel="requests" title="Select Domestic Worker"/>
@@ -211,10 +147,11 @@ export default function BrokerRequestFeed({navigation}) {
           <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Verified Domestic Workers</Text>
           {matched.length===0 && (
             <View style={[styles.card,{alignItems:'center',padding:30}]}>
-              <Text style={[textStyles.text_regular_gray,{textAlign:'center'}]}>
-                No verified candidates match "{selected.job_type}" in your roster.
+              <MaterialCommunityIcons name="account-search-outline" size={40} color={color.outline}/>
+              <Text style={[textStyles.text_regular_gray,{textAlign:'center',marginTop:8}]}>
+                No verified workers match "{selected.job_type}" in your roster.
               </Text>
-              <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('broker-add-candidate')}>
+              <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('register-domestic-worker')}>
                 <AntDesign name="pluscircleo" size={16} color={color.primary}/>
                 <Text style={[textStyles.text_regular,{color:color.primary,marginLeft:6,fontSize:scale(13)}]}>
                   Register a Domestic Worker
@@ -222,28 +159,36 @@ export default function BrokerRequestFeed({navigation}) {
               </TouchableOpacity>
             </View>
           )}
-          {matched.map((c,i)=>{
-            const tc=TIER_COLORS[c.tier]||color.outline;
-            const isSelected=candidate?.id===c.id;
+          {matched.map((w,i)=>{
+            const tier = (w.trust_tier||'probation');
+            const tierLabel = tier.charAt(0).toUpperCase()+tier.slice(1);
+            const tc = TIER_COLORS[tierLabel]||color.outline;
+            const isSelected = candidate?.party_id===w.party_id || candidate?._id===w._id;
             return (
               <TouchableOpacity key={i}
                 style={[styles.candCard, isSelected&&{borderColor:color.primary,borderWidth:2}]}
-                onPress={()=>setCandidate(c)}>
+                onPress={()=>setCandidate(w)}>
                 <View style={styles.candTop}>
                   <View style={[styles.candAvatar,{backgroundColor:tc+'20'}]}>
                     <MaterialCommunityIcons name="account-outline" size={26} color={tc}/>
                   </View>
                   <View style={{flex:1,marginLeft:10}}>
-                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>{c.ref}</Text>
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>{c.experience}</Text>
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>{c.languages}</Text>
+                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>
+                      {w.party_id || w._id || 'Worker'}
+                    </Text>
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
+                      {w.experience_years || 0} yrs · {(w.offered_services||[]).join(', ')||'—'}
+                    </Text>
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
+                      {Array.isArray(w.languages) ? w.languages.join(', ') : (w.languages||'Amharic')}
+                    </Text>
                   </View>
-                  <TrustScoreBadge score={c.trust_score} size="sm"/>
+                  <TrustScoreBadge score={w.trust_score||0} size="sm"/>
                 </View>
                 <View style={styles.verBadges}>
-                  {[{icon:'card-account-details-outline',label:'ID',done:c.id_verified},
-                    {icon:'heart-pulse',label:'Health',done:c.health_verified},
-                    {icon:'lungs',label:'TB',done:c.tb_tested}].map((b,j)=>(
+                  {[{icon:'card-account-details-outline',label:'ID',done:w.id_verified},
+                    {icon:'heart-pulse',label:'Health',done:w.health_verified},
+                    {icon:'shield-check-outline',label:'Background',done:w.background_checked}].map((b,j)=>(
                     <View key={j} style={[styles.vChip,{backgroundColor:b.done?color.light_green:'#F5F5F5'}]}>
                       <MaterialCommunityIcons name={b.icon} size={11} color={b.done?color.green:color.outline}/>
                       <Text style={[{fontSize:scale(9),marginLeft:2,fontFamily:'Kanit-Regular',

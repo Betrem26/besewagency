@@ -17,6 +17,7 @@ import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {getBrokerWorkers} from '../../../services/BrokerApiService';
 
 const DEDUCTION_TYPES = [
   {id:1, name:'Salary Advance'},
@@ -37,14 +38,9 @@ const MONTHS = [
   'July','August','September','October','November','December',
 ];
 
-const DEMO_WORKERS = [
-  {id:'w1', name:'Tigist Bekele',   role:'Housekeeper', gross:3500, start:'Jan 2024'},
-  {id:'w2', name:'Almaz Hailu',     role:'Nanny',       gross:4000, start:'Mar 2024'},
-  {id:'w3', name:'Birke Tadesse',   role:'Cook',        gross:4500, start:'Feb 2024'},
-];
-
 export default function SalaryTrackerScreen({navigation, route}) {
   const {workerId} = route?.params || {};
+  const [workers, setWorkers]               = useState([]);
   const [selectedWorker, setSelectedWorker] = useState(null);
   const [activeTab, setActiveTab]           = useState('record');
   const [history, setHistory]               = useState([]);
@@ -69,10 +65,22 @@ export default function SalaryTrackerScreen({navigation, route}) {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (workerId) {
-      const w = DEMO_WORKERS.find(w => w.id === workerId);
-      if (w) { setSelectedWorker(w); setSalaryForm(p => ({...p, gross_salary: w.gross.toString()})); }
-    }
+    // Load real workers from party-service / AsyncStorage
+    getBrokerWorkers().then(data => {
+      const list = (Array.isArray(data) ? data : data?.data || []).map(w => ({
+        id:    w.party_id || w._id || String(Math.random()),
+        name:  w.full_name || w.name || w.party_id || 'Worker',
+        role:  (w.offered_services || []).join(', ') || 'Domestic Worker',
+        gross: w.salary_expectation || 0,
+        start: w.createdAt ? new Date(w.createdAt).toLocaleDateString('en-GB', {month:'short', year:'numeric'}) : '—',
+      }));
+      setWorkers(list);
+      // Auto-select if navigated with workerId
+      if (workerId) {
+        const found = list.find(w => w.id === workerId);
+        if (found) { setSelectedWorker(found); setSalaryForm(p => ({...p, gross_salary: found.gross?.toString() || ''})); }
+      }
+    }).catch(() => setWorkers([]));
     loadHistory();
   }, [workerId]);
 
@@ -165,7 +173,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
         {/* ── Stats overview ── */}
         <View style={styles.statsRow}>
           {[
-            {label:'Workers',        val: DEMO_WORKERS.length,                         color: color.primary, icon:'account-group'},
+            {label:'Workers',        val: workers.length,                         color: color.primary, icon:'account-group'},
             {label:'Total Paid',     val: `${totalPaidAllTime.toLocaleString()} ETB`,  color: color.green,   icon:'cash-check'},
             {label:'This Month',     val: `${history.filter(r=>r.month===currentMonth).length} records`, color:'#FF9800', icon:'calendar-check'},
           ].map((s, i) => (
@@ -198,7 +206,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
             <View style={styles.card}>
               <SectionLabel icon="account" color={color.primary} label="Select Worker" />
               <View style={styles.workerGrid}>
-                {DEMO_WORKERS.map(w => (
+                {workers.map(w => (
                   <TouchableOpacity
                     key={w.id}
                     style={[styles.workerChip,
@@ -411,7 +419,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
               <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginBottom:12}]}>
                 Worker Salary Overview
               </Text>
-              {DEMO_WORKERS.map(w => {
+              {workers.map(w => {
                 const workerHistory = history.filter(r => r.worker_id === w.id);
                 const totalPaid     = workerHistory.reduce((a, r) => a + r.net_pay, 0);
                 const avgPay        = workerHistory.length ? Math.round(totalPaid / workerHistory.length) : 0;
@@ -441,9 +449,9 @@ export default function SalaryTrackerScreen({navigation, route}) {
                 Cost Savings vs Traditional System
               </Text>
               {[
-                {label:'Current monthly cost (Besew)',   val: DEMO_WORKERS.reduce((a,w)=>a+Math.round(w.gross*1.05),0), color:color.primary},
-                {label:'Traditional broker system cost', val: DEMO_WORKERS.reduce((a,w)=>a+Math.round(w.gross*1.35),0), color:color.red},
-                {label:'Monthly savings',                val: DEMO_WORKERS.reduce((a,w)=>a+Math.round(w.gross*0.30),0), color:color.green, bold:true},
+                {label:'Current monthly cost (Besew)',   val: workers.reduce((a,w)=>a+Math.round(w.gross*1.05),0), color:color.primary},
+                {label:'Traditional broker system cost', val: workers.reduce((a,w)=>a+Math.round(w.gross*1.35),0), color:color.red},
+                {label:'Monthly savings',                val: workers.reduce((a,w)=>a+Math.round(w.gross*0.30),0), color:color.green, bold:true},
               ].map((row, i) => (
                 <View key={i} style={[styles.breakdownRow,
                   row.bold && {borderTopWidth:1, borderColor:color.outline, paddingTop:6, marginTop:4}]}>
