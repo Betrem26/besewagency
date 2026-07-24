@@ -10,7 +10,9 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import TrustScoreBadge from '../../components/TrustScore/TrustScoreBadge';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {JobRequestContext} from '../../Hooks/useContext/JobRequestContext';
@@ -119,8 +121,12 @@ export default function ProposalView({navigation, route}) {
 
   return (
     <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
-      <View style={s.header}>
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={s.header}>
         <TouchableOpacity
           style={s.hBack}
           onPress={() => {
@@ -133,7 +139,7 @@ export default function ProposalView({navigation, route}) {
           <Text style={s.hTitle}>Anonymized proposal</Text>
           <Text style={s.hSub}>{proposal.reference_code || 'Candidate profile'}</Text>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView contentContainerStyle={s.scroll}>
         <View style={s.privacy}>
@@ -232,64 +238,188 @@ export default function ProposalView({navigation, route}) {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
-  emptyTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(16), marginTop: 10},
-  backBtn: {marginTop: 16, backgroundColor: color.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10},
+  root: {flex: 1, backgroundColor: hh.bg},
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: hh.bg,
+  },
+  emptyTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(16),
+    marginTop: 10,
+    color: hh.ink,
+  },
+  backBtn: {
+    marginTop: 16,
+    backgroundColor: hh.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 14,
+    ...hhShadow.glow,
+  },
   backBtnText: {color: '#fff', fontFamily: 'Nunito-Bold'},
   header: {
-    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 16,
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingTop: 48,
+    paddingBottom: 20,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   hBack: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
+  hTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(18),
+    color: '#fff',
+    letterSpacing: 0.2,
+  },
+  hSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: 'rgba(255,255,255,0.82)',
+    marginTop: 2,
+  },
   scroll: {padding: 16, paddingBottom: 30},
   privacy: {
-    flexDirection: 'row', gap: 8, backgroundColor: color.white_primary,
-    borderRadius: 12, padding: 12, marginBottom: 14,
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: hh.primarySoft,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
-  privacyText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#374151', lineHeight: 16},
+  privacyText: {
+    flex: 1,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.primaryDeep,
+    lineHeight: 16,
+  },
   hero: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 16, padding: 16, elevation: 3, marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: hh.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
-  ref: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: '#111827'},
-  role: {fontFamily: 'Kanit-Regular', fontSize: scale(13), color: color.textGray, marginTop: 2},
-  tier: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: color.primary, marginTop: 4},
-  section: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827', marginBottom: 8},
+  ref: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: hh.ink},
+  role: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: hh.muted,
+    marginTop: 2,
+  },
+  tier: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: hh.primary,
+    marginTop: 4,
+  },
+  section: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(15),
+    color: hh.ink,
+    marginBottom: 8,
+    letterSpacing: 0.15,
+  },
   card: {
-    backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 16, elevation: 2,
+    backgroundColor: hh.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   badgeRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 10},
-  badgeLabel: {marginLeft: 8, fontFamily: 'Kanit-Regular', fontSize: scale(13), color: '#111827'},
-  body: {fontFamily: 'Kanit-Regular', fontSize: scale(13), color: '#374151', lineHeight: 20},
-  muted: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#9CA3AF'},
+  badgeLabel: {
+    marginLeft: 8,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: hh.ink,
+  },
+  body: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: hh.inkSoft,
+    lineHeight: 20,
+  },
+  muted: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: hh.faint},
   langRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10},
-  langChip: {backgroundColor: color.white_primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12},
-  langText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.primary},
+  langChip: {
+    backgroundColor: hh.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
+  },
+  langText: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.primary,
+  },
   ratingRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  ratingText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
+  ratingText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: hh.ink,
+  },
   term: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8},
-  termK: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray},
-  termV: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  note: {marginTop: 8, borderTopWidth: 1, borderTopColor: '#F3F4F6', paddingTop: 10},
+  termK: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: hh.muted},
+  termV: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: hh.ink},
+  note: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: hh.lineSoft,
+    paddingTop: 10,
+  },
   footer: {
-    flexDirection: 'row', gap: 10, padding: 14, backgroundColor: '#fff',
-    borderTopWidth: 1, borderTopColor: '#E5E7EB',
+    flexDirection: 'row',
+    gap: 10,
+    padding: 14,
+    backgroundColor: hh.card,
+    borderTopWidth: 1,
+    borderTopColor: hh.lineSoft,
   },
   decline: {
-    flex: 1, borderWidth: 1.5, borderColor: color.red, borderRadius: 12,
-    paddingVertical: 14, alignItems: 'center',
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: color.red,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: hh.dangerSoft,
   },
-  declineText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: color.red},
+  declineText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: color.red,
+  },
   accept: {
-    flex: 2, backgroundColor: color.primary, borderRadius: 12,
+    flex: 2, backgroundColor: color.primary, borderRadius: 14,
     paddingVertical: 14, alignItems: 'center', justifyContent: 'center',
     flexDirection: 'row', gap: 6,
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.28, shadowRadius: 10, elevation: 5,
   },
   acceptText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#fff'},
 });

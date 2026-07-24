@@ -3,7 +3,7 @@
  * Tabs: Home · Requests · Contracts · Payments · Account
  */
 import React from 'react';
-import {View, Text, StyleSheet, Dimensions} from 'react-native';
+import {View, Text, StyleSheet} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {color, textStyles} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
@@ -20,7 +20,7 @@ import HouseholdAccStack   from '../stackNavigation/HouseholdStack/tabs/AccountS
 const Tab = createBottomTabNavigator();
 
 const NavItem = ({icon, label, focused}) => (
-  <View style={styles.navItem}>
+  <View style={styles.navItem} pointerEvents="none">
     {icon}
     <Text style={[styles.navLabel, {color: focused ? color.white : 'rgba(255,255,255,0.6)'}]}>
       {label}
@@ -137,8 +137,10 @@ const styles = StyleSheet.create({
   navItem: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: Dimensions.get('window').width / 5,
-    paddingVertical: 4,
+    // Do NOT use screenWidth/5 — oversized tab icons steal taps from screen content
+    minWidth: 56,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
   },
   navLabel: {
     fontFamily: 'Kanit-Regular',

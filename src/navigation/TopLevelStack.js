@@ -1,4 +1,4 @@
-import React, {useContext} from 'react';
+import React, {useContext, useMemo} from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {AuthContext}          from '../Hooks/useContext/AuthContext';
 import Wellcome               from '../screens/Wellcome/Wellcome';
@@ -16,14 +16,39 @@ import BrokerStack            from './stackNavigation/BrokerStack/BrokerStack';
 
 const Stack = createNativeStackNavigator();
 
+/** Map any stored role string → navigator branch */
+function resolveNavRole(accountType) {
+  if (
+    accountType === 'household' ||
+    accountType === 'user' ||
+    accountType === 4 ||
+    accountType === '4'
+  ) {
+    return 'household';
+  }
+  if (
+    accountType === 'broker' ||
+    accountType === 'employee' ||
+    accountType === 2 ||
+    accountType === '2' ||
+    accountType === 3 ||
+    accountType === '3'
+  ) {
+    return 'broker';
+  }
+  // agency / agent / missing → agent (never leave navigator empty)
+  return 'agent';
+}
+
 export default function TopLevelStack() {
   const {loggedIn, accountType} = useContext(AuthContext);
   const isLoggedIn = loggedIn === 'true';
+  const navRole = useMemo(() => resolveNavRole(accountType), [accountType]);
 
   // key forces a full remount when auth flips — required for reliable logout
   return (
     <Stack.Navigator
-      key={isLoggedIn ? `app-${accountType || 'agent'}` : 'auth'}
+      key={isLoggedIn ? `app-${navRole}` : 'auth'}
       screenOptions={{headerShown: false}}>
       {!isLoggedIn ? (
         <>
@@ -37,18 +62,12 @@ export default function TopLevelStack() {
           <Stack.Screen name="agboard"          component={AgentBoarding} />
           <Stack.Screen name="choose"           component={ChooseSpeciality} />
         </>
+      ) : navRole === 'household' ? (
+        <Stack.Screen name="household" component={HouseholdStack} />
+      ) : navRole === 'broker' ? (
+        <Stack.Screen name="broker" component={BrokerStack} />
       ) : (
-        <>
-          {(accountType === 'agent' || !accountType) && (
-            <Stack.Screen name="agent" component={BottomTabAgent} />
-          )}
-          {accountType === 'broker' && (
-            <Stack.Screen name="broker" component={BrokerStack} />
-          )}
-          {accountType === 'household' && (
-            <Stack.Screen name="household" component={HouseholdStack} />
-          )}
-        </>
+        <Stack.Screen name="agent" component={BottomTabAgent} />
       )}
     </Stack.Navigator>
   );

@@ -32,14 +32,13 @@ const Tab = createBottomTabNavigator();
 export const NavItem = ({icon, focused, text, showMore}) => {
   return (
     <View
-      style={[
-        {
-          justifyContent: 'center',
-          alignItems: 'center',
-    
-          width: Dimensions.get('window').width / 5,
-        },
-      ]}>
+      pointerEvents="none"
+      style={{
+        justifyContent: 'center',
+        alignItems: 'center',
+        minWidth: 56,
+        paddingHorizontal: 2,
+      }}>
       {icon}
       <Text
         style={[

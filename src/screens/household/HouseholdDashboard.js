@@ -1,18 +1,26 @@
 /**
- * Household Home Dashboard
- * Broker-mediated recruitment — no direct candidate browsing.
+ * Household Home Dashboard — professional broker-mediated home
  */
 import React, {useContext, useEffect, useState, useCallback, useMemo} from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, StatusBar, Image,
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  StatusBar,
+  Image,
+  Dimensions,
 } from 'react-native';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
+import LinearGradient from 'react-native-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useFocusEffect} from '@react-navigation/native';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
   JobRequestContext,
@@ -26,6 +34,7 @@ import {
 } from '../../Hooks/useContext/PartyContext';
 
 const LOCAL_PHOTO_KEY = 'household_local_photo';
+const {width: W} = Dimensions.get('window');
 
 function initialsFromName(name) {
   const parts = String(name || 'H').trim().split(/\s+/).filter(Boolean);
@@ -36,15 +45,14 @@ function initialsFromName(name) {
 
 export default function HouseholdDashboard({navigation}) {
   const {userInfo, syncLocalAvatar} = useContext(AuthContext);
-  const {
-    fetchHouseholdRequests,
-    getHouseholdRequests,
-  } = useContext(JobRequestContext);
+  const {fetchHouseholdRequests, getHouseholdRequests} =
+    useContext(JobRequestContext);
   const {contracts, loadContracts} = useContext(ContractContext);
   const {partyProfile, getMyPartyProfile, loadCachedPartyProfile} =
     useContext(PartyContext);
 
-  const hhId = userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
+  const hhId =
+    userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
   const hhName =
     partyProfile?.name ||
     userInfo?.agency_name ||
@@ -88,11 +96,11 @@ export default function HouseholdDashboard({navigation}) {
       getMyPartyProfile?.()
         .then(res => {
           if (res?.success) {
-          const url =
-            res.data?.photo_url ||
-            resolvePartyPhotoUrl(res.data) ||
-            res.data?._localPhoto;
-          if (url) syncLocalAvatar?.(url);
+            const url =
+              res.data?.photo_url ||
+              resolvePartyPhotoUrl(res.data) ||
+              res.data?._localPhoto;
+            if (url) syncLocalAvatar?.(url);
           }
         })
         .catch(() => {}) || Promise.resolve(),
@@ -128,23 +136,117 @@ export default function HouseholdDashboard({navigation}) {
   }, [avatarUri]);
 
   const requests = getHouseholdRequests(hhId);
-  const activeRequests = requests.filter(r =>
-    ![REQUEST_STATUS.COMPLETED, REQUEST_STATUS.CANCELLED].includes(r.status),
+  const activeRequests = requests.filter(
+    r =>
+      ![REQUEST_STATUS.COMPLETED, REQUEST_STATUS.CANCELLED].includes(r.status),
   ).length;
-  const proposals = requests.filter(r => r.status === REQUEST_STATUS.PROPOSAL_SENT).length;
-  const myContracts = Object.values(contracts || {}).filter(c => c.household_id === hhId);
+  const proposals = requests.filter(
+    r => r.status === REQUEST_STATUS.PROPOSAL_SENT,
+  ).length;
+  const myContracts = Object.values(contracts || {}).filter(
+    c => c.household_id === hhId,
+  );
   const activeContracts = myContracts.filter(c => c.status === 'active').length;
   const recent = requests.slice(0, 4);
   const initials = initialsFromName(hhName);
 
   const openProfile = () => navigation.navigate('profile');
 
+  const STATS = [
+    {
+      label: 'Requests',
+      val: activeRequests,
+      icon: 'clipboard-text-outline',
+      tint: hh.primary,
+      soft: hh.primarySoft,
+    },
+    {
+      label: 'Contracts',
+      val: activeContracts,
+      icon: 'file-check-outline',
+      tint: hh.success,
+      soft: hh.successSoft,
+    },
+    {
+      label: 'Proposals',
+      val: proposals,
+      icon: 'bell-ring-outline',
+      tint: hh.accent,
+      soft: hh.accentSoft,
+    },
+  ];
+
+  const STEPS = [
+    {
+      n: '01',
+      t: 'Household sends a request',
+      d: 'You request the role, schedule, salary, and location',
+      icon: 'home-plus-outline',
+    },
+    {
+      n: '02',
+      t: 'Brokers match workers',
+      d: 'Licensed brokers find verified domestic workers',
+      icon: 'account-search-outline',
+    },
+    {
+      n: '03',
+      t: 'You review proposals',
+      d: 'See trust scores only — no private contacts shared',
+      icon: 'shield-check-outline',
+    },
+    {
+      n: '04',
+      t: 'Interview & contract',
+      d: 'Meet the worker, e-sign, and start work',
+      icon: 'file-sign',
+    },
+  ];
+
+  const QUICK = [
+    {
+      label: 'My Requests',
+      icon: 'clipboard-list-outline',
+      route: 'request-tracker',
+      tint: hh.primary,
+      soft: hh.primarySoft,
+    },
+    {
+      label: 'Contracts',
+      icon: 'file-document-outline',
+      route: 'hh-contracts',
+      tint: hh.success,
+      soft: hh.successSoft,
+      tab: true,
+    },
+    {
+      label: 'Payments',
+      icon: 'cash-multiple',
+      route: 'hh-payments',
+      tint: hh.warning,
+      soft: hh.warningSoft,
+      tab: true,
+    },
+    {
+      label: 'Rate Worker',
+      icon: 'star-outline',
+      route: 'household-rating',
+      tint: hh.accent,
+      soft: hh.accentSoft,
+    },
+  ];
+
   return (
     <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
 
-      {/* Profile header — photo left, greeting center, alerts right */}
-      <View style={s.header}>
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={s.header}>
+        <View style={s.orbA} />
+
         <View style={s.headerTop}>
           <TouchableOpacity
             style={s.avatarWrap}
@@ -152,17 +254,19 @@ export default function HouseholdDashboard({navigation}) {
             activeOpacity={0.88}
             accessibilityLabel="Open profile">
             <View style={s.avatarOuter}>
-              {showPhoto ? (
-                <Image
-                  source={{uri: avatarUri}}
-                  style={s.avatarImg}
-                  onError={() => setImgFailed(true)}
-                />
-              ) : (
-                <View style={s.avatarFallback}>
-                  <Text style={s.avatarInitials}>{initials}</Text>
-                </View>
-              )}
+              <View style={s.avatarRing}>
+                {showPhoto ? (
+                  <Image
+                    source={{uri: avatarUri}}
+                    style={s.avatarImg}
+                    onError={() => setImgFailed(true)}
+                  />
+                ) : (
+                  <View style={s.avatarFallback}>
+                    <Text style={s.avatarInitials}>{initials}</Text>
+                  </View>
+                )}
+              </View>
             </View>
             <View style={s.camBadge}>
               <MaterialCommunityIcons name="camera" size={12} color="#fff" />
@@ -170,92 +274,128 @@ export default function HouseholdDashboard({navigation}) {
           </TouchableOpacity>
 
           <View style={s.headerText}>
-            <Text style={s.hello}>Welcome back</Text>
-            <Text style={s.name} numberOfLines={1}>{hhName}</Text>
-            <View style={s.badgeRow}>
-              <MaterialCommunityIcons name="shield-check" size={13} color="#C8E6C9" />
-              <Text style={s.badgeText}>Broker-mediated · Privacy protected</Text>
-            </View>
-            {!showPhoto && (
-              <TouchableOpacity onPress={openProfile} hitSlop={8}>
-                <Text style={s.addPhotoHint}>Add profile photo</Text>
-              </TouchableOpacity>
-            )}
+            <Text style={s.brand}>Besew</Text>
+            <Text style={s.name} numberOfLines={1}>
+              {hhName}
+            </Text>
           </View>
 
           <TouchableOpacity
             style={s.bell}
-            onPress={() => navigation.navigate('request-tracker')}>
-            <MaterialCommunityIcons name="bell-outline" size={22} color="#fff" />
-            {proposals > 0 && (
+            onPress={() => navigation.navigate('request-tracker')}
+            activeOpacity={0.85}>
+            <MaterialCommunityIcons name="bell-outline" size={20} color="#fff" />
+            {proposals > 0 ? (
               <View style={s.dot}>
                 <Text style={s.dotText}>{proposals > 9 ? '9+' : proposals}</Text>
               </View>
-            )}
+            ) : null}
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
+        style={{flex: 1}}
         contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[color.primary]} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            colors={[hh.primary]}
+            tintColor={hh.primary}
+          />
         }>
-
+        {/* Primary CTA */}
         <TouchableOpacity
-          style={s.cta}
-          activeOpacity={0.9}
-          onPress={() => navigation.navigate('post-request')}>
-          <View style={s.ctaIcon}>
-            <MaterialCommunityIcons name="account-plus-outline" size={28} color={color.primary} />
-          </View>
-          <View style={{flex: 1}}>
-            <Text style={s.ctaTitle}>Request a Worker</Text>
-            <Text style={s.ctaSub}>
-              Licensed brokers match verified domestic workers for you
-            </Text>
-          </View>
-          <AntDesign name="arrowright" size={20} color={color.primary} />
+          activeOpacity={0.92}
+          onPress={() => navigation.navigate('post-request')}
+          style={s.ctaWrap}>
+          <LinearGradient
+            colors={hh.ctaGradient}
+            start={{x: 0, y: 0}}
+            end={{x: 1, y: 1}}
+            style={s.cta}>
+            <View style={s.ctaIcon}>
+              <MaterialCommunityIcons
+                name="account-plus"
+                size={26}
+                color={hh.primary}
+              />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={s.ctaTitle}>Request a worker</Text>
+              <Text style={s.ctaSub}>
+                Send one request — brokers handle matching
+              </Text>
+            </View>
+            <View style={s.ctaArrow}>
+              <AntDesign name="arrowright" size={18} color="#fff" />
+            </View>
+          </LinearGradient>
         </TouchableOpacity>
 
-        {proposals > 0 && (
+        {proposals > 0 ? (
           <TouchableOpacity
             style={s.alert}
-            onPress={() => navigation.navigate('request-tracker')}>
-            <MaterialCommunityIcons name="account-check-outline" size={22} color="#fff" />
-            <Text style={s.alertText}>
-              {proposals} anonymized proposal{proposals > 1 ? 's' : ''} ready for review
-            </Text>
-            <AntDesign name="arrowright" size={16} color="#fff" />
+            onPress={() => navigation.navigate('request-tracker')}
+            activeOpacity={0.9}>
+            <View style={s.alertIcon}>
+              <MaterialCommunityIcons
+                name="account-check"
+                size={20}
+                color={hh.primary}
+              />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={s.alertTitle}>
+                {proposals} proposal{proposals > 1 ? 's' : ''} ready
+              </Text>
+              <Text style={s.alertSub}>Anonymized matches waiting for review</Text>
+            </View>
+            <AntDesign name="arrowright" size={16} color={hh.primary} />
           </TouchableOpacity>
-        )}
+        ) : null}
 
-        <View style={s.stats}>
-          {[
-            {label: 'Active Requests', val: activeRequests, icon: 'clipboard-text-outline', tint: color.primary},
-            {label: 'Active Contracts', val: activeContracts, icon: 'file-check-outline', tint: color.green},
-            {label: 'Proposals', val: proposals, icon: 'bell-ring-outline', tint: '#9C27B0'},
-          ].map((item, i) => (
-            <View key={i} style={[s.stat, {borderTopColor: item.tint}]}>
-              <MaterialCommunityIcons name={item.icon} size={20} color={item.tint} />
+        {/* Stats strip */}
+        <View style={s.statsCard}>
+          {STATS.map((item, i) => (
+            <View
+              key={item.label}
+              style={[s.statCell, i < STATS.length - 1 && s.statBorder]}>
+              <View style={[s.statIcon, {backgroundColor: item.soft}]}>
+                <MaterialCommunityIcons
+                  name={item.icon}
+                  size={18}
+                  color={item.tint}
+                />
+              </View>
               <Text style={[s.statVal, {color: item.tint}]}>{item.val}</Text>
               <Text style={s.statLabel}>{item.label}</Text>
             </View>
           ))}
         </View>
 
-        <Text style={s.section}>How Besew works</Text>
-        <View style={s.steps}>
-          {[
-            {n: '1', t: 'Post a request', d: 'Role, schedule, salary & location'},
-            {n: '2', t: 'Broker matches', d: 'Licensed agency finds verified workers'},
-            {n: '3', t: 'Review proposal', d: 'Trust score & badges — no private contacts'},
-            {n: '4', t: 'Interview & contract', d: 'Broker coordinates meeting & e-sign'},
-          ].map((step, i) => (
-            <View key={i} style={s.stepRow}>
-              <View style={s.stepNum}><Text style={s.stepN}>{step.n}</Text></View>
-              <View style={{flex: 1}}>
-                <Text style={s.stepT}>{step.t}</Text>
+        <Text style={s.section}>How it works for your household</Text>
+        <View style={s.stepsCard}>
+          {STEPS.map((step, i) => (
+            <View key={step.n} style={s.stepRow}>
+              <View style={s.stepLeft}>
+                <View style={s.stepIcon}>
+                  <MaterialCommunityIcons
+                    name={step.icon}
+                    size={18}
+                    color={hh.primary}
+                  />
+                </View>
+                {i < STEPS.length - 1 ? <View style={s.stepLine} /> : null}
+              </View>
+              <View style={s.stepBody}>
+                <View style={s.stepTitleRow}>
+                  <Text style={s.stepN}>{step.n}</Text>
+                  <Text style={s.stepT}>{step.t}</Text>
+                </View>
                 <Text style={s.stepD}>{step.d}</Text>
               </View>
             </View>
@@ -264,45 +404,64 @@ export default function HouseholdDashboard({navigation}) {
 
         <View style={s.sectionRow}>
           <Text style={s.section}>Recent requests</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('request-tracker')}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('request-tracker')}
+            hitSlop={8}>
             <Text style={s.link}>See all</Text>
           </TouchableOpacity>
         </View>
 
         {recent.length === 0 ? (
           <View style={s.empty}>
-            <MaterialCommunityIcons name="clipboard-outline" size={40} color={color.outline} />
+            <View style={s.emptyIcon}>
+              <MaterialCommunityIcons
+                name="clipboard-text-outline"
+                size={32}
+                color={hh.primary}
+              />
+            </View>
             <Text style={s.emptyTitle}>No requests yet</Text>
-            <Text style={s.emptySub}>Tap “Request a Worker” to get started</Text>
+            <Text style={s.emptySub}>
+              Tap “Request a worker” — your household sends a request and brokers match workers.
+            </Text>
           </View>
         ) : (
           recent.map(req => {
-            const meta = STATUS_META[req.status] || STATUS_META[REQUEST_STATUS.PENDING];
+            const meta =
+              STATUS_META[req.status] || STATUS_META[REQUEST_STATUS.PENDING];
             return (
               <TouchableOpacity
                 key={req.id}
                 style={s.reqCard}
+                activeOpacity={0.88}
                 onPress={() =>
-                  navigation.navigate('request-details', {requestId: req.id, householdId: hhId})
+                  navigation.navigate('request-details', {
+                    requestId: req.id,
+                    householdId: hhId,
+                  })
                 }>
                 <View style={[s.reqIcon, {backgroundColor: meta.bg}]}>
-                  <MaterialCommunityIcons name={meta.icon} size={20} color={meta.color} />
+                  <MaterialCommunityIcons
+                    name={meta.icon}
+                    size={20}
+                    color={meta.color}
+                  />
                 </View>
                 <View style={{flex: 1, marginLeft: 12}}>
-                  <Text style={s.reqTitle}>{req.job_type || 'Worker request'}</Text>
+                  <Text style={s.reqTitle}>
+                    {req.job_type || 'Worker request'}
+                  </Text>
                   <Text style={s.reqMeta}>
-                    {req.arrangement || '—'} · {req.offered_salary
+                    {req.arrangement || '—'} ·{' '}
+                    {req.offered_salary
                       ? `${Number(req.offered_salary).toLocaleString()} ETB`
                       : 'Salary TBD'}
                   </Text>
-                  {req._local ? (
-                    <Text style={[s.reqMeta, {color: '#C62828', marginTop: 2}]}>
-                      Not on server — brokers cannot see this. Submit again.
-                    </Text>
-                  ) : null}
                 </View>
                 <View style={[s.chip, {backgroundColor: meta.bg}]}>
-                  <Text style={[s.chipText, {color: meta.color}]}>{meta.label}</Text>
+                  <Text style={[s.chipText, {color: meta.color}]}>
+                    {meta.label}
+                  </Text>
                 </View>
               </TouchableOpacity>
             );
@@ -311,20 +470,40 @@ export default function HouseholdDashboard({navigation}) {
 
         <Text style={s.section}>Quick actions</Text>
         <View style={s.quickGrid}>
-          {[
-            {label: 'My Requests', icon: 'clipboard-list-outline', route: 'request-tracker', tint: color.primary},
-            {label: 'Contracts', icon: 'file-document-outline', route: 'hh-contracts', tint: '#00897B', tab: true},
-            {label: 'Payments', icon: 'cash-multiple', route: 'hh-payments', tint: '#FF9800', tab: true},
-            {label: 'Rate Worker', icon: 'star-outline', route: 'household-rating', tint: '#9C27B0'},
-          ].map((q, i) => (
+          {QUICK.map(q => (
             <TouchableOpacity
-              key={i}
+              key={q.label}
               style={s.quick}
+              activeOpacity={0.88}
               onPress={() => {
-                if (q.tab) navigation.getParent()?.navigate?.(q.route);
-                else navigation.navigate(q.route);
+                if (q.tab) {
+                  navigation.getParent()?.navigate?.(q.route);
+                  return;
+                }
+                if (q.route === 'household-rating') {
+                  const list = Object.values(contracts || {});
+                  const active =
+                    list.find(
+                      c =>
+                        c.household_id === hhId &&
+                        (c.status === 'active' || c.status === 'signed'),
+                    ) || list.find(c => c.household_id === hhId);
+                  navigation.navigate('household-rating', {
+                    workerId: active?.worker_id || 'matched_worker',
+                    workerName: active?.worker_name || 'Placed worker',
+                    householdId: hhId,
+                    householdName: hhName,
+                    brokerId: active?.agency_id || active?.broker_id || null,
+                    agencyId: active?.agency_id || active?.broker_id || null,
+                    agencyName: active?.agency_name || active?.broker_name || null,
+                    contractId: active?.id || null,
+                    requestId: active?.request_id || null,
+                  });
+                  return;
+                }
+                navigation.navigate(q.route);
               }}>
-              <View style={[s.quickIcon, {backgroundColor: q.tint + '18'}]}>
+              <View style={[s.quickIcon, {backgroundColor: q.soft}]}>
                 <MaterialCommunityIcons name={q.icon} size={22} color={q.tint} />
               </View>
               <Text style={s.quickLabel}>{q.label}</Text>
@@ -336,263 +515,371 @@ export default function HouseholdDashboard({navigation}) {
   );
 }
 
-const AVATAR = 58;
+const AVATAR = 64;
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
+  root: {flex: 1, backgroundColor: hh.bg},
+
   header: {
-    backgroundColor: color.primary,
-    paddingTop: 48,
-    paddingBottom: 18,
+    paddingTop: 46,
+    paddingBottom: 16,
     paddingHorizontal: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    overflow: 'hidden',
+  },
+  orbA: {
+    position: 'absolute',
+    width: W * 0.4,
+    height: W * 0.4,
+    borderRadius: W,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    top: -W * 0.15,
+    right: -W * 0.1,
   },
   headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+  brand: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: 'rgba(255,255,255,0.8)',
+    letterSpacing: 0.35,
+    textTransform: 'uppercase',
+  },
   avatarWrap: {
-    width: AVATAR,
-    height: AVATAR,
+    width: AVATAR + 6,
+    height: AVATAR + 6,
     marginRight: 12,
   },
   avatarOuter: {
-    width: AVATAR,
-    height: AVATAR,
+    width: AVATAR + 6,
+    height: AVATAR + 6,
+    borderRadius: (AVATAR + 6) / 2,
+    padding: 3,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  avatarRing: {
+    flex: 1,
     borderRadius: AVATAR / 2,
     overflow: 'hidden',
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderColor: '#fff',
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  avatarImg: {
-    width: '100%',
-    height: '100%',
-  },
+  avatarImg: {width: '100%', height: '100%'},
   avatarFallback: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(27,79,156,0.45)',
   },
   avatarInitials: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(18),
     color: '#fff',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   camBadge: {
     position: 'absolute',
-    right: -1,
-    bottom: -1,
+    right: 0,
+    bottom: 0,
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#0D47A1',
+    backgroundColor: hh.primaryDeep,
     borderWidth: 2,
     borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerText: {flex: 1, minWidth: 0},
-  hello: {
-    fontFamily: 'Kanit-Regular',
-    fontSize: scale(12),
-    color: 'rgba(255,255,255,0.85)',
-  },
   name: {
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(20),
+    fontSize: scale(17),
     color: '#fff',
-    marginTop: 1,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 5,
-    gap: 4,
-  },
-  badgeText: {
-    fontFamily: 'Kanit-Regular',
-    fontSize: scale(10),
-    color: '#C8E6C9',
-    flexShrink: 1,
-  },
-  addPhotoHint: {
-    marginTop: 4,
-    fontFamily: 'Nunito-Bold',
-    fontSize: scale(11),
-    color: '#FFE082',
+    marginTop: 2,
+    letterSpacing: 0.15,
   },
   bell: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 8,
   },
   dot: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: color.red,
+    top: 5,
+    right: 5,
+    minWidth: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3,
+    paddingHorizontal: 2,
   },
-  dotText: {color: '#fff', fontSize: scale(9), fontFamily: 'Nunito-Bold'},
-  scroll: {padding: 16, paddingBottom: 40},
+  dotText: {color: '#fff', fontSize: scale(8), fontFamily: 'Nunito-Bold'},
+
+  scroll: {paddingHorizontal: 18, paddingTop: 14, paddingBottom: 48},
+
+  ctaWrap: {marginBottom: 14, ...hhShadow.glow},
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff',
-    borderRadius: 16,
+    gap: 14,
+    borderRadius: 22,
     padding: 16,
-    elevation: 4,
-    marginBottom: 12,
-    borderWidth: 1.5,
-    borderColor: color.light_primary,
   },
   ctaIcon: {
     width: 52,
     height: 52,
-    borderRadius: 14,
-    backgroundColor: color.white_primary,
+    borderRadius: 16,
+    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctaTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: '#111827'},
+  ctaTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(16),
+    color: '#fff',
+    letterSpacing: 0.2,
+  },
   ctaSub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    color: color.textGray,
-    marginTop: 2,
+    color: 'rgba(255,255,255,0.88)',
+    marginTop: 3,
+    lineHeight: 17,
   },
+  ctaArrow: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#9C27B0',
-    borderRadius: 12,
+    gap: 12,
+    backgroundColor: '#EEF4FF',
+    borderRadius: 18,
     padding: 14,
     marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#D6E4FF',
   },
-  alertText: {flex: 1, color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(13)},
-  stats: {flexDirection: 'row', gap: 10, marginBottom: 18},
-  stat: {
-    flex: 1,
+  alertIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
     alignItems: 'center',
-    borderTopWidth: 3,
-    elevation: 2,
+    justifyContent: 'center',
   },
-  statVal: {fontFamily: 'Nunito-Bold', fontSize: scale(20), marginTop: 4},
+  alertTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: hh.ink,
+  },
+  alertSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.muted,
+    marginTop: 2,
+  },
+
+  statsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    paddingVertical: 16,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
+  },
+  statCell: {flex: 1, alignItems: 'center'},
+  statBorder: {borderRightWidth: 1, borderRightColor: hh.lineSoft},
+  statIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  statVal: {fontFamily: 'Nunito-Bold', fontSize: scale(20)},
   statLabel: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(10),
-    color: color.textGray,
-    textAlign: 'center',
+    color: hh.muted,
+    marginTop: 2,
   },
+
   section: {
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(15),
-    color: '#111827',
-    marginBottom: 10,
+    fontSize: scale(16),
+    color: hh.ink,
+    marginBottom: 12,
+    letterSpacing: 0.2,
   },
   sectionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-  },
-  link: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: color.primary},
-  steps: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 18,
-    elevation: 2,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     marginBottom: 12,
-    gap: 10,
   },
-  stepNum: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: color.primary,
+  link: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: hh.primary},
+
+  stepsCard: {
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
+  },
+  stepRow: {flexDirection: 'row', minHeight: 64},
+  stepLeft: {width: 42, alignItems: 'center'},
+  stepIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: hh.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
-  stepN: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(12)},
-  stepT: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  stepD: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray},
+  stepLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: hh.primaryWash,
+    marginVertical: 4,
+  },
+  stepBody: {flex: 1, paddingLeft: 10, paddingBottom: 16},
+  stepTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
+  },
+  stepN: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(10),
+    color: hh.primary,
+    backgroundColor: hh.primarySoft,
+    overflow: 'hidden',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  stepT: {flex: 1, fontFamily: 'Nunito-Bold', fontSize: scale(13), color: hh.ink},
+  stepD: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.muted,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+
   empty: {
     backgroundColor: '#fff',
-    borderRadius: 14,
+    borderRadius: 22,
     padding: 28,
     alignItems: 'center',
-    marginBottom: 18,
-    elevation: 1,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
   },
-  emptyTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(14), marginTop: 8},
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: hh.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(15),
+    color: hh.ink,
+  },
   emptySub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    color: color.textGray,
-    marginTop: 4,
+    color: hh.muted,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+    paddingHorizontal: 8,
   },
+
   reqCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 12,
+    borderRadius: 18,
+    padding: 14,
     marginBottom: 10,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   reqIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reqTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
+  reqTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: hh.ink},
   reqMeta: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: color.textGray,
+    color: hh.muted,
     marginTop: 2,
   },
-  chip: {paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8},
-  chipText: {fontFamily: 'Kanit-Regular', fontSize: scale(9)},
-  quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  chipText: {fontFamily: 'Nunito-Bold', fontSize: scale(9)},
+
+  quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
   quick: {
-    width: '47%',
+    width: (W - 18 * 2 - 12) / 2,
     backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 20,
+    paddingVertical: 18,
+    paddingHorizontal: 12,
     alignItems: 'center',
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   quickIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  quickLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: '#374151'},
+  quickLabel: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: hh.inkSoft,
+  },
 });

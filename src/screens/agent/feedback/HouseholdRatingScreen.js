@@ -57,7 +57,17 @@ const MONTH_OPTIONS = [
 ];
 
 export default function HouseholdRatingScreen({navigation, route}) {
-  const {workerId, workerName, householdId, householdName} = route?.params || {};
+  const {
+    workerId,
+    workerName,
+    householdId,
+    householdName,
+    brokerId,
+    agencyId,
+    agencyName,
+    contractId,
+    requestId,
+  } = route?.params || {};
   const {submitHouseholdFeedback} = useContext(FeedbackContext);
   const {getScore, updateScoreData} = useContext(TrustScoreContext);
 
@@ -108,34 +118,54 @@ export default function HouseholdRatingScreen({navigation, route}) {
     setIsLoading(true);
     try {
       const feedback = {
-        worker_id:        workerId,
-        household_id:     householdId,
-        household_name:   householdName || 'Household',
+        worker_id: workerId,
+        worker_name: workerName || 'Worker',
+        household_id: householdId,
+        household_name: householdName || 'Household',
+        party_id: householdId,
+        broker_id: brokerId || agencyId || null,
+        agency_id: agencyId || brokerId || null,
+        broker_account_id: brokerId || agencyId || null,
+        agency_account_id: agencyId || brokerId || null,
+        agency_name: agencyName || null,
+        contract_id: contractId || null,
+        request_id: requestId || null,
         month,
-        year:             new Date().getFullYear(),
+        year: new Date().getFullYear(),
         ...ratings,
-        overall_rating:   overall,
-        would_recommend:  wouldRecommend,
-        would_extend:     wouldExtend,
+        overall_rating: overall,
+        would_recommend: wouldRecommend,
+        would_extend: wouldExtend,
         written_feedback: writtenFeedback,
+        feedbackType: 'review',
       };
 
-      await submitHouseholdFeedback(workerId || 'demo', feedback);
+      const result = await submitHouseholdFeedback(workerId || 'demo', feedback);
 
-      // Update trust score
       const delta = calcTrustImpact(feedback);
-      const currentData = {};
-      // Recalculate performance-related fields
       await updateScoreData(workerId || 'demo', {
-        avg_rating:              overall,
-        positive_feedback_ratio: wouldRecommend ? Math.min(5, (overall / 5) * 5) : 0,
-        no_disputes:             true,
+        avg_rating: overall,
+        positive_feedback_ratio: wouldRecommend
+          ? Math.min(5, (overall / 5) * 5)
+          : 0,
+        no_disputes: true,
       });
 
+      const syncNote = result?.synced
+        ? ' Sent to your broker via Account API.'
+        : result?.message
+          ? ` ${result.message}`
+          : ' Saved on device.';
+
       setModal({
-        visible: true, fail: false,
-        title: 'Rating Submitted',
-        message: `Thank you! Your rating for ${workerName || 'the worker'} has been saved. Trust score updated by ${delta >= 0 ? '+' : ''}${delta} pts.`,
+        visible: true,
+        fail: false,
+        title: result?.synced ? 'Feedback sent' : 'Feedback saved',
+        message: `Your rating for ${
+          workerName || 'the worker'
+        } was recorded.${syncNote} Trust impact: ${
+          delta >= 0 ? '+' : ''
+        }${delta} pts.`,
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not submit rating. Please try again.'});

@@ -9,7 +9,9 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import TrustScoreBadge from '../../components/TrustScore/TrustScoreBadge';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
@@ -65,8 +67,12 @@ export default function RequestDetails({navigation, route}) {
 
   return (
     <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
-      <View style={s.header}>
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={s.header}>
         <TouchableOpacity
           style={s.hBack}
           onPress={() => {
@@ -79,10 +85,10 @@ export default function RequestDetails({navigation, route}) {
           <Text style={s.hTitle}>{request.job_type || 'Worker request'}</Text>
           <Text style={s.hSub}>{request.id}</Text>
         </View>
-        <View style={[s.statusChip, {backgroundColor: 'rgba(255,255,255,0.2)'}]}>
+        <View style={s.statusChip}>
           <Text style={s.statusChipText}>{meta.label}</Text>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView contentContainerStyle={s.scroll}>
         {/* Pipeline */}
@@ -215,65 +221,190 @@ export default function RequestDetails({navigation, route}) {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  empty: {fontFamily: 'Nunito-Bold', fontSize: scale(16), marginBottom: 10},
+  root: {flex: 1, backgroundColor: hh.bg},
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: hh.bg,
+  },
+  empty: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(16),
+    marginBottom: 10,
+    color: hh.ink,
+  },
   header: {
-    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 16,
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingTop: 52,
+    paddingBottom: 22,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
   hBack: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: 'rgba(255,255,255,0.75)'},
-  statusChip: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10},
-  statusChipText: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(10)},
-  scroll: {padding: 16, paddingBottom: 40},
-  section: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827', marginBottom: 10},
+  hTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(17),
+    color: '#fff',
+    letterSpacing: 0.2,
+  },
+  hSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(10),
+    color: 'rgba(255,255,255,0.82)',
+  },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  statusChipText: {
+    color: '#fff',
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(10),
+  },
+  scroll: {padding: 18, paddingBottom: 40},
+  section: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(15),
+    color: hh.ink,
+    marginBottom: 10,
+    letterSpacing: 0.15,
+  },
   pipeline: {
-    flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14,
-    paddingVertical: 14, paddingHorizontal: 6, marginBottom: 18, elevation: 2,
+    flexDirection: 'row',
+    backgroundColor: hh.card,
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 6,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   pipeItem: {flex: 1, alignItems: 'center'},
   pipeDot: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: '#E5E7EB',
-    alignItems: 'center', justifyContent: 'center', zIndex: 1,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: hh.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
   },
   pipeLine: {
-    position: 'absolute', top: 13, left: '55%', right: '-45%',
-    height: 2, backgroundColor: '#E5E7EB', zIndex: 0,
+    position: 'absolute',
+    top: 14,
+    left: '55%',
+    right: '-45%',
+    height: 2,
+    backgroundColor: hh.line,
+    zIndex: 0,
   },
   pipeLabel: {
-    fontFamily: 'Kanit-Regular', fontSize: scale(8), color: '#9CA3AF',
-    textAlign: 'center', marginTop: 6, paddingHorizontal: 2,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(8),
+    color: hh.faint,
+    textAlign: 'center',
+    marginTop: 6,
+    paddingHorizontal: 2,
   },
-  card: {backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 16, elevation: 2},
-  row: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, gap: 12},
-  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray},
-  v: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: '#111827', flexShrink: 1, textAlign: 'right'},
-  vLeft: {fontFamily: 'Kanit-Regular', fontSize: scale(13), color: '#374151', marginTop: 2},
+  card: {
+    backgroundColor: hh.card,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    gap: 12,
+  },
+  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: hh.muted},
+  v: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: hh.ink,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  vLeft: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: hh.inkSoft,
+    marginTop: 2,
+  },
   propCard: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 16,
-    elevation: 3, borderWidth: 1.5, borderColor: color.light_primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: hh.card,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: hh.primaryWash,
+    ...hhShadow.card,
   },
-  propRef: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827'},
-  propExp: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray, marginTop: 2},
+  propRef: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: hh.ink},
+  propExp: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.muted,
+    marginTop: 2,
+  },
   badgeMini: {flexDirection: 'row', gap: 6, marginTop: 6},
   wait: {
-    backgroundColor: '#fff', borderRadius: 14, padding: 24, alignItems: 'center',
-    marginBottom: 16, elevation: 1,
+    backgroundColor: hh.card,
+    borderRadius: 20,
+    padding: 28,
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
   },
-  waitTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(14), marginTop: 8},
+  waitTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    marginTop: 8,
+    color: hh.ink,
+  },
   waitSub: {
-    fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray,
-    textAlign: 'center', marginTop: 6, lineHeight: 18,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(12),
+    color: hh.muted,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
   },
   contractCta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: color.primary, borderRadius: 14, paddingVertical: 14, marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: hh.primary,
+    borderRadius: 16,
+    paddingVertical: 15,
+    marginTop: 4,
+    ...hhShadow.glow,
   },
-  contractCtaText: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#fff'},
+  contractCtaText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: '#fff',
+  },
 });

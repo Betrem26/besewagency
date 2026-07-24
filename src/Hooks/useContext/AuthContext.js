@@ -333,13 +333,16 @@ export const AuthProvider = ({children}) => {
     setLoggedIn('true');
     setWellcomeShown('true');
 
-    // Prefer explicit app role (broker/household/agent) then Account API role / legacy account_type
-    const storedAppRole =
-      data.app_role || data.appRole || (await AsyncStorage.getItem('appRole'));
-    const role = storedAppRole
-      || getRoleFromAccountType(data.account_type)
-      || getRoleFromAccountType(data.role);
+    // Always resolve to nav role: agent | broker | household (never raw API role)
+    const rawRole =
+      data.app_role ||
+      data.appRole ||
+      (await AsyncStorage.getItem('appRole')) ||
+      data.account_type ||
+      data.role;
+    const role = getRoleFromAccountType(rawRole);
     await AsyncStorage.setItem('accountType', role);
+    await AsyncStorage.setItem('appRole', role);
     setaccountType(role);
 
     const token = data.access_token || data.token || data.accessToken;
@@ -415,6 +418,13 @@ export const AuthProvider = ({children}) => {
         };
       }
 
+      // Prefer Account registration/login phone so Profile can hydrate it
+      const accountPhone =
+        userObject.phonenumber ||
+        userObject.phone_number ||
+        (isPhone ? body.phonenumber : null) ||
+        null;
+
       await login({
         ...userObject,
         access_token: accessToken,
@@ -429,6 +439,8 @@ export const AuthProvider = ({children}) => {
         status: userObject.status,
         avatar: userObject.avatar,
         profilePicture: userObject.avatar || userObject.profilePicture,
+        phonenumber: accountPhone,
+        phone_number: accountPhone,
         account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
         _demo: false,
       });
@@ -475,6 +487,8 @@ export const AuthProvider = ({children}) => {
       status: userObject.status,
       avatar: userObject.avatar,
       profilePicture: userObject.avatar || userObject.profilePicture,
+      phonenumber: userObject.phonenumber || userObject.phone_number || null,
+      phone_number: userObject.phone_number || userObject.phonenumber || null,
       appRole,
       account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
     });
@@ -724,7 +738,14 @@ const setwellcomeShown = async (val) => {
           ...body,
           profile_name: body.profile_name || userInfo?.profile_name,
           agency_name: body.profile_name || userInfo?.agency_name,
-          phone_number: body.phonenumber || userInfo?.phone_number,
+          phonenumber:
+            body.phonenumber ||
+            userInfo?.phonenumber ||
+            userInfo?.phone_number,
+          phone_number:
+            body.phonenumber ||
+            userInfo?.phone_number ||
+            userInfo?.phonenumber,
           email: body.email || userInfo?.email,
           avatar: updates.avatar || userInfo?.avatar,
           profilePicture: updates.avatar || userInfo?.profilePicture,
@@ -838,7 +859,22 @@ const setwellcomeShown = async (val) => {
 
       setUserId(userId);
       setUserInfo(userInfo);
-      setaccountType(accountType || null);
+      // Normalize legacy API roles (user/agency) → app nav roles
+      const normalizedType = accountType
+        ? getRoleFromAccountType(accountType)
+        : userInfo
+          ? getRoleFromAccountType(
+              userInfo.app_role ||
+                userInfo.appRole ||
+                userInfo.account_type ||
+                userInfo.role,
+            )
+          : null;
+      if (normalizedType && normalizedType !== accountType) {
+        await AsyncStorage.setItem('accountType', normalizedType);
+        await AsyncStorage.setItem('appRole', normalizedType);
+      }
+      setaccountType(normalizedType || null);
       const isActuallyLoggedIn = loggedIn === 'true' && !!userInfo;
       setLoggedIn(isActuallyLoggedIn ? 'true' : 'false');
       setWellcomeShown(wellcomeShown === 'true' ? 'true' : 'false');

@@ -27,7 +27,12 @@ const DEMO_POOL = [
   {id:'wp6', first_name:'Meron',   last_name:'Alemu',   role:'Housekeeper',  city:'Hawassa',     exp:'2 years',  salary_min:2900, languages:['Amharic','Oromiffa'],tier:'Bronze', score:58},
 ];
 
-const TIER_COLORS = {Gold:'#FFD700', Silver:'#A8A9AD', Bronze:'#CD7F32', Probation:color.red};
+const TIER_COLORS = {
+  Gold: '#C9A227',
+  Silver: '#64748B',
+  Bronze: '#B45309',
+  Probation: color.red,
+};
 
 export default function FindWorkersScreen({navigation, route}) {
   const {householdId, householdName} = route?.params || {};
@@ -71,10 +76,9 @@ export default function FindWorkersScreen({navigation, route}) {
         {ROLES.map(r => (
           <TouchableOpacity
             key={r}
-            style={[styles.filterChip, roleFilter === r && {backgroundColor: color.primary, borderColor: color.primary}]}
+            style={[styles.filterChip, roleFilter === r && styles.filterChipOn]}
             onPress={() => setRole(r)}>
-            <Text style={[{fontSize: scale(11), fontFamily: 'Kanit-Regular',
-              color: roleFilter === r ? color.white : color.textGray}]}>
+            <Text style={[styles.filterChipText, roleFilter === r && styles.filterChipTextOn]}>
               {r}
             </Text>
           </TouchableOpacity>
@@ -87,13 +91,19 @@ export default function FindWorkersScreen({navigation, route}) {
           {TIERS.map(t => (
             <TouchableOpacity
               key={t}
-              style={[styles.tierChip, tierFilter === t && {
-                backgroundColor: t === 'All' ? color.primary : TIER_COLORS[t],
-                borderColor: t === 'All' ? color.primary : TIER_COLORS[t],
-              }]}
+              style={[
+                styles.tierChip,
+                tierFilter === t && (t === 'All'
+                  ? styles.filterChipOn
+                  : {backgroundColor: (TIER_COLORS[t] || color.primary) + '22', borderColor: TIER_COLORS[t]}),
+              ]}
               onPress={() => setTier(t)}>
-              <Text style={[{fontSize: scale(10), fontFamily: 'Kanit-Regular',
-                color: tierFilter === t ? color.white : color.textGray}]}>
+              <Text style={[
+                styles.filterChipText,
+                tierFilter === t && (t === 'All'
+                  ? styles.filterChipTextOn
+                  : {color: TIER_COLORS[t], fontFamily: 'Nunito-Bold'}),
+              ]}>
                 {t}
               </Text>
             </TouchableOpacity>
@@ -147,7 +157,7 @@ function WorkerSearchCard({worker, onPress, onHire}) {
       </View>
 
       <View style={styles.cardTop}>
-        <View style={[styles.avatar, {backgroundColor: color.light_primary}]}>
+        <View style={[styles.avatar, {backgroundColor: '#E3EFFB'}]}>
           <MaterialCommunityIcons name="account" size={28} color={color.primary} />
         </View>
         <View style={{flex: 1, marginLeft: 10}}>
@@ -198,54 +208,63 @@ const Tag = ({icon, text, color: c}) => (
 );
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: color.white},
+  container: {flex: 1, backgroundColor: '#F0F4FA'},
   searchBar: {
     flexDirection: 'row', alignItems: 'center',
-    margin: 12, paddingHorizontal: 12, paddingVertical: 8,
-    backgroundColor: '#F4F6FB', borderRadius: 12,
-    borderWidth: 1, borderColor: color.outline,
+    margin: 12, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: '#fff', borderRadius: 14,
+    borderWidth: 1.5, borderColor: '#E2E8F0',
   },
   filterBar: {paddingHorizontal: 12, marginBottom: 6},
   filterChip: {
-    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20,
-    borderWidth: 1, borderColor: color.outline,
-    marginRight: 6, backgroundColor: color.white,
+    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
+    borderWidth: 1.5, borderColor: '#E2E8F0',
+    marginRight: 6, backgroundColor: '#fff',
   },
+  filterChipOn: {backgroundColor: '#E3EFFB', borderColor: color.primary},
+  filterChipText: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#64748B'},
+  filterChipTextOn: {color: color.primary, fontFamily: 'Nunito-Bold'},
   filterRow: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', paddingHorizontal: 12, marginBottom: 8,
   },
   tierRow: {flexDirection: 'row', gap: 6},
   tierChip: {
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
-    borderWidth: 1, borderColor: color.outline,
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999,
+    borderWidth: 1.5, borderColor: '#E2E8F0', backgroundColor: '#fff',
   },
   sortBtn: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 10, paddingVertical: 5,
-    backgroundColor: color.white_primary, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 6,
+    backgroundColor: '#E3EFFB', borderRadius: 999,
   },
   scroll: {padding: 12, paddingBottom: 40},
   workerCard: {
-    backgroundColor: color.white, borderRadius: 14,
-    padding: 14, marginBottom: 12, elevation: 3,
+    backgroundColor: '#fff', borderRadius: 18,
+    padding: 14, marginBottom: 12,
+    borderWidth: 1, borderColor: '#F1F5F9',
+    shadowColor: '#1E3A5F', shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.06, shadowRadius: 12, elevation: 3,
     position: 'relative',
   },
   tierBadge: {
     position: 'absolute', top: 10, right: 10,
-    paddingHorizontal: 8, paddingVertical: 2,
-    borderRadius: 8, borderWidth: 1,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderRadius: 999, borderWidth: 1,
   },
   cardTop: {flexDirection: 'row', alignItems: 'center'},
-  avatar: {width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center'},
+  avatar: {width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
   tagsRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10},
   tag: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#F4F6FB', borderRadius: 8,
-    paddingHorizontal: 7, paddingVertical: 3,
+    backgroundColor: '#F8FAFC', borderRadius: 999,
+    paddingHorizontal: 10, paddingVertical: 4,
+    borderWidth: 1, borderColor: '#F1F5F9',
   },
   hireBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: color.primary, borderRadius: 10, paddingVertical: 10,
+    backgroundColor: color.primary, borderRadius: 14, paddingVertical: 12,
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.28, shadowRadius: 10, elevation: 5,
   },
 });

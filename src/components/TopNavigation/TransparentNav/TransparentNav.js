@@ -32,7 +32,6 @@ const TransparentNav = ({back, backLabel, rightBtns, title}) => {
         paddingVertical: 5,
         borderColor: color.light_primary,
         borderBottomWidth: 1,
-        height: 'fit-content',
       }}>
       <View
         style={{

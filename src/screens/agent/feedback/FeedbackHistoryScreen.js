@@ -13,8 +13,9 @@ import TransparentNav from '../../../components/TopNavigation/TransparentNav/Tra
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import Button from '../../../components/Button/Button';
-import {FeedbackContext} from '../../../Hooks/useContext/FeedbackContext';
+import {FeedbackContext, calcAverageRating} from '../../../Hooks/useContext/FeedbackContext';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 
 const CATEGORY_LABELS = {
   quality_of_work:    {label: 'Quality of Work',   icon: 'broom',                  color: '#3680E1'},
@@ -25,17 +26,47 @@ const CATEGORY_LABELS = {
 
 export default function FeedbackHistoryScreen({navigation, route}) {
   const {workerId, workerName} = route?.params || {};
-  const {getWorkerFeedbacks, getWorkerStats, loadFeedbacks} = useContext(FeedbackContext);
+  const {
+    getWorkerFeedbacks,
+    getWorkerStats,
+    loadFeedbacks,
+    loadBrokerInbox,
+    getBrokerInbox,
+  } = useContext(FeedbackContext);
+  const {userInfo} = useContext(AuthContext);
   const {getScore} = useContext(TrustScoreContext);
   const [activeTab, setActiveTab] = useState('received');
+  const [inbox, setInbox] = useState([]);
+
+  const brokerId =
+    userInfo?.account_id ||
+    userInfo?.id ||
+    userInfo?.party_id ||
+    userInfo?._id ||
+    null;
+  const isBrokerInbox = !workerId;
 
   useEffect(() => {
-    if (workerId) loadFeedbacks(workerId, 'worker');
-  }, [workerId]);
+    if (workerId) {
+      loadFeedbacks(workerId, 'worker');
+    } else {
+      loadBrokerInbox(brokerId).then(list => setInbox(list || []));
+    }
+  }, [workerId, brokerId, loadFeedbacks, loadBrokerInbox]);
 
-  const feedbacks = getWorkerFeedbacks(workerId || 'demo');
-  const stats     = getWorkerStats(workerId || 'demo');
-  const {total}   = getScore(workerId || 'demo');
+  const feedbacks = isBrokerInbox
+    ? inbox.length
+      ? inbox
+      : getBrokerInbox(brokerId)
+    : getWorkerFeedbacks(workerId || 'demo');
+  const stats = isBrokerInbox
+    ? {
+        avg: calcAverageRating(feedbacks),
+        total: feedbacks.length,
+        recommend: feedbacks.filter(f => f.would_recommend === true).length,
+      }
+    : getWorkerStats(workerId || 'demo');
+  const {total} = getScore(workerId || 'demo');
 
   // Category averages across all feedbacks
   const catAverages = Object.keys(CATEGORY_LABELS).reduce((acc, key) => {
@@ -57,28 +88,40 @@ export default function FeedbackHistoryScreen({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="feedback_history" />
+      <TransparentNav
+        back
+        backLabel="back"
+        title={isBrokerInbox ? 'household_feedback' : 'feedback_history'}
+      />
       <ScrollView contentContainerStyle={styles.scroll}>
 
-        {/* Worker stats hero */}
+        {/* Worker / broker inbox hero */}
         <View style={styles.heroCard}>
           <View style={styles.heroLeft}>
             <View style={[styles.avatar, {backgroundColor: color.light_primary}]}>
-              <MaterialCommunityIcons name="account" size={36} color={color.primary} />
+              <MaterialCommunityIcons
+                name={isBrokerInbox ? 'home-heart' : 'account'}
+                size={36}
+                color={color.primary}
+              />
             </View>
             <View style={{marginLeft: 12}}>
               <Text style={[textStyles.text_Bold, {fontSize: scale(17)}]}>
-                {workerName || 'Worker'}
+                {isBrokerInbox
+                  ? 'Household feedback'
+                  : workerName || 'Worker'}
               </Text>
               <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
-                {stats.total} rating{stats.total !== 1 ? 's' : ''} received
+                {isBrokerInbox
+                  ? `${stats.total} rating${stats.total !== 1 ? 's' : ''} from households`
+                  : `${stats.total} rating${stats.total !== 1 ? 's' : ''} received`}
               </Text>
               <View style={{marginTop: 4}}>
                 <StarDisplay rating={stats.avg} size={16} />
               </View>
             </View>
           </View>
-          <TrustScoreBadge score={total} size="md" />
+          {!isBrokerInbox ? <TrustScoreBadge score={total} size="md" /> : null}
         </View>
 
         {/* Summary stats */}
@@ -157,7 +200,9 @@ export default function FeedbackHistoryScreen({navigation, route}) {
           <View style={styles.emptyBox}>
             <MaterialCommunityIcons name="star-off-outline" size={40} color={color.outline} />
             <Text style={[textStyles.text_regular_gray, {fontSize: scale(13), marginTop: 8, textAlign: 'center'}]}>
-              No feedback yet. Ratings will appear here after each monthly review.
+              {isBrokerInbox
+                ? 'No household feedback yet. When a household rates a placed worker, it appears here for you.'
+                : 'No feedback yet. Ratings will appear here after each monthly review.'}
             </Text>
           </View>
         ) : (
@@ -169,20 +214,26 @@ export default function FeedbackHistoryScreen({navigation, route}) {
                 </View>
                 <View style={{flex: 1, marginLeft: 8}}>
                   <Text style={[textStyles.text_Bold, {fontSize: scale(13)}]}>
-                    {fb.household_name || 'Household'}
+                    {isBrokerInbox
+                      ? fb.worker_name || 'Worker'
+                      : fb.household_name || 'Household'}
                   </Text>
                   <Text style={[textStyles.text_regular_gray, {fontSize: scale(11)}]}>
-                    {fb.month} {fb.year}
+                    {isBrokerInbox
+                      ? `From ${fb.household_name || 'Household'}${
+                          fb.month ? ` · ${fb.month} ${fb.year || ''}` : ''
+                        }`
+                      : `${fb.month || ''} ${fb.year || ''}`.trim() || 'Rating'}
                   </Text>
                 </View>
                 <View style={[styles.ratingChip, {
-                  backgroundColor: fb.overall_rating >= 4 ? color.light_green :
-                    fb.overall_rating >= 3 ? color.light_yellow : color.light_red,
+                  backgroundColor: (fb.overall_rating || fb.overall || 0) >= 4 ? color.light_green :
+                    (fb.overall_rating || fb.overall || 0) >= 3 ? color.light_yellow : color.light_red,
                 }]}>
                   <Text style={[textStyles.text_Bold, {fontSize: scale(14),
-                    color: fb.overall_rating >= 4 ? color.green :
-                      fb.overall_rating >= 3 ? color.yellow : color.red}]}>
-                    {fb.overall_rating?.toFixed(1)}
+                    color: (fb.overall_rating || fb.overall || 0) >= 4 ? color.green :
+                      (fb.overall_rating || fb.overall || 0) >= 3 ? color.yellow : color.red}]}>
+                    {Number(fb.overall_rating || fb.overall || 0).toFixed(1)}
                   </Text>
                 </View>
               </View>

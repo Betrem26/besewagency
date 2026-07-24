@@ -98,6 +98,21 @@ export const ADDIS_SUBCITIES = [
   'Kirkos', 'Kolfe Keranio', 'Lideta', 'Nifas Silk-Lafto', 'Yeka',
 ];
 
+export const ETHIOPIA_REGIONS = [
+  'Addis Ababa',
+  'Amhara',
+  'Oromia',
+  'Tigray',
+  'Sidama',
+  'SNNPR',
+  'Somali',
+  'Afar',
+  'Benishangul-Gumuz',
+  'Gambela',
+  'Harari',
+  'Dire Dawa',
+];
+
 const CACHE_KEY = 'household_requests_cache';
 
 const normalizeList = data => {
@@ -771,6 +786,7 @@ export const JobRequestProvider = ({children}) => {
         EXPERIENCE_LEVELS,
         LANGUAGE_OPTIONS,
         ADDIS_SUBCITIES,
+        ETHIOPIA_REGIONS,
       }}>
       {children}
     </JobRequestContext.Provider>
