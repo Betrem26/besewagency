@@ -139,19 +139,23 @@ export default function MyWorkers({navigation}) {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]} />
           }>
           {currentList.map((w, i) => (
-            <WorkerCard
+            <TouchableOpacity
               key={w._id || w.party_id || i}
-              worker={w}
-              onVerify={() => navigation.navigate('worker-verification', {
-                candidateId: w.party_id || w._id,
-                candidateName: w.full_name,
-              })}
-              onTrustScore={() => navigation.navigate('trust-score', {
-                candidateId: w.party_id || w._id,
-                candidateName: w.full_name,
-              })}
-              onAssign={() => navigation.navigate('household-requests-broker')}
-            />
+              onPress={() => navigation.navigate('worker-profile', {worker: w})}
+              activeOpacity={0.85}>
+              <WorkerCard
+                worker={w}
+                onVerify={() => navigation.navigate('worker-verification', {
+                  candidateId: w.party_id || w._id,
+                  candidateName: w.full_name,
+                })}
+                onTrustScore={() => navigation.navigate('trust-score', {
+                  candidateId: w.party_id || w._id,
+                  candidateName: w.full_name,
+                })}
+                onAssign={() => navigation.navigate('household-requests-broker')}
+              />
+            </TouchableOpacity>
           ))}
           <View style={{height: 20}} />
         </ScrollView>
