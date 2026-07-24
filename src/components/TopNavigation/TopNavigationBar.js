@@ -18,20 +18,42 @@ const TopNavigationBar = ({
   employee,    // true = employee/household style (light bg, blue icons)
 }) => {
   const navigation  = useNavigation();
-  const {userInfo}  = useContext(AuthContext);
+  const {userInfo, accountType}  = useContext(AuthContext);
   const [notifCount] = useState(3);
+
+  // Notification route varies by role
+  const notifRoute =
+    accountType === 'broker'    ? 'broker-requests' :
+    accountType === 'household' ? 'notification' :
+    'notification';
+
+  // Profile route varies by role
+  const profileRoute =
+    accountType === 'broker'    ? 'broker-profile' :
+    accountType === 'household' ? 'profile' :
+    'profile';
 
   // Check registered routes before navigating — prevents crash
   const routeNames = useNavigationState(state => state?.routeNames || []);
   const safeNavigate = (screen, params) => {
     if (routeNames.includes(screen)) {
       navigation.navigate(screen, params);
+    } else {
+      // Bubble to parent navigator
+      try { navigation.getParent()?.navigate(screen, params); } catch (_) {}
     }
   };
 
   const bgColor     = Background ?? (employee ? '#FFFFFF' : color.primary);
   const iconColor   = employee ? color.primary : '#FFFFFF';
   const textColor   = employee ? color.textBlack : '#FFFFFF';
+
+  // Display name: prefer profile_name, then agency_name
+  const displayName =
+    userInfo?.profile_name ||
+    userInfo?.agency_name ||
+    (accountType === 'broker' ? 'Broker' :
+     accountType === 'household' ? 'Household' : 'Agency');
 
   return (
     <View style={[styles.wrapper, {backgroundColor: bgColor}]}>
@@ -53,7 +75,7 @@ const TopNavigationBar = ({
           backIconType
         ) : (
           <TouchableOpacity
-            onPress={() => safeNavigate('profile')}
+            onPress={() => safeNavigate(profileRoute)}
             style={styles.avatarBtn}
             activeOpacity={0.8}>
             <AvatarCircle
@@ -65,13 +87,13 @@ const TopNavigationBar = ({
                   : 'https://www.coastkeeper.org/wp-content/uploads/2022/09/Logo-Placeholder-TTC-300x300.png',
               }}
               size={scale(40)}
-              onPress={() => safeNavigate('profile')}
+              onPress={() => safeNavigate(profileRoute)}
             />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* ── Center: Logo + Agency name ── */}
+      {/* ── Center: Logo + name ── */}
       <View style={styles.center}>
         <Image
           source={
@@ -82,7 +104,7 @@ const TopNavigationBar = ({
           resizeMode="contain"
           style={styles.logo}
         />
-        {!employee && userInfo?.agency_name ? (
+        {!employee && displayName ? (
           <Text
             style={[textStyles.text_Bold, {
               color: '#FFFFFF',
@@ -91,7 +113,7 @@ const TopNavigationBar = ({
               marginTop: 2,
             }]}
             numberOfLines={1}>
-            {userInfo.agency_name}
+            {displayName}
           </Text>
         ) : null}
       </View>
@@ -100,14 +122,12 @@ const TopNavigationBar = ({
       <View style={styles.right}>
         <TouchableOpacity
           style={styles.bellBtn}
-          onPress={() => safeNavigate(employee ? 'messages' : 'notification')}>
-          {/* Bell icon */}
+          onPress={() => safeNavigate(employee ? 'messages' : notifRoute)}>
           <MaterialCommunityIcons
             name={employee ? 'email-outline' : 'bell-outline'}
             size={scale(26)}
             color={iconColor}
           />
-          {/* Badge */}
           {notifCount > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{notifCount}</Text>

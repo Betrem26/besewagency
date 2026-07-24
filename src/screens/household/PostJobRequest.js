@@ -1,13 +1,15 @@
 /**
- * PostJobRequest — 4-step wizard
- * Role → Schedule → Requirements & Budget → Location
- * Submits via JobRequestContext.submitJobRequest (no direct candidate access)
+ * PostJobRequest — professional multi-need request wizard
+ * Role(s) → Schedule → Budget → Location
+ * Users can select preset roles AND add custom needs.
  */
-import React, {useContext, useState} from 'react';
+import React, {useContext, useMemo, useState} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, StatusBar, ActivityIndicator, Alert,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -23,17 +25,81 @@ import {
   ADDIS_SUBCITIES,
 } from '../../Hooks/useContext/JobRequestContext';
 
-const STEPS = ['Role', 'Schedule', 'Budget', 'Location'];
+const STEPS = ['Needs', 'Schedule', 'Budget', 'Location'];
+
+function ProgressBar({step}) {
+  const pct = ((step + 1) / STEPS.length) * 100;
+  return (
+    <View style={st.progressWrap}>
+      <View style={st.progressTrack}>
+        <View style={[st.progressFill, {width: `${pct}%`}]} />
+      </View>
+      <View style={st.stepRow}>
+        {STEPS.map((label, i) => {
+          const done = i < step;
+          const active = i === step;
+          return (
+            <View key={label} style={st.stepCol}>
+              <View
+                style={[
+                  st.stepDot,
+                  done && st.stepDotDone,
+                  active && st.stepDotActive,
+                ]}>
+                {done ? (
+                  <AntDesign name="check" size={11} color="#fff" />
+                ) : (
+                  <Text style={[st.stepNum, (done || active) && {color: '#fff'}]}>
+                    {i + 1}
+                  </Text>
+                )}
+              </View>
+              <Text
+                style={[
+                  st.stepLabel,
+                  active && st.stepLabelActive,
+                  done && st.stepLabelDone,
+                ]}
+                numberOfLines={1}>
+                {label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function SelectRow({selected, title, subtitle, onPress}) {
+  return (
+    <TouchableOpacity
+      style={[st.selectRow, selected && st.selectRowOn]}
+      onPress={onPress}
+      activeOpacity={0.85}>
+      <View style={{flex: 1}}>
+        <Text style={[st.selectTitle, selected && {color: color.primary}]}>
+          {title}
+        </Text>
+        {!!subtitle && <Text style={st.selectSub}>{subtitle}</Text>}
+      </View>
+      <View style={[st.check, selected && st.checkOn]}>
+        {selected ? <AntDesign name="check" size={12} color="#fff" /> : null}
+      </View>
+    </TouchableOpacity>
+  );
+}
 
 export default function PostJobRequest({navigation}) {
-  const {userInfo} = useContext(AuthContext);
+  const {userInfo, logout, userToken} = useContext(AuthContext);
   const {submitJobRequest} = useContext(JobRequestContext);
-  const hhId = userInfo?._id || userInfo?.party_id || 'demo_hh';
+  const hhId = userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
 
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [customNeed, setCustomNeed] = useState('');
   const [form, setForm] = useState({
-    job_type: null,
+    roles: [], // multi-select + custom needs
     arrangement: null,
     working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
     offered_salary: '',
@@ -47,7 +113,46 @@ export default function PostJobRequest({navigation}) {
 
   const set = (k, v) => setForm(p => ({...p, [k]: v}));
 
-  const toggleDay = (day) => {
+  const salaryDisplay = useMemo(() => {
+    const n = Number(form.offered_salary);
+    return n ? n.toLocaleString() : '';
+  }, [form.offered_salary]);
+
+  const toggleRole = name => {
+    setForm(p => ({
+      ...p,
+      roles: p.roles.includes(name)
+        ? p.roles.filter(r => r !== name)
+        : [...p.roles, name],
+    }));
+  };
+
+  const addCustomNeed = () => {
+    const value = customNeed.trim().replace(/\s+/g, ' ');
+    if (!value) {
+      Alert.alert('Add a need', 'Type the worker role or need you require.');
+      return;
+    }
+    if (value.length < 2) {
+      Alert.alert('Too short', 'Please enter a clearer role name.');
+      return;
+    }
+    const exists = form.roles.some(
+      r => r.toLowerCase() === value.toLowerCase(),
+    );
+    if (exists) {
+      Alert.alert('Already added', `"${value}" is already in your list.`);
+      return;
+    }
+    setForm(p => ({...p, roles: [...p.roles, value]}));
+    setCustomNeed('');
+  };
+
+  const removeRole = name => {
+    setForm(p => ({...p, roles: p.roles.filter(r => r !== name)}));
+  };
+
+  const toggleDay = day => {
     setForm(p => ({
       ...p,
       working_days: p.working_days.includes(day)
@@ -56,7 +161,7 @@ export default function PostJobRequest({navigation}) {
     }));
   };
 
-  const toggleLang = (name) => {
+  const toggleLang = name => {
     setForm(p => ({
       ...p,
       languages: p.languages.includes(name)
@@ -66,9 +171,11 @@ export default function PostJobRequest({navigation}) {
   };
 
   const validate = () => {
-    if (step === 0 && !form.job_type) return 'Select a worker role.';
+    if (step === 0 && form.roles.length === 0) {
+      return 'Add at least one role or custom need.';
+    }
     if (step === 1) {
-      if (!form.arrangement) return 'Select live-in or live-out arrangement.';
+      if (!form.arrangement) return 'Select a work arrangement.';
       if (form.working_days.length === 0) return 'Select at least one working day.';
     }
     if (step === 2) {
@@ -83,9 +190,18 @@ export default function PostJobRequest({navigation}) {
     return null;
   };
 
+  const goBack = () => {
+    if (step > 0) setStep(step - 1);
+    else if (navigation.canGoBack()) navigation.goBack();
+    else navigation.getParent()?.navigate?.('hh-home');
+  };
+
   const next = () => {
     const err = validate();
-    if (err) { Alert.alert('Incomplete', err); return; }
+    if (err) {
+      Alert.alert('Incomplete', err);
+      return;
+    }
     if (step < 3) setStep(s => s + 1);
     else submit();
   };
@@ -93,346 +209,873 @@ export default function PostJobRequest({navigation}) {
   const submit = async () => {
     setLoading(true);
     try {
+      const token =
+        userToken ||
+        (await AsyncStorage.getItem('userToken')) ||
+        '';
+      const isDemo =
+        userInfo?._demo === true ||
+        (await AsyncStorage.getItem('isDemoSession')) === 'true';
+      if (!String(token).trim() || isDemo) {
+        Alert.alert(
+          'Real login required',
+          'You are in Quick Demo mode (no JWT). Sign out, then Sign In with your household phone + password — do not use Quick Demo Access. After that, Submit will reach brokers.',
+          [
+            {text: 'OK', style: 'cancel'},
+            {text: 'Log out', style: 'destructive', onPress: () => logout?.()},
+          ],
+        );
+        setLoading(false);
+        return;
+      }
+      const enumNames = JOB_TYPES.map(j => j.name);
+      const primary =
+        form.roles.find(r =>
+          enumNames.some(n => n.toLowerCase() === String(r).toLowerCase()),
+        ) || null;
+      if (!primary) {
+        Alert.alert(
+          'Select a standard role',
+          'Brokers only receive requests with a standard job type (Housemaid, Nanny, Cook, etc.). Add at least one from the common list; custom needs can be extra.',
+        );
+        setLoading(false);
+        return;
+      }
+      const extras = form.roles.filter(
+        r => !enumNames.some(n => n.toLowerCase() === String(r).toLowerCase()),
+      );
       const request = await submitJobRequest(hhId, {
-        job_type: form.job_type,
+        job_type: primary,
+        roles: form.roles,
+        job_types: form.roles,
         arrangement: form.arrangement,
         working_days: form.working_days,
         offered_salary: Number(form.offered_salary),
         languages: form.languages,
         experience_level: form.experience_level,
-        notes: form.notes.trim(),
+        notes: [
+          form.notes.trim(),
+          extras.length ? `Additional needs: ${extras.join(', ')}` : '',
+          form.roles.length > 1 && form.roles[0] !== primary
+            ? `Also selected: ${form.roles.filter(r => r !== primary).join(', ')}`
+            : form.roles.length > 1
+              ? `Additional needs: ${form.roles.slice(1).join(', ')}`
+              : '',
+        ]
+          .filter(Boolean)
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .join('\n'),
         region: form.region,
         subcity: form.subcity,
         woreda: form.woreda.trim(),
-        // map location for brokers
         location_summary: `${form.subcity}, Woreda ${form.woreda.trim()}, Addis Ababa`,
       });
       Alert.alert(
         'Request submitted',
-        'Licensed brokers can now match verified workers. You will receive anonymized proposals here.',
-        [{
-          text: 'Track request',
-          onPress: () =>
-            navigation.replace('request-details', {
-              requestId: request.id,
-              householdId: hhId,
-            }),
-        }],
+        `Brokers will match for: ${form.roles.join(', ')}. You will receive anonymized proposals.`,
+        [
+          {
+            text: 'Track request',
+            onPress: () =>
+              navigation.replace('request-details', {
+                requestId: request.id || request._id,
+                householdId: hhId,
+              }),
+          },
+        ],
       );
-    } catch {
-      Alert.alert('Error', 'Could not submit request. Please try again.');
+    } catch (e) {
+      const msg = String(e?.message || '');
+      const tokenIssue =
+        /invalid or expired token|unauthorized|session expired|log in again/i.test(
+          msg,
+        );
+      if (tokenIssue) {
+        Alert.alert(
+          'Session expired',
+          'Party rejected your token. If you used Quick Demo Access, that has no JWT — log out and Sign In with phone + password. If you already used real login, Account and Party JWT_SECRET may not match (backend).',
+          [
+            {text: 'OK', style: 'cancel'},
+            {
+              text: 'Log out',
+              style: 'destructive',
+              onPress: () => logout?.(),
+            },
+          ],
+        );
+      } else {
+        Alert.alert(
+          'Not sent to brokers',
+          msg ||
+            'Server rejected the request. Fix the details and try again — local-only requests never appear for brokers.',
+        );
+      }
     }
     setLoading(false);
   };
 
+  const presetSelected = name => form.roles.includes(name);
+  const customRoles = form.roles.filter(
+    r => !JOB_TYPES.some(j => j.name.toLowerCase() === r.toLowerCase()),
+  );
+
   return (
-    <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
-      <View style={s.header}>
-        <TouchableOpacity style={s.back} onPress={() => (step > 0 ? setStep(step - 1) : navigation.goBack())}>
-          <AntDesign name="arrowleft" size={20} color="#fff" />
+    <View style={st.root}>
+      <StatusBar backgroundColor="#fff" barStyle="dark-content" />
+
+      <View style={st.header}>
+        <TouchableOpacity style={st.backBtn} onPress={goBack} hitSlop={10}>
+          <AntDesign name="arrowleft" size={20} color="#111827" />
         </TouchableOpacity>
         <View style={{flex: 1}}>
-          <Text style={s.hTitle}>Request a Worker</Text>
-          <Text style={s.hSub}>Step {step + 1} of {STEPS.length} · {STEPS[step]}</Text>
+          <Text style={st.hTitle}>New worker request</Text>
+          <Text style={st.hSub}>
+            Step {step + 1} of {STEPS.length} · {STEPS[step]}
+          </Text>
+        </View>
+        <View style={st.badge}>
+          <MaterialCommunityIcons name="shield-check" size={12} color={color.primary} />
+          <Text style={st.badgeText}>Broker match</Text>
         </View>
       </View>
 
-      <View style={s.progress}>
-        {STEPS.map((label, i) => (
-          <View key={i} style={s.progItem}>
-            <View style={[
-              s.dot,
-              i < step && {backgroundColor: color.green},
-              i === step && {backgroundColor: '#fff'},
-              i > step && {backgroundColor: 'rgba(255,255,255,0.35)'},
-            ]}>
-              {i < step
-                ? <AntDesign name="check" size={12} color="#fff" />
-                : <Text style={[s.dotN, {color: i === step ? color.primary : '#fff'}]}>{i + 1}</Text>}
-            </View>
-            <Text style={[s.progLabel, {opacity: i <= step ? 1 : 0.55}]}>{label}</Text>
-          </View>
-        ))}
-      </View>
+      <ProgressBar step={step} />
 
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <View style={s.card}>
+      <KeyboardAvoidingView
+        style={{flex: 1}}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={st.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
 
+          {/* STEP 0 — Needs (multi + custom) */}
           {step === 0 && (
-            <>
-              <Text style={s.title}>Who do you need?</Text>
-              <Text style={s.sub}>Select the primary domestic worker role</Text>
-              {JOB_TYPES.slice(0, 4).map(role => (
-                <TouchableOpacity
-                  key={role.id}
-                  style={[s.option, form.job_type === role.name && s.optionOn]}
-                  onPress={() => set('job_type', role.name)}>
-                  <View style={[s.optIcon, form.job_type === role.name && {backgroundColor: color.primary}]}>
-                    <MaterialCommunityIcons
-                      name={role.icon}
-                      size={22}
-                      color={form.job_type === role.name ? '#fff' : color.primary}
-                    />
-                  </View>
-                  <Text style={[s.optText, form.job_type === role.name && {color: color.primary}]}>
-                    {role.name}
-                  </Text>
-                  <View style={[s.radio, form.job_type === role.name && {borderColor: color.primary}]}>
-                    {form.job_type === role.name && <View style={s.radioIn} />}
-                  </View>
-                </TouchableOpacity>
-              ))}
-              <Text style={[s.sub, {marginTop: 8}]}>Other roles</Text>
-              <View style={s.chipWrap}>
-                {JOB_TYPES.slice(4).map(role => (
-                  <TouchableOpacity
-                    key={role.id}
-                    style={[s.chip, form.job_type === role.name && s.chipOn]}
-                    onPress={() => set('job_type', role.name)}>
-                    <Text style={[s.chipText, form.job_type === role.name && {color: '#fff'}]}>
-                      {role.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </>
-          )}
+            <View style={st.card}>
+              <Text style={st.title}>Who do you need?</Text>
+              <Text style={st.subtitle}>
+                Select one or more roles. If your need is not listed, add a custom role below.
+              </Text>
 
-          {step === 1 && (
-            <>
-              <Text style={s.title}>Work type & schedule</Text>
-              <Text style={s.sub}>Live-in or live-out, and working days</Text>
-              {ARRANGEMENT_TYPES.map(a => (
-                <TouchableOpacity
-                  key={a.id}
-                  style={[s.option, form.arrangement === a.name && s.optionOn]}
-                  onPress={() => set('arrangement', a.name)}>
-                  <View style={{flex: 1}}>
-                    <Text style={[s.optText, form.arrangement === a.name && {color: color.primary}]}>
-                      {a.name}
+              {/* Selected summary */}
+              {form.roles.length > 0 && (
+                <View style={st.selectedBox}>
+                  <View style={st.selectedHead}>
+                    <Text style={st.selectedTitle}>
+                      Selected needs ({form.roles.length})
                     </Text>
-                    <Text style={s.optDesc}>{a.desc}</Text>
+                    <TouchableOpacity onPress={() => set('roles', [])}>
+                      <Text style={st.clearAll}>Clear</Text>
+                    </TouchableOpacity>
                   </View>
-                  <View style={[s.radio, form.arrangement === a.name && {borderColor: color.primary}]}>
-                    {form.arrangement === a.name && <View style={s.radioIn} />}
+                  <View style={st.tagRow}>
+                    {form.roles.map(role => (
+                      <View key={role} style={st.tag}>
+                        <Text style={st.tagText}>{role}</Text>
+                        <TouchableOpacity
+                          onPress={() => removeRole(role)}
+                          hitSlop={8}
+                          style={st.tagX}>
+                          <AntDesign name="close" size={12} color="#fff" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
                   </View>
-                </TouchableOpacity>
-              ))}
-              <Text style={[s.fieldLabel, {marginTop: 12}]}>Working days</Text>
-              <View style={s.days}>
-                {WORKING_DAYS.map(day => (
-                  <TouchableOpacity
-                    key={day}
-                    style={[s.day, form.working_days.includes(day) && s.dayOn]}
-                    onPress={() => toggleDay(day)}>
-                    <Text style={[s.dayText, form.working_days.includes(day) && {color: '#fff'}]}>
-                      {day}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </>
-          )}
+                </View>
+              )}
 
-          {step === 2 && (
-            <>
-              <Text style={s.title}>Requirements & budget</Text>
-              <Text style={s.sub}>Salary in ETB · Ethiopian Labor Law minimum 2,000 ETB</Text>
-              <Text style={s.fieldLabel}>Offered monthly salary (ETB)</Text>
-              <View style={s.inputRow}>
-                <Text style={s.currency}>ETB</Text>
+              <Text style={st.groupLabel}>Common roles</Text>
+              <View style={st.roleGrid}>
+                {JOB_TYPES.map(role => {
+                  const on = presetSelected(role.name);
+                  return (
+                    <TouchableOpacity
+                      key={role.id}
+                      style={[st.roleCard, on && st.roleCardOn]}
+                      onPress={() => toggleRole(role.name)}
+                      activeOpacity={0.88}>
+                      <MaterialCommunityIcons
+                        name={role.icon}
+                        size={22}
+                        color={on ? color.primary : '#6B7280'}
+                      />
+                      <Text
+                        style={[st.roleName, on && {color: color.primary}]}
+                        numberOfLines={2}>
+                        {role.name}
+                      </Text>
+                      <View style={[st.miniCheck, on && st.miniCheckOn]}>
+                        {on ? (
+                          <AntDesign name="check" size={10} color="#fff" />
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={st.groupLabel}>Add a custom need</Text>
+              <Text style={st.helper}>
+                Examples: Laundry specialist, Live-in couple, Pet care, Office cleaner…
+              </Text>
+              <View style={st.addRow}>
                 <TextInput
-                  style={s.input}
-                  keyboardType="numeric"
-                  placeholder="e.g. 4500"
+                  style={st.addInput}
+                  placeholder="Type your own role or need"
                   placeholderTextColor="#9CA3AF"
+                  value={customNeed}
+                  onChangeText={setCustomNeed}
+                  onSubmitEditing={addCustomNeed}
+                  returnKeyType="done"
+                  maxLength={60}
+                />
+                <TouchableOpacity
+                  style={[st.addBtn, !customNeed.trim() && {opacity: 0.45}]}
+                  onPress={addCustomNeed}
+                  activeOpacity={0.85}>
+                  <AntDesign name="plus" size={18} color="#fff" />
+                  <Text style={st.addBtnText}>Add</Text>
+                </TouchableOpacity>
+              </View>
+
+              {customRoles.length > 0 && (
+                <Text style={st.helper}>
+                  Custom: {customRoles.join(' · ')}
+                </Text>
+              )}
+            </View>
+          )}
+
+          {/* STEP 1 */}
+          {step === 1 && (
+            <View style={st.card}>
+              <Text style={st.title}>Work type & schedule</Text>
+              <Text style={st.subtitle}>
+                Living arrangement and preferred working days.
+              </Text>
+
+              <Text style={st.groupLabel}>Arrangement</Text>
+              {ARRANGEMENT_TYPES.map(a => (
+                <SelectRow
+                  key={a.id}
+                  title={a.name}
+                  subtitle={a.desc}
+                  selected={form.arrangement === a.name}
+                  onPress={() => set('arrangement', a.name)}
+                />
+              ))}
+
+              <Text style={[st.groupLabel, {marginTop: 10}]}>Working days</Text>
+              <View style={st.weekRow}>
+                {WORKING_DAYS.map(day => {
+                  const on = form.working_days.includes(day);
+                  return (
+                    <TouchableOpacity
+                      key={day}
+                      style={[st.dayBtn, on && st.dayBtnOn]}
+                      onPress={() => toggleDay(day)}>
+                      <Text style={[st.dayText, on && st.dayTextOn]}>{day}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={st.helper}>
+                {form.working_days.length} day
+                {form.working_days.length === 1 ? '' : 's'} selected
+              </Text>
+            </View>
+          )}
+
+          {/* STEP 2 */}
+          {step === 2 && (
+            <View style={st.card}>
+              <Text style={st.title}>Requirements & budget</Text>
+              <Text style={st.subtitle}>
+                Monthly salary in ETB · Labor Law floor 2,000 ETB
+              </Text>
+
+              <Text style={st.groupLabel}>Offered monthly salary</Text>
+              <View style={st.salaryBox}>
+                <Text style={st.salaryCurrency}>ETB</Text>
+                <TextInput
+                  style={st.salaryInput}
+                  keyboardType="numeric"
+                  placeholder="4500"
+                  placeholderTextColor="#C0C4CC"
                   value={form.offered_salary}
                   onChangeText={v => set('offered_salary', v.replace(/[^\d]/g, ''))}
                 />
+                {!!salaryDisplay && (
+                  <Text style={st.salaryHint}>{salaryDisplay} / month</Text>
+                )}
               </View>
-              <Text style={s.fieldLabel}>Minimum experience</Text>
+
+              <Text style={st.groupLabel}>Minimum experience</Text>
               {EXPERIENCE_LEVELS.map(e => (
-                <TouchableOpacity
+                <SelectRow
                   key={e.id}
-                  style={[s.option, form.experience_level === e.name && s.optionOn]}
-                  onPress={() => set('experience_level', e.name)}>
-                  <Text style={[s.optText, form.experience_level === e.name && {color: color.primary}]}>
-                    {e.name}
-                  </Text>
-                  <View style={[s.radio, form.experience_level === e.name && {borderColor: color.primary}]}>
-                    {form.experience_level === e.name && <View style={s.radioIn} />}
-                  </View>
-                </TouchableOpacity>
+                  title={e.name}
+                  selected={form.experience_level === e.name}
+                  onPress={() => set('experience_level', e.name)}
+                />
               ))}
-              <Text style={s.fieldLabel}>Preferred languages</Text>
-              <View style={s.chipWrap}>
-                {LANGUAGE_OPTIONS.map(l => (
-                  <TouchableOpacity
-                    key={l.id}
-                    style={[s.chip, form.languages.includes(l.name) && s.chipOn]}
-                    onPress={() => toggleLang(l.name)}>
-                    <Text style={[s.chipText, form.languages.includes(l.name) && {color: '#fff'}]}>
-                      {l.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+
+              <Text style={st.groupLabel}>Preferred languages</Text>
+              <View style={st.chipRow}>
+                {LANGUAGE_OPTIONS.map(l => {
+                  const on = form.languages.includes(l.name);
+                  return (
+                    <TouchableOpacity
+                      key={l.id}
+                      style={[st.chip, on && st.chipOn]}
+                      onPress={() => toggleLang(l.name)}>
+                      <Text style={[st.chipText, on && st.chipTextOn]}>
+                        {l.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-              <Text style={s.fieldLabel}>Notes for the broker (optional)</Text>
+
+              <Text style={st.groupLabel}>Notes for broker (optional)</Text>
               <TextInput
-                style={[s.input, s.notes]}
+                style={st.notes}
                 multiline
-                placeholder="Special duties, children ages, dietary needs…"
+                placeholder="Children ages, dietary needs, special duties…"
                 placeholderTextColor="#9CA3AF"
                 value={form.notes}
                 onChangeText={v => set('notes', v)}
+                textAlignVertical="top"
               />
-            </>
+            </View>
           )}
 
+          {/* STEP 3 */}
           {step === 3 && (
-            <>
-              <Text style={s.title}>Location</Text>
-              <Text style={s.sub}>Sub-city / woreda in Addis Ababa (broker uses this for matching)</Text>
-              <Text style={s.fieldLabel}>Region</Text>
-              <View style={s.inputRow}>
-                <MaterialCommunityIcons name="map-marker-outline" size={18} color="#9CA3AF" />
-                <Text style={[s.input, {paddingVertical: 12}]}>{form.region}</Text>
+            <View style={st.card}>
+              <Text style={st.title}>Location</Text>
+              <Text style={st.subtitle}>
+                Brokers match by sub-city and woreda. Exact address stays private.
+              </Text>
+
+              {form.roles.length > 0 && (
+                <View style={st.reviewNeeds}>
+                  <Text style={st.groupLabel}>You are requesting</Text>
+                  <Text style={st.reviewNeedsText}>{form.roles.join(' · ')}</Text>
+                </View>
+              )}
+
+              <Text style={st.groupLabel}>Region</Text>
+              <View style={st.lockedField}>
+                <MaterialCommunityIcons
+                  name="map-marker-outline"
+                  size={18}
+                  color="#9CA3AF"
+                />
+                <Text style={st.lockedText}>{form.region}</Text>
               </View>
-              <Text style={s.fieldLabel}>Sub-city</Text>
-              <View style={s.chipWrap}>
-                {ADDIS_SUBCITIES.map(sc => (
-                  <TouchableOpacity
-                    key={sc}
-                    style={[s.chip, form.subcity === sc && s.chipOn]}
-                    onPress={() => set('subcity', sc)}>
-                    <Text style={[s.chipText, form.subcity === sc && {color: '#fff'}]}>{sc}</Text>
-                  </TouchableOpacity>
-                ))}
+
+              <Text style={st.groupLabel}>Sub-city</Text>
+              <View style={st.chipRow}>
+                {ADDIS_SUBCITIES.map(sc => {
+                  const on = form.subcity === sc;
+                  return (
+                    <TouchableOpacity
+                      key={sc}
+                      style={[st.chip, on && st.chipOn]}
+                      onPress={() => set('subcity', sc)}>
+                      <Text style={[st.chipText, on && st.chipTextOn]}>{sc}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-              <Text style={s.fieldLabel}>Woreda / area</Text>
-              <View style={s.inputRow}>
+
+              <Text style={st.groupLabel}>Woreda / area</Text>
+              <View style={st.field}>
                 <TextInput
-                  style={s.input}
-                  placeholder="e.g. Woreda 08 / near Megenagna"
+                  style={st.fieldInput}
+                  placeholder="e.g. Woreda 08 · near Megenagna"
                   placeholderTextColor="#9CA3AF"
                   value={form.woreda}
                   onChangeText={v => set('woreda', v)}
                 />
               </View>
-              <View style={s.mapHint}>
-                <MaterialCommunityIcons name="map-outline" size={20} color={color.primary} />
-                <Text style={s.mapHintText}>
-                  Exact home address stays private. Brokers only see sub-city and woreda until contract.
+
+              <View style={st.infoBanner}>
+                <MaterialCommunityIcons
+                  name="lock-outline"
+                  size={18}
+                  color={color.primary}
+                />
+                <Text style={st.infoText}>
+                  You never browse candidates. Licensed brokers send anonymized proposals only.
                 </Text>
               </View>
-            </>
+            </View>
           )}
-        </View>
-      </ScrollView>
+        </ScrollView>
 
-      <View style={s.footer}>
-        <TouchableOpacity
-          style={[s.cta, loading && {opacity: 0.7}]}
-          onPress={next}
-          disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color="#fff" />
+        <View style={st.footer}>
+          {step > 0 ? (
+            <TouchableOpacity
+              style={st.secondaryBtn}
+              onPress={goBack}
+              disabled={loading}>
+              <Text style={st.secondaryText}>Back</Text>
+            </TouchableOpacity>
           ) : (
-            <>
-              <Text style={s.ctaText}>{step === 3 ? 'Submit request' : 'Continue'}</Text>
-              <AntDesign name="arrowright" size={18} color="#fff" />
-            </>
+            <View style={{width: 96}} />
           )}
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={[st.primaryBtn, loading && {opacity: 0.7}]}
+            onPress={next}
+            disabled={loading}
+            activeOpacity={0.9}>
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Text style={st.primaryText}>
+                  {step === 3 ? 'Submit request' : 'Continue'}
+                </Text>
+                <AntDesign name="arrowright" size={16} color="#fff" />
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: color.primary},
+const st = StyleSheet.create({
+  root: {flex: 1, backgroundColor: '#F3F5F9'},
+
   header: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingTop: 48, paddingHorizontal: 16, paddingBottom: 10, gap: 12,
+    backgroundColor: '#fff',
+    paddingTop: 48,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E6E8EE',
   },
-  back: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
-  progress: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingBottom: 14,
+  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#111827'},
+  hSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#6B7280',
+    marginTop: 1,
   },
-  progItem: {alignItems: 'center', flex: 1},
-  dot: {
-    width: 26, height: 26, borderRadius: 13,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 4,
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: color.white_primary,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
-  dotN: {fontFamily: 'Nunito-Bold', fontSize: scale(11)},
-  progLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(9), color: '#fff'},
-  scroll: {paddingHorizontal: 16, paddingBottom: 20},
+  badgeText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(10),
+    color: color.primary,
+  },
+
+  progressWrap: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E5E7EB',
+    overflow: 'hidden',
+    marginBottom: 12,
+  },
+  progressFill: {height: '100%', backgroundColor: color.primary, borderRadius: 2},
+  stepRow: {flexDirection: 'row'},
+  stepCol: {flex: 1, alignItems: 'center'},
+  stepDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  stepDotDone: {backgroundColor: '#22C55E'},
+  stepDotActive: {backgroundColor: color.primary},
+  stepNum: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: '#6B7280'},
+  stepLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(9), color: '#9CA3AF'},
+  stepLabelActive: {color: color.primary, fontFamily: 'Nunito-Bold'},
+  stepLabelDone: {color: '#16A34A'},
+
+  scroll: {padding: 16, paddingBottom: 24},
   card: {
-    backgroundColor: '#fff', borderRadius: 20, padding: 20, elevation: 6,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#EBEDF2',
   },
-  title: {fontFamily: 'Nunito-Bold', fontSize: scale(20), color: '#111827'},
-  sub: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280', marginBottom: 14, marginTop: 4},
-  option: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12,
-    padding: 12, marginBottom: 8,
+  title: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#111827'},
+  subtitle: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(12),
+    color: '#6B7280',
+    marginTop: 4,
+    marginBottom: 14,
+    lineHeight: 18,
   },
-  optionOn: {borderColor: color.primary, backgroundColor: color.white_primary},
-  optIcon: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: color.white_primary, alignItems: 'center', justifyContent: 'center',
+  groupLabel: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: '#374151',
+    marginBottom: 8,
+    marginTop: 6,
   },
-  optText: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827'},
-  optDesc: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#6B7280'},
-  radio: {
-    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#D1D5DB',
-    alignItems: 'center', justifyContent: 'center', marginLeft: 'auto',
+  helper: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#9CA3AF',
+    marginBottom: 8,
+    lineHeight: 16,
   },
-  radioIn: {width: 10, height: 10, borderRadius: 5, backgroundColor: color.primary},
-  chipWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8},
+
+  selectedBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  selectedHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  selectedTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: '#111827',
+  },
+  clearAll: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(11),
+    color: color.primary,
+  },
+  tagRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: color.primary,
+    borderRadius: 8,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 6,
+  },
+  tagText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#fff'},
+  tagX: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  roleGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  roleCard: {
+    width: '31.5%',
+    minHeight: 88,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleCardOn: {
+    borderColor: color.primary,
+    backgroundColor: color.white_primary,
+  },
+  roleName: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(11),
+    color: '#374151',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  miniCheck: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniCheckOn: {
+    backgroundColor: color.primary,
+    borderColor: color.primary,
+  },
+
+  addRow: {flexDirection: 'row', gap: 8, marginBottom: 6},
+  addInput: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#F9FAFB',
+    paddingHorizontal: 12,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: '#111827',
+  },
+  addBtn: {
+    height: 46,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: color.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#fff'},
+
+  selectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#fff',
+    marginBottom: 8,
+  },
+  selectRowOn: {
+    borderColor: color.primary,
+    backgroundColor: color.white_primary,
+  },
+  selectTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: '#111827',
+  },
+  selectSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkOn: {backgroundColor: color.primary, borderColor: color.primary},
+
+  weekRow: {flexDirection: 'row', justifyContent: 'space-between'},
+  dayBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  dayBtnOn: {backgroundColor: color.primary, borderColor: color.primary},
+  dayText: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: '#4B5563'},
+  dayTextOn: {color: '#fff'},
+
+  salaryBox: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  salaryCurrency: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(11),
+    color: color.primary,
+  },
+  salaryInput: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(28),
+    color: '#111827',
+    padding: 0,
+  },
+  salaryHint: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#6B7280',
+    marginTop: 2,
+  },
+
+  chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6},
   chip: {
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
-    backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   chipOn: {backgroundColor: color.primary, borderColor: color.primary},
-  chipText: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#374151'},
-  fieldLabel: {
-    fontFamily: 'Nunito-Bold', fontSize: scale(12), color: '#374151', marginBottom: 6, marginTop: 8,
+  chipText: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(12),
+    color: '#374151',
   },
-  inputRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB',
-    borderRadius: 12, paddingHorizontal: 12, marginBottom: 8,
-  },
-  currency: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: color.primary},
-  input: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(14), color: '#111827', paddingVertical: 12},
+  chipTextOn: {color: '#fff', fontFamily: 'Nunito-Bold'},
+
   notes: {
-    minHeight: 80, textAlignVertical: 'top', backgroundColor: '#F9FAFB',
-    borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12, padding: 12,
+    minHeight: 88,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#F9FAFB',
+    padding: 12,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: '#111827',
   },
-  days: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  day: {
-    width: 42, height: 42, borderRadius: 21,
-    backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center',
+
+  reviewNeeds: {
+    backgroundColor: color.white_primary,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
   },
-  dayOn: {backgroundColor: color.primary},
-  dayText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#374151'},
-  mapHint: {
-    flexDirection: 'row', gap: 10, backgroundColor: color.white_primary,
-    borderRadius: 12, padding: 12, marginTop: 12,
+  reviewNeedsText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: color.primary,
   },
-  mapHintText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#374151', lineHeight: 16},
-  footer: {padding: 16, backgroundColor: color.primary},
-  cta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#fff', borderRadius: 14, paddingVertical: 14,
+
+  lockedField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
   },
-  ctaText: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: color.primary},
+  lockedText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: '#374151',
+  },
+  field: {
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  fieldInput: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(13),
+    color: '#111827',
+    paddingVertical: 12,
+  },
+
+  infoBanner: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: color.white_primary,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
+  },
+  infoText: {
+    flex: 1,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#374151',
+    lineHeight: 16,
+  },
+
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 18,
+    backgroundColor: '#fff',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E5E7EB',
+  },
+  secondaryBtn: {
+    width: 96,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: '#374151',
+  },
+  primaryBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: color.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: '#fff',
+  },
 });

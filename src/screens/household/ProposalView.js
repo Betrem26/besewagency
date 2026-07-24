@@ -51,7 +51,12 @@ export default function ProposalView({navigation, route}) {
       <View style={s.center}>
         <MaterialCommunityIcons name="account-off-outline" size={48} color={color.outline} />
         <Text style={s.emptyTitle}>No proposal to review</Text>
-        <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <Text style={s.backBtnText}>Go back</Text>
         </TouchableOpacity>
       </View>
@@ -98,7 +103,8 @@ export default function ProposalView({navigation, route}) {
             setBusy(true);
             await rejectProposal(requestId, householdId);
             setBusy(false);
-            navigation.goBack();
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.navigate('request-details', {requestId, householdId});
           },
         },
       ],
@@ -115,7 +121,12 @@ export default function ProposalView({navigation, route}) {
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={s.header}>
-        <TouchableOpacity style={s.hBack} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.hBack}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>

@@ -56,7 +56,7 @@ export default function RequestTracker({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="my_requests" />
+      <TransparentNav back={false} title="my_requests" />
       <ScrollView contentContainerStyle={styles.scroll}>
         {requests.length === 0 ? (
           <View style={styles.emptyBox}>

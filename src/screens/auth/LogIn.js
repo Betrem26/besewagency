@@ -59,10 +59,22 @@ export default function LogIn({navigation}) {
   };
 
   const DEMO_ROLES = [
-    {label: 'Agent', sub: 'Agency / BPO', icon: 'briefcase-account', color: '#3680E1', user: {account_type: 1, agency_name: 'Demo Agency', email: 'agent@demo.com', appRole: 'agent'}},
-    {label: 'Broker', sub: 'Licensed Broker', icon: 'handshake-outline', color: '#9C27B0', user: {account_type: 2, agency_name: 'Demo Broker', email: 'broker@demo.com', appRole: 'broker'}},
-    {label: 'Household', sub: 'Home Employer', icon: 'home-heart', color: '#E91E63', user: {account_type: 4, agency_name: 'Demo Household', email: 'household@demo.com', appRole: 'household'}},
+    {label: 'Agent', sub: 'Agency / BPO', icon: 'briefcase-account', color: '#3680E1', user: {account_type: 1, agency_name: 'Demo Agency', email: 'agent@demo.com', appRole: 'agent', app_role: 'agent', role: 'agency', _demo: true}},
+    {label: 'Broker', sub: 'Licensed Broker', icon: 'handshake-outline', color: '#9C27B0', user: {account_type: 2, agency_name: 'Demo Broker', email: 'broker@demo.com', appRole: 'broker', app_role: 'broker', role: 'broker', _demo: true}},
+    {label: 'Household', sub: 'Home Employer', icon: 'home-heart', color: '#E91E63', user: {account_type: 4, agency_name: 'Demo Household', email: 'household@demo.com', appRole: 'household', app_role: 'household', role: 'user', _demo: true}},
   ];
+
+  const enterDemo = (user) => {
+    setModal({
+      visible: true,
+      fail: true,
+      title: 'Demo has no API token',
+      message:
+        'Quick Demo opens the UI only — it cannot submit household requests to Party (no JWT). Sign in with your real phone + password above, then try Submit again.',
+    });
+    // Still allow browsing UI if they insist — but mark demo so submit can block clearly
+    login({...user, _demo: true});
+  };
 
   return (
     <KeyboardAvoidingView
@@ -172,6 +184,31 @@ export default function LogIn({navigation}) {
           </View>
         </View>
 
+<<<<<<< HEAD
+=======
+        <View style={s.divRow}>
+          <View style={s.div} />
+          <Text style={s.divText}>Quick Demo Access</Text>
+          <View style={s.div} />
+        </View>
+
+        <View style={s.roleRow}>
+          {DEMO_ROLES.map((r, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[s.roleCard, {borderTopColor: r.color, borderTopWidth: 3}]}
+              onPress={() => enterDemo(r.user)}
+              activeOpacity={0.85}>
+              <View style={[s.roleIcon, {backgroundColor: r.color + '18'}]}>
+                <MaterialCommunityIcons name={r.icon} size={24} color={r.color} />
+              </View>
+              <Text style={[s.roleLabel, {color: r.color}]}>{r.label}</Text>
+              <Text style={s.roleSub}>{r.sub}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+>>>>>>> origin/broker-role-and-party-wire
         <Text style={s.footer}>
           Besew Platform · Licensed Brokers · Verified Workers
         </Text>

@@ -48,7 +48,11 @@ export default function RequestDetails({navigation, route}) {
     return (
       <View style={s.center}>
         <Text style={s.empty}>Request not found</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <Text style={{color: color.primary, fontFamily: 'Nunito-Bold'}}>Go back</Text>
         </TouchableOpacity>
       </View>
@@ -63,7 +67,12 @@ export default function RequestDetails({navigation, route}) {
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
       <View style={s.header}>
-        <TouchableOpacity style={s.hBack} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={s.hBack}
+          onPress={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.getParent()?.navigate?.('hh-home');
+          }}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>
