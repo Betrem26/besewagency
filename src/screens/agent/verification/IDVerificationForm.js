@@ -25,6 +25,7 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
+import {updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
 
 const ID_TYPES = [
   {id: 1, name: 'National ID'},
@@ -115,17 +116,15 @@ export default function IDVerificationForm({candidateId, candidateName, navigati
     if (!validate()) return;
     setIsLoading(true);
     try {
-      // Simulate API verification delay
       await new Promise(r => setTimeout(r, 1200));
 
-      // Determine what's verified based on form completeness
       const national_id_verified = !!form.id_number && !!form.id_type && !!form.id_front_photo;
       const address_verified     = !!form.region && !!form.woreda && !!form.kebele;
 
+      // 1. Update local TrustScoreContext
       await updateScoreData(candidateId || 'demo', {
         national_id_verified,
         address_verified,
-        // Save raw data for display
         id_number:       form.id_number,
         full_name:       form.full_name,
         date_of_birth:   form.date_of_birth,
@@ -137,6 +136,13 @@ export default function IDVerificationForm({candidateId, candidateName, navigati
         id_woreda:       form.woreda,
         id_kebele:       form.kebele,
       });
+
+      // 2. Sync verified status to party-service (best effort)
+      if (candidateId && national_id_verified) {
+        updateDomesticWorkerProfile(candidateId, {
+          id_verified: true,
+        }).catch(() => {});
+      }
 
       setModal({
         visible: true,

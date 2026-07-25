@@ -1,5 +1,5 @@
 import { View, Text, TextInput, Pressable, TouchableOpacity } from 'react-native';
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { color, textStyles } from '../../styles/Styles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { PreferenceContext } from '../../Hooks/useContext/Preference';
@@ -37,9 +37,12 @@ const CustomTextInput = ({
 }) => {
   const {translate} = useContext(PreferenceContext);
   const [localValue, setLocalValue] = useState(input ?? '');
+  const isFocused = useRef(false);
 
+  // Only sync from parent when the field is not focused — avoids resetting
+  // mid-typing when parent state updates one render behind the keystroke.
   useEffect(() => {
-    if (input !== undefined && input !== localValue) {
+    if (!isFocused.current && input !== undefined && input !== localValue) {
       setLocalValue(input ?? '');
     }
   }, [input]);
@@ -47,6 +50,16 @@ const CustomTextInput = ({
   const handleTextChange = value => {
     setLocalValue(value);
     setInput?.(value);
+  };
+
+  const onFocus = e => {
+    isFocused.current = true;
+    handleFocus?.(e);
+  };
+
+  const onBlur = e => {
+    isFocused.current = false;
+    handleBlur?.(e);
   };
 
   return (
@@ -125,8 +138,8 @@ const CustomTextInput = ({
           placeholderTextColor={color.outline}
           color={color.black}
           onChangeText={handleTextChange}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
+          onFocus={onFocus}
+          onBlur={onBlur}
           keyboardType={keyboardType}
           multiline={multiline}
           autoCapitalize={autoCapitalize}

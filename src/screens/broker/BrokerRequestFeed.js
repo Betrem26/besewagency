@@ -37,7 +37,10 @@ export default function BrokerRequestFeed({navigation}) {
   const [myWorkers, setMyWorkers]   = useState([]);
 
   useEffect(() => {
-    fetchBrokerRequests().catch(() => loadRequests(brokerId));
+    // Load requests filtered by broker's city if available
+    const brokerCity = userInfo?.city || userInfo?.region || '';
+    fetchBrokerRequests(brokerCity ? {location: brokerCity} : {})
+      .catch(() => loadRequests(brokerId));
     // Load real workers for candidate matching
     getBrokerWorkers().then(data => {
       const list = Array.isArray(data) ? data : data?.data || [];
@@ -85,28 +88,73 @@ export default function BrokerRequestFeed({navigation}) {
     }
     setLoading(true);
     try {
-      const proposalDto = {
-        reference_code:     candidate.party_id || candidate._id || candidate.id,
-        experience_summary: `${candidate.experience_years || 0} years experience`,
-        trust_score:        candidate.trust_score || 0,
-        trust_tier:         candidate.trust_tier || 'probation',
-        id_verified:        candidate.id_verified || false,
-        health_verified:    candidate.health_verified || false,
-        tb_tested:          candidate.tb_tested || candidate.health_verified || false,
-        languages:          Array.isArray(candidate.languages) ? candidate.languages.join(', ') : (candidate.languages || 'Amharic'),
-        proposed_salary:    `${proposedSalary} ETB/month`,
-        proposed_start_date:'Within 7 days',
-        agent_note:         note,
+      const workerPartyId   = candidate.party_id || candidate._id || candidate.id || '';
+      const brokerCompanyId = userInfo?.company_id || userInfo?.companyId || userInfo?.party_id || brokerId;
+      const householdId     = selected.household_id || selected.household_party_id || '';
+      const householdCompId = selected.household_company_id || householdId;
+      const salary          = Number(proposedSalary) || 0;
+      const commission      = Math.round(salary * 0.10);
+
+      // Build full assignment DTO — all required fields
+      const assignmentDto = {
+        worker_party_id:          workerPartyId,
+        household_party_id:       householdId,
+        // company IDs: use party_id as fallback (valid non-empty string)
+        household_company_id:     householdCompId || householdId,
+        broker_party_id:          brokerId,
+        broker_company_id:        brokerCompanyId,
+        services:                 candidate.offered_services || selected.required_services || [],
+        employment_type:          selected.employment_type || candidate.employment_type || 'full-time',
+        salary,
+        salary_currency:          'ETB',
+        schedule:                 selected.schedule || '',
+        start_date:               new Date().toISOString(),
+        broker_commission_amount: commission,
+        accommodation_provided:   selected.accommodation_provided || false,
+        meals_provided:           selected.meals_provided || false,
+        worker_request_id:        selected.id,
       };
-      if (typeof sendProposalServer === 'function') {
-        await sendProposalServer(selected.id, proposalDto);
-      }
-      await sendProposal(selected.id, proposalDto);
+
+      // Step 1: update worker-request to point to the real worker
+      await claimRequestServer(selected.id, brokerId, brokerName);
+
+      // Step 2: create formal assignment record in job-service
+      await sendProposalServer(selected.id, assignmentDto);
+
+      // Step 3: update local state + push to household (anonymized proposal)
+      // Use actual worker verification data from their profile
+      await sendProposal(selected.id, {
+        ...assignmentDto,
+        // Anonymized fields — household sees these only
+        reference_code:         workerPartyId,
+        experience_summary:     `${candidate.experience_years || 0} years experience · ${(candidate.offered_services || []).join(', ')}`,
+        trust_score:            candidate.trust_score  || 0,
+        trust_tier:             candidate.trust_tier   || 'probation',
+        id_verified:            candidate.id_verified  || false,
+        health_verified:        candidate.health_verified || false,
+        tb_tested:              candidate.health_verified || false,
+        background_checked:     candidate.background_checked || false,
+        languages:              Array.isArray(candidate.languages)
+                                  ? candidate.languages.join(', ')
+                                  : (candidate.languages || 'Amharic'),
+        proposed_salary:        `${salary.toLocaleString()} ETB/month`,
+        proposed_salary_amount: salary,
+        proposed_start_date:    'Within 7 days',
+        agent_note:             note,
+        candidate_party_id:     workerPartyId,
+        // Pass IDs so sendProposal's best-effort server call works
+        worker_party_id:        workerPartyId,
+        household_party_id:     householdId,
+        broker_party_id:        brokerId,
+        broker_company_id:      brokerCompanyId,
+        household_company_id:   householdCompId || householdId,
+      });
+
       setModal({visible:true,fail:false,
         title:'Proposal Sent!',
-        message:`Anonymized proposal sent to household. Commission: ${Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB (10% first month).`});
-    } catch {
-      setModal({visible:true,fail:true,title:'Error',message:'Could not send proposal.'});
+        message:`Worker matched to household. Your commission: ${commission.toLocaleString()} ETB (10% first month).`});
+    } catch (e) {
+      setModal({visible:true,fail:true,title:'Error',message:e?.message || 'Could not send proposal. Check your connection.'});
     } finally { setLoading(false); }
   };
 
@@ -271,8 +319,11 @@ export default function BrokerRequestFeed({navigation}) {
           <View style={[styles.card,{alignItems:'center',padding:40}]}>
             <MaterialCommunityIcons name="inbox-outline" size={48} color={color.outline}/>
             <Text style={[textStyles.text_regular_gray,{marginTop:12,textAlign:'center',fontSize:scale(13)}]}>
-              {activeTab==='open' ? 'No open placement requests yet. Pull to refresh.' :
-               activeTab==='claimed' ? 'No requests claimed yet.' : 'No completed placements yet.'}
+              {activeTab==='open'
+                ? 'No open household requests in your area yet.\n\nHouseholds post requests from the app. You will see them here and can claim them to match a worker.'
+                : activeTab==='claimed'
+                  ? 'No requests claimed yet. Go to Open Requests and tap "Claim & Find Worker" to start matching.'
+                  : 'No completed placements yet.'}
             </Text>
           </View>
         ) : (

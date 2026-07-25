@@ -24,7 +24,7 @@ import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustScoreContext';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
-import {getAssignmentsByWorker, updateWorkerAvailability} from '../../../services/BrokerApiService';
+import {getAssignmentsByWorker, updateWorkerAvailability, updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
 import {getProposalCoverageItems} from './proposalCoverage';
 
 const TIER_COLORS = {Gold: '#FFD700', Silver: '#A8A9AD', Bronze: '#CD7F32', Probation: '#F44336'};
@@ -33,7 +33,7 @@ const TIER_BG     = {Gold: '#FFF9E6', Silver: '#F5F5F5', Bronze: '#FBF0E6', Prob
 export default function WorkerProfile({navigation, route}) {
   const {worker: workerParam} = route.params || {};
   const {userInfo} = useContext(AuthContext);
-  const {getScore, loadScoreData, getScoreData} = useContext(TrustScoreContext);
+  const {getScore, loadScoreData, getScoreData, updateScoreData} = useContext(TrustScoreContext);
 
   const [worker, setWorker]         = useState(workerParam || {});
   const [assignments, setAssignments] = useState([]);
@@ -47,25 +47,49 @@ export default function WorkerProfile({navigation, route}) {
   const tierColor       = TIER_COLORS[tierLabel] || color.outline;
   const tierBg          = TIER_BG[tierLabel]    || '#F5F5F5';
 
-  const scoreResult = getScore(workerPartyId || 'demo');
+  const scoreResult = getScore(workerPartyId || 'unknown');
   const {total, breakdown} = scoreResult;
-  const scoreData = getScoreData(workerPartyId || 'demo');
+  const scoreData = getScoreData(workerPartyId || 'unknown');
 
   const load = useCallback(async () => {
-    if (workerPartyId) {
-      loadScoreData(workerPartyId);
-      setLoadingAssign(true);
-      try {
-        const data = await getAssignmentsByWorker(workerPartyId);
-        const list = Array.isArray(data) ? data : data?.assignments || data?.data || [];
-        setAssignments(list);
-      } catch (_) {
-        setAssignments([]);
-      } finally {
-        setLoadingAssign(false);
+    if (!workerPartyId) return;
+
+    // Sync trust score flags from the worker object into TrustScoreContext
+    updateScoreData(workerPartyId, {
+      national_id_verified:  worker.id_verified       || false,
+      medical_cert_valid:    worker.health_verified    || false,
+      tb_test_negative:      worker.tb_result === 'Negative' || false,
+      criminal_record_clean: worker.background_checked || false,
+      avg_rating:            worker.average_rating     || 0,
+      completion_rate:       worker.completed_assignments > 0 ? 80 : 0,
+    });
+
+    loadScoreData(workerPartyId);
+
+    setLoadingAssign(true);
+    try {
+      const data = await getAssignmentsByWorker(workerPartyId);
+      const list = Array.isArray(data) ? data : data?.assignments || data?.data || [];
+      setAssignments(list);
+
+      // After loading assignments, recalculate trust score and push to party-service
+      // so the worker's profile stays up-to-date
+      const {total: newTotal} = getScore(workerPartyId);
+      if (newTotal > 0 && newTotal !== worker.trust_score) {
+        updateDomesticWorkerProfile(workerPartyId, {
+          trust_score: newTotal,
+          trust_tier:
+            newTotal >= 85 ? 'gold' :
+            newTotal >= 70 ? 'silver' :
+            newTotal >= 55 ? 'bronze' : 'probation',
+        }).catch(() => {}); // best-effort
       }
+    } catch (_) {
+      setAssignments([]);
+    } finally {
+      setLoadingAssign(false);
     }
-  }, [workerPartyId]);
+  }, [workerPartyId, worker]);
 
   useEffect(() => { load(); }, [load]);
 

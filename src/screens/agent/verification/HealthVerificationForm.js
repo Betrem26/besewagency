@@ -25,6 +25,7 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
+import {updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
 
 const HEALTH_STATUS = [
   {id: 1, name: 'Fit for Work'},
@@ -123,30 +124,36 @@ export default function HealthVerificationForm({candidateId, candidateName}) {
     try {
       await new Promise(r => setTimeout(r, 1000));
 
-      const medical_cert_valid  = !!form.medical_cert_photo && form.health_status?.name === 'Fit for Work';
-      const tb_test_negative    = form.tb_result?.name === 'Negative';
-      const additional_tests_done =
-        form.hiv_tested?.name === 'Yes' || form.hepatitis_tested?.name === 'Yes';
-      const first_aid_certified = !!form.first_aid_cert_photo || form.first_aid_certified;
+      const medical_cert_valid    = !!form.medical_cert_photo && form.health_status?.name === 'Fit for Work';
+      const tb_test_negative      = form.tb_result?.name === 'Negative';
+      const additional_tests_done = form.hiv_tested?.name === 'Yes' || form.hepatitis_tested?.name === 'Yes';
+      const first_aid_certified   = !!form.first_aid_cert_photo || form.first_aid_certified;
 
+      // 1. Update local TrustScoreContext
       await updateScoreData(candidateId || 'demo', {
         medical_cert_valid,
         tb_test_negative,
         additional_tests_done,
         first_aid_certified,
-        // raw data
-        medical_cert_photo:  form.medical_cert_photo,
-        medical_cert_date:   form.medical_cert_date,
-        medical_cert_expiry: form.medical_cert_expiry,
-        health_status:       form.health_status?.name,
-        clinic_name:         form.clinic_name,
-        clinic_type:         form.clinic_type?.name,
-        doctor_name:         form.doctor_name,
-        tb_test_date:        form.tb_test_date,
-        tb_test_photo:       form.tb_test_photo,
+        medical_cert_photo:   form.medical_cert_photo,
+        medical_cert_date:    form.medical_cert_date,
+        medical_cert_expiry:  form.medical_cert_expiry,
+        health_status:        form.health_status?.name,
+        clinic_name:          form.clinic_name,
+        clinic_type:          form.clinic_type?.name,
+        doctor_name:          form.doctor_name,
+        tb_test_date:         form.tb_test_date,
+        tb_test_photo:        form.tb_test_photo,
         first_aid_cert_photo: form.first_aid_cert_photo,
         first_aid_cert_date:  form.first_aid_cert_date,
       });
+
+      // 2. Sync health_verified flag to party-service (best effort)
+      if (candidateId && medical_cert_valid) {
+        updateDomesticWorkerProfile(candidateId, {
+          health_verified: true,
+        }).catch(() => {});
+      }
 
       setModal({
         visible: true,
