@@ -13,7 +13,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
+import CustomDropDown from '../../components/Input/CustomDropDown';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
   JobRequestContext,
@@ -23,6 +26,7 @@ import {
   EXPERIENCE_LEVELS,
   LANGUAGE_OPTIONS,
   ADDIS_SUBCITIES,
+  ETHIOPIA_REGIONS,
 } from '../../Hooks/useContext/JobRequestContext';
 
 const STEPS = ['Needs', 'Schedule', 'Budget', 'Location'];
@@ -106,7 +110,7 @@ export default function PostJobRequest({navigation}) {
     languages: [],
     experience_level: null,
     notes: '',
-    region: 'Addis Ababa',
+    region: '',
     subcity: null,
     woreda: '',
   });
@@ -184,7 +188,12 @@ export default function PostJobRequest({navigation}) {
       if (!form.experience_level) return 'Select minimum experience.';
     }
     if (step === 3) {
-      if (!form.subcity) return 'Select a sub-city.';
+      if (!form.region) return 'Select a region.';
+      if (form.region === 'Addis Ababa') {
+        if (!form.subcity) return 'Select a sub-city.';
+      } else if (!String(form.subcity || '').trim()) {
+        return 'Enter city / town.';
+      }
       if (!form.woreda.trim()) return 'Enter woreda / area.';
     }
     return null;
@@ -268,7 +277,13 @@ export default function PostJobRequest({navigation}) {
         region: form.region,
         subcity: form.subcity,
         woreda: form.woreda.trim(),
-        location_summary: `${form.subcity}, Woreda ${form.woreda.trim()}, Addis Ababa`,
+        location_summary: [
+          form.subcity,
+          form.woreda.trim() ? `Woreda ${form.woreda.trim()}` : null,
+          form.region,
+        ]
+          .filter(Boolean)
+          .join(', '),
       });
       Alert.alert(
         'Request submitted',
@@ -321,11 +336,15 @@ export default function PostJobRequest({navigation}) {
 
   return (
     <View style={st.root}>
-      <StatusBar backgroundColor="#fff" barStyle="dark-content" />
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
 
-      <View style={st.header}>
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={st.header}>
         <TouchableOpacity style={st.backBtn} onPress={goBack} hitSlop={10}>
-          <AntDesign name="arrowleft" size={20} color="#111827" />
+          <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={{flex: 1}}>
           <Text style={st.hTitle}>New worker request</Text>
@@ -334,10 +353,10 @@ export default function PostJobRequest({navigation}) {
           </Text>
         </View>
         <View style={st.badge}>
-          <MaterialCommunityIcons name="shield-check" size={12} color={color.primary} />
+          <MaterialCommunityIcons name="shield-check" size={12} color="#fff" />
           <Text style={st.badgeText}>Broker match</Text>
         </View>
-      </View>
+      </LinearGradient>
 
       <ProgressBar step={step} />
 
@@ -394,13 +413,15 @@ export default function PostJobRequest({navigation}) {
                       style={[st.roleCard, on && st.roleCardOn]}
                       onPress={() => toggleRole(role.name)}
                       activeOpacity={0.88}>
-                      <MaterialCommunityIcons
-                        name={role.icon}
-                        size={22}
-                        color={on ? color.primary : '#6B7280'}
-                      />
+                      <View style={[st.roleIconWell, on && st.roleIconWellOn]}>
+                        <MaterialCommunityIcons
+                          name={role.icon}
+                          size={20}
+                          color={on ? '#fff' : hh.primary}
+                        />
+                      </View>
                       <Text
-                        style={[st.roleName, on && {color: color.primary}]}
+                        style={[st.roleName, on && st.roleNameOn]}
                         numberOfLines={2}>
                         {role.name}
                       </Text>
@@ -566,29 +587,67 @@ export default function PostJobRequest({navigation}) {
               )}
 
               <Text style={st.groupLabel}>Region</Text>
-              <View style={st.lockedField}>
-                <MaterialCommunityIcons
-                  name="map-marker-outline"
-                  size={18}
-                  color="#9CA3AF"
+              <View style={{marginBottom: 8}}>
+                <CustomDropDown
+                  label={null}
+                  PlaceHolders="Select region"
+                  data={ETHIOPIA_REGIONS.map((name, id) => ({id: id + 1, name}))}
+                  currentSelected={form.region ? {name: form.region} : null}
+                  setSelected={item => {
+                    const next = item?.name || '';
+                    setForm(p => ({
+                      ...p,
+                      region: next,
+                      subcity: next === 'Addis Ababa' ? p.subcity : null,
+                    }));
+                  }}
+                  maxHeight={200}
+                  borderColor={hh.line}
                 />
-                <Text style={st.lockedText}>{form.region}</Text>
               </View>
 
-              <Text style={st.groupLabel}>Sub-city</Text>
-              <View style={st.chipRow}>
-                {ADDIS_SUBCITIES.map(sc => {
-                  const on = form.subcity === sc;
-                  return (
-                    <TouchableOpacity
-                      key={sc}
-                      style={[st.chip, on && st.chipOn]}
-                      onPress={() => set('subcity', sc)}>
-                      <Text style={[st.chipText, on && st.chipTextOn]}>{sc}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              {form.region === 'Addis Ababa' ? (
+                <>
+                  <Text style={st.groupLabel}>Sub-city</Text>
+                  <Text style={st.helper}>Select your area in Addis Ababa</Text>
+                  <View style={st.subcityGrid}>
+                    {ADDIS_SUBCITIES.map(sc => {
+                      const on = form.subcity === sc;
+                      return (
+                        <TouchableOpacity
+                          key={sc}
+                          style={[st.subcityTile, on && st.subcityTileOn]}
+                          onPress={() => set('subcity', sc)}
+                          activeOpacity={0.88}>
+                          <View style={[st.subcityDot, on && st.subcityDotOn]}>
+                            {on ? (
+                              <MaterialCommunityIcons name="check" size={12} color="#fff" />
+                            ) : null}
+                          </View>
+                          <Text
+                            style={[st.subcityText, on && st.subcityTextOn]}
+                            numberOfLines={2}>
+                            {sc}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={st.groupLabel}>City / town</Text>
+                  <View style={st.field}>
+                    <TextInput
+                      style={st.fieldInput}
+                      placeholder="e.g. Bahir Dar, Adama, Mekelle"
+                      placeholderTextColor="#9CA3AF"
+                      value={form.subcity || ''}
+                      onChangeText={v => set('subcity', v)}
+                    />
+                  </View>
+                </>
+              )}
 
               <Text style={st.groupLabel}>Woreda / area</Text>
               <View style={st.field}>
@@ -649,120 +708,125 @@ export default function PostJobRequest({navigation}) {
 }
 
 const st = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F3F5F9'},
+  root: {flex: 1, backgroundColor: hh.bg},
 
   header: {
-    backgroundColor: '#fff',
-    paddingTop: 48,
-    paddingBottom: 12,
+    paddingTop: 52,
+    paddingBottom: 16,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E8EE',
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#F3F4F6',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#111827'},
+  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
   hSub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: '#6B7280',
+    color: 'rgba(255,255,255,0.82)',
     marginTop: 1,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: color.white_primary,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   badgeText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(10),
-    color: color.primary,
+    color: '#fff',
   },
 
   progressWrap: {
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 14,
+    paddingTop: 14,
+    paddingBottom: 6,
   },
   progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#E5E7EB',
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: hh.primaryWash,
     overflow: 'hidden',
     marginBottom: 12,
   },
-  progressFill: {height: '100%', backgroundColor: color.primary, borderRadius: 2},
+  progressFill: {height: '100%', backgroundColor: hh.primary, borderRadius: 3},
   stepRow: {flexDirection: 'row'},
   stepCol: {flex: 1, alignItems: 'center'},
   stepDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#E5E7EB',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: hh.primaryWash,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
-  stepDotDone: {backgroundColor: '#22C55E'},
-  stepDotActive: {backgroundColor: color.primary},
-  stepNum: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: '#6B7280'},
-  stepLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(9), color: '#9CA3AF'},
-  stepLabelActive: {color: color.primary, fontFamily: 'Nunito-Bold'},
-  stepLabelDone: {color: '#16A34A'},
+  stepDotDone: {backgroundColor: hh.success},
+  stepDotActive: {backgroundColor: hh.primary},
+  stepNum: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: hh.muted},
+  stepLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(9), color: hh.faint},
+  stepLabelActive: {color: hh.primary, fontFamily: 'Nunito-Bold'},
+  stepLabelDone: {color: hh.success},
 
   scroll: {padding: 16, paddingBottom: 24},
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: hh.card,
+    borderRadius: 22,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#EBEDF2',
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
-  title: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#111827'},
+  title: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(20),
+    color: hh.ink,
+    letterSpacing: 0.2,
+  },
   subtitle: {
     fontFamily: 'Kanit-Regular',
-    fontSize: scale(12),
-    color: '#6B7280',
-    marginTop: 4,
-    marginBottom: 14,
-    lineHeight: 18,
+    fontSize: scale(13),
+    color: hh.muted,
+    marginTop: 6,
+    marginBottom: 16,
+    lineHeight: 20,
   },
   groupLabel: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(12),
-    color: '#374151',
+    color: hh.inkSoft,
     marginBottom: 8,
     marginTop: 6,
   },
   helper: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: '#9CA3AF',
+    color: hh.faint,
     marginBottom: 8,
     lineHeight: 16,
   },
 
   selectedBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
+    backgroundColor: hh.cardMuted,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: hh.line,
   },
   selectedHead: {
     flexDirection: 'row',
@@ -773,23 +837,23 @@ const st = StyleSheet.create({
   selectedTitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(12),
-    color: '#111827',
+    color: hh.ink,
   },
   clearAll: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(11),
-    color: color.primary,
+    color: hh.primary,
   },
   tagRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: color.primary,
-    borderRadius: 8,
-    paddingLeft: 10,
+    backgroundColor: hh.primary,
+    borderRadius: 999,
+    paddingLeft: 12,
     paddingRight: 6,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   tagText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#fff'},
   tagX: {
@@ -804,67 +868,88 @@ const st = StyleSheet.create({
   roleGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 14,
   },
   roleCard: {
-    width: '31.5%',
-    minHeight: 88,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 12,
-    padding: 10,
+    width: '48%',
+    minHeight: 64,
+    backgroundColor: hh.card,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingRight: 28,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: hh.line,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    ...hhShadow.card,
+  },
+  roleCardOn: {
+    borderColor: hh.primary,
+    backgroundColor: hh.primarySoft,
+    shadowColor: hh.primary,
+    shadowOpacity: 0.14,
+  },
+  roleIconWell: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: hh.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roleCardOn: {
-    borderColor: color.primary,
-    backgroundColor: color.white_primary,
+  roleIconWellOn: {
+    backgroundColor: hh.primary,
   },
   roleName: {
+    flex: 1,
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(11),
-    color: '#374151',
-    textAlign: 'center',
-    marginTop: 6,
+    fontSize: scale(12),
+    color: hh.inkSoft,
+    lineHeight: scale(16),
+  },
+  roleNameOn: {
+    color: hh.primaryDeep,
   },
   miniCheck: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
+    top: 8,
+    right: 8,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: hh.line,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   miniCheckOn: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
+    backgroundColor: hh.primary,
+    borderColor: hh.primary,
   },
 
   addRow: {flexDirection: 'row', gap: 8, marginBottom: 6},
   addInput: {
     flex: 1,
-    height: 46,
-    borderRadius: 12,
+    height: 48,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
-    paddingHorizontal: 12,
+    borderColor: hh.line,
+    backgroundColor: hh.cardMuted,
+    paddingHorizontal: 14,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(13),
-    color: '#111827',
+    color: hh.ink,
   },
   addBtn: {
-    height: 46,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: color.primary,
+    height: 48,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: hh.primary,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -874,28 +959,28 @@ const st = StyleSheet.create({
   selectRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: hh.line,
     backgroundColor: '#fff',
     marginBottom: 8,
   },
   selectRowOn: {
-    borderColor: color.primary,
-    backgroundColor: color.white_primary,
+    borderColor: hh.primary,
+    backgroundColor: hh.primarySoft,
   },
   selectTitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(13),
-    color: '#111827',
+    color: hh.ink,
   },
   selectSub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: '#6B7280',
+    color: hh.muted,
     marginTop: 1,
   },
   check: {
@@ -903,139 +988,193 @@ const st = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: '#D1D5DB',
+    borderColor: hh.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkOn: {backgroundColor: color.primary, borderColor: color.primary},
+  checkOn: {backgroundColor: hh.primary, borderColor: hh.primary},
 
   weekRow: {flexDirection: 'row', justifyContent: 'space-between'},
   dayBtn: {
     width: 40,
     height: 40,
-    borderRadius: 10,
-    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    backgroundColor: hh.cardMuted,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: hh.line,
   },
-  dayBtnOn: {backgroundColor: color.primary, borderColor: color.primary},
-  dayText: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: '#4B5563'},
+  dayBtnOn: {backgroundColor: hh.primary, borderColor: hh.primary},
+  dayText: {fontFamily: 'Nunito-Bold', fontSize: scale(10), color: hh.inkSoft},
   dayTextOn: {color: '#fff'},
 
   salaryBox: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 14,
+    backgroundColor: hh.cardMuted,
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    borderColor: hh.line,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     marginBottom: 12,
   },
   salaryCurrency: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(11),
-    color: color.primary,
+    color: hh.primary,
   },
   salaryInput: {
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(28),
-    color: '#111827',
+    fontSize: scale(30),
+    color: hh.ink,
     padding: 0,
   },
   salaryHint: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: '#6B7280',
+    color: hh.muted,
     marginTop: 2,
   },
 
   chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6},
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: hh.cardMuted,
+    borderWidth: 1.5,
+    borderColor: hh.line,
   },
-  chipOn: {backgroundColor: color.primary, borderColor: color.primary},
+  chipOn: {backgroundColor: hh.primary, borderColor: hh.primary},
   chipText: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    color: '#374151',
+    color: hh.inkSoft,
   },
   chipTextOn: {color: '#fff', fontFamily: 'Nunito-Bold'},
 
-  notes: {
-    minHeight: 88,
-    borderRadius: 12,
+  subcityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
+  },
+  subcityTile: {
+    width: '48.5%',
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: hh.cardMuted,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
-    padding: 12,
+    borderColor: hh.line,
+  },
+  subcityTileOn: {
+    backgroundColor: hh.primarySoft,
+    borderColor: hh.primary,
+  },
+  subcityDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: hh.line,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subcityDotOn: {
+    backgroundColor: hh.primary,
+    borderColor: hh.primary,
+  },
+  subcityText: {
+    flex: 1,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.inkSoft,
+    lineHeight: 15,
+  },
+  subcityTextOn: {
+    color: hh.primaryDeep,
+    fontFamily: 'Nunito-Bold',
+  },
+
+  notes: {
+    minHeight: 92,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: hh.line,
+    backgroundColor: hh.cardMuted,
+    padding: 14,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(13),
-    color: '#111827',
+    color: hh.ink,
   },
 
   reviewNeeds: {
-    backgroundColor: color.white_primary,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
+    backgroundColor: hh.primarySoft,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
   reviewNeedsText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(13),
-    color: color.primary,
+    color: hh.primary,
   },
 
   lockedField: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    backgroundColor: hh.cardMuted,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     marginBottom: 10,
   },
   lockedText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(13),
-    color: '#374151',
+    color: hh.inkSoft,
   },
   field: {
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
-    backgroundColor: '#F9FAFB',
-    paddingHorizontal: 12,
+    borderColor: hh.line,
+    borderRadius: 14,
+    backgroundColor: hh.cardMuted,
+    paddingHorizontal: 14,
     marginBottom: 10,
   },
   fieldInput: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(13),
-    color: '#111827',
-    paddingVertical: 12,
+    color: hh.ink,
+    paddingVertical: 13,
   },
 
   infoBanner: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: color.white_primary,
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: hh.primarySoft,
+    borderRadius: 14,
+    padding: 14,
     marginTop: 8,
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
   infoText: {
     flex: 1,
     fontFamily: 'Kanit-Regular',
-    fontSize: scale(11),
-    color: '#374151',
-    lineHeight: 16,
+    fontSize: scale(12),
+    color: hh.primaryDeep,
+    lineHeight: 18,
   },
 
   footer: {
@@ -1043,35 +1182,37 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 18,
-    backgroundColor: '#fff',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E5E7EB',
+    backgroundColor: hh.card,
+    borderTopWidth: 1,
+    borderTopColor: hh.lineSoft,
   },
   secondaryBtn: {
     width: 96,
-    height: 48,
-    borderRadius: 12,
+    height: 50,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: hh.line,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: hh.cardMuted,
   },
   secondaryText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(13),
-    color: '#374151',
+    color: hh.inkSoft,
   },
   primaryBtn: {
     flex: 1,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: color.primary,
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: hh.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    ...hhShadow.glow,
   },
   primaryText: {
     fontFamily: 'Nunito-Bold',

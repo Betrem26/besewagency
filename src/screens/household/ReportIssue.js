@@ -144,7 +144,7 @@ export default function ReportIssue({navigation, route}) {
               key={level}
               style={[s.sev, severity === level && s.sevOn]}
               onPress={() => setSeverity(level)}>
-              <Text style={[s.sevText, severity === level && {color: '#fff'}]}>
+              <Text style={[s.sevText, severity === level && s.sevTextOn]}>
                 {level}
               </Text>
             </TouchableOpacity>
@@ -175,46 +175,54 @@ export default function ReportIssue({navigation, route}) {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
+  root: {flex: 1, backgroundColor: '#F0F4FA'},
   header: {
-    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 16,
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 20,
+    paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
   hBack: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
+  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#fff', letterSpacing: 0.2},
+  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.82)', marginTop: 2},
   scroll: {padding: 16, paddingBottom: 40},
   info: {
-    flexDirection: 'row', gap: 8, backgroundColor: color.white_primary,
-    borderRadius: 12, padding: 12, marginBottom: 16,
+    flexDirection: 'row', gap: 8, backgroundColor: '#E3EFFB',
+    borderRadius: 14, padding: 14, marginBottom: 16,
+    borderWidth: 1, borderColor: '#CDDFF7',
   },
-  infoText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#374151', lineHeight: 16},
-  label: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827', marginBottom: 8},
+  infoText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#1E5BB8', lineHeight: 16},
+  label: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#0F172A', marginBottom: 8},
   grid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16},
   cat: {
-    width: '47%', backgroundColor: '#fff', borderRadius: 12, padding: 12,
-    borderWidth: 1.5, borderColor: '#E5E7EB', alignItems: 'center', gap: 6,
+    width: '47%', backgroundColor: '#fff', borderRadius: 16, padding: 12,
+    borderWidth: 1.5, borderColor: '#E2E8F0', alignItems: 'center', gap: 6,
+    shadowColor: '#1E3A5F', shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  catOn: {borderColor: color.primary, backgroundColor: color.white_primary},
-  catText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#374151', textAlign: 'center'},
+  catOn: {borderColor: color.primary, backgroundColor: '#E3EFFB'},
+  catText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#334155', textAlign: 'center'},
   sevRow: {flexDirection: 'row', gap: 8, marginBottom: 16},
   sev: {
-    flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: '#F3F4F6', alignItems: 'center',
+    flex: 1, paddingVertical: 10, borderRadius: 999, backgroundColor: '#F8FAFC',
+    alignItems: 'center', borderWidth: 1.5, borderColor: '#E2E8F0',
   },
-  sevOn: {backgroundColor: color.primary},
-  sevText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#374151', textTransform: 'capitalize'},
+  sevOn: {backgroundColor: '#E3EFFB', borderColor: color.primary},
+  sevText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#334155', textTransform: 'capitalize'},
+  sevTextOn: {color: color.primary},
   area: {
-    minHeight: 120, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5,
-    borderColor: '#E5E7EB', padding: 12, fontFamily: 'Kanit-Regular', fontSize: scale(13),
-    color: '#111827', textAlignVertical: 'top',
+    minHeight: 120, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1.5,
+    borderColor: '#E2E8F0', padding: 14, fontFamily: 'Kanit-Regular', fontSize: scale(13),
+    color: '#0F172A', textAlignVertical: 'top',
   },
-  counter: {alignSelf: 'flex-end', fontFamily: 'Kanit-Regular', fontSize: scale(10), color: '#9CA3AF', marginTop: 4},
+  counter: {alignSelf: 'flex-end', fontFamily: 'Kanit-Regular', fontSize: scale(10), color: '#94A3B8', marginTop: 4},
   submit: {
     marginTop: 18, backgroundColor: color.primary, borderRadius: 14,
-    paddingVertical: 14, alignItems: 'center',
+    paddingVertical: 15, alignItems: 'center',
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.28, shadowRadius: 10, elevation: 5,
   },
   submitText: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#fff'},
 });

@@ -3,12 +3,13 @@
  * Based on proposal: 5% platform fee + 10% broker (1st month only) = 15% total vs 30-40%
  */
 import React, {useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, StatusBar} from 'react-native';
 import {color, textStyles} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import TransparentNav from '../../components/TopNavigation/TransparentNav/TransparentNav';
+import LinearGradient from 'react-native-linear-gradient';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import TrustScoreBar from '../../components/TrustScore/TrustScoreBar';
 
 // Demo active workers — 3,000 ETB/month avg from proposal example
@@ -27,9 +28,9 @@ const PAYMENT_HISTORY = [
 ];
 
 const STATUS_CONFIG = {
-  paid:    {color:color.green,  bg:color.light_green,  label:'Paid'},
-  pending: {color:'#FF9800',   bg:'#FFF3E0',            label:'Pending'},
-  overdue: {color:color.red,   bg:color.light_red,      label:'Overdue'},
+  paid:    {color: '#00A36C', bg: '#E6F7F0', label: 'Paid'},
+  pending: {color: '#D97706', bg: '#FFF7E6', label: 'Pending'},
+  overdue: {color: color.red, bg: '#FEECEC', label: 'Overdue'},
 };
 
 export default function HouseholdPaymentsScreen({navigation, route}) {
@@ -52,15 +53,25 @@ export default function HouseholdPaymentsScreen({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back={false} title="payments" />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={styles.header}>
+        <Text style={styles.hTitle}>Payments</Text>
+        <Text style={styles.hSub}>
+          Salary, platform fee, and broker commission
+        </Text>
+      </LinearGradient>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
         {/* ── Overview Cards ── */}
         <View style={styles.overviewRow}>
           {[
-            {label:'Monthly Cost',   val:`${totalMonthly.toLocaleString()} ETB`, color:color.primary, icon:'cash-multiple'},
-            {label:'Paid',           val:`${paidThisMonth.toLocaleString()} ETB`, color:color.green,  icon:'check-circle'},
-            {label:'Pending',        val:`${pendingThisMonth.toLocaleString()} ETB`, color:'#FF9800', icon:'clock-outline'},
+            {label:'Monthly Cost',   val:`${totalMonthly.toLocaleString()} ETB`, color:hh.primary, icon:'cash-multiple'},
+            {label:'Paid',           val:`${paidThisMonth.toLocaleString()} ETB`, color:hh.success,  icon:'check-circle'},
+            {label:'Pending',        val:`${pendingThisMonth.toLocaleString()} ETB`, color:hh.warning, icon:'clock-outline'},
           ].map((card,i) => (
             <View key={i} style={[styles.overviewCard, {borderTopColor:card.color}]}>
               <MaterialCommunityIcons name={card.icon} size={20} color={card.color} />
@@ -145,7 +156,7 @@ export default function HouseholdPaymentsScreen({navigation, route}) {
           return (
             <View key={w.id} style={[styles.card, {marginBottom:10}]}>
               <View style={styles.workerHeader}>
-                <View style={[styles.workerAvatar, {backgroundColor:color.light_primary}]}>
+                <View style={[styles.workerAvatar, {backgroundColor: '#E3EFFB'}]}>
                   <MaterialCommunityIcons name="account" size={22} color={color.primary} />
                 </View>
                 <View style={{flex:1, marginLeft:10}}>
@@ -239,47 +250,125 @@ export default function HouseholdPaymentsScreen({navigation, route}) {
 }
 
 const SalaryTag = ({label, c}) => (
-  <View style={[{paddingHorizontal:7, paddingVertical:2, borderRadius:6, backgroundColor:c+'18'}]}>
-    <Text style={[{fontSize:scale(9), color:c, fontFamily:'Kanit-Regular'}]}>{label}</Text>
+  <View style={[styles.salaryTag, {backgroundColor: c + '18'}]}>
+    <Text style={[{fontSize: scale(9), color: c, fontFamily: 'Kanit-Regular'}]}>{label}</Text>
   </View>
 );
 
 const styles = StyleSheet.create({
-  container: {flex:1, backgroundColor:color.white},
-  scroll:    {padding:16, paddingBottom:40, backgroundColor:'#F4F6FB'},
-  overviewRow:  {flexDirection:'row', gap:8, marginBottom:14},
-  overviewCard: {
-    flex:1, backgroundColor:color.white, borderRadius:12, padding:10,
-    alignItems:'center', elevation:2, borderTopWidth:3,
+  container: {flex: 1, backgroundColor: hh.bg},
+  header: {
+    paddingTop: 52,
+    paddingBottom: 22,
+    paddingHorizontal: 18,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
-  card: {backgroundColor:color.white, borderRadius:14, padding:14, marginBottom:14, elevation:2},
-  breakdownRow: {flexDirection:'row', justifyContent:'space-between', marginBottom:6},
+  hTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(20),
+    color: '#fff',
+  },
+  hSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(12),
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 4,
+  },
+  scroll: {padding: 16, paddingBottom: 40},
+  overviewRow: {flexDirection: 'row', gap: 8, marginBottom: 14},
+  overviewCard: {
+    flex: 1,
+    backgroundColor: hh.card,
+    borderRadius: 16,
+    padding: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    borderTopWidth: 3,
+    ...hhShadow.card,
+  },
+  card: {
+    backgroundColor: hh.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
+  },
+  breakdownRow: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6},
   brokerNote: {
-    flexDirection:'row', alignItems:'flex-start',
-    backgroundColor:color.white_primary, borderRadius:8, padding:10, marginTop:10,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: hh.primarySoft,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
   savingsBadge: {
-    backgroundColor:color.green, borderRadius:10, padding:8,
-    alignItems:'center', marginTop:10,
+    backgroundColor: hh.success,
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    marginTop: 10,
   },
-  workerHeader:  {flexDirection:'row', alignItems:'center'},
-  workerAvatar:  {width:40, height:40, borderRadius:20, alignItems:'center', justifyContent:'center'},
-  salaryTagRow:  {flexDirection:'row', gap:6, marginTop:8, flexWrap:'wrap'},
+  workerHeader: {flexDirection: 'row', alignItems: 'center'},
+  workerAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  salaryTagRow: {flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap'},
+  salaryTag: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999},
   tabBar: {
-    flexDirection:'row', backgroundColor:color.white,
-    borderRadius:10, padding:4, marginBottom:10, elevation:1,
+    flexDirection: 'row',
+    backgroundColor: hh.card,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
   },
-  tab:       {flex:1, alignItems:'center', paddingVertical:7, borderRadius:8},
-  tabActive: {backgroundColor:color.light_primary},
+  tab: {flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999},
+  tabActive: {backgroundColor: hh.primarySoft},
   historyRow: {
-    flexDirection:'row', alignItems:'center',
-    backgroundColor:color.white, borderRadius:12, padding:12,
-    marginBottom:8, elevation:2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: hh.card,
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
-  historyIcon: {width:36, height:36, borderRadius:18, alignItems:'center', justifyContent:'center'},
-  statusChip: {paddingHorizontal:8, paddingVertical:2, borderRadius:6, marginTop:3},
+  historyIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginTop: 3,
+  },
   payNowBtn: {
-    flexDirection:'row', alignItems:'center', justifyContent:'center',
-    backgroundColor:color.primary, borderRadius:14, paddingVertical:14, marginTop:6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: hh.primary,
+    borderRadius: 14,
+    paddingVertical: 15,
+    marginTop: 6,
+    ...hhShadow.glow,
   },
 });

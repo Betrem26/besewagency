@@ -35,14 +35,14 @@ export const STATUS_META = {
 };
 
 export const JOB_TYPES = [
-  {id:1, name:'Housemaid / General Help'},
-  {id:2, name:'Nanny / Childcare'},
-  {id:3, name:'Cook / Chef'},
-  {id:4, name:'Elderly Care'},
-  {id:5, name:'Driver'},
-  {id:6, name:'Gardener'},
-  {id:7, name:'Security Guard'},
-  {id:8, name:'Cleaner'},
+  {id: 1, name: 'Housemaid', icon: 'broom'},
+  {id: 2, name: 'Nanny', icon: 'baby-face-outline'},
+  {id: 3, name: 'Cook', icon: 'chef-hat'},
+  {id: 4, name: 'Elderly Care', icon: 'human-cane'},
+  {id: 5, name: 'Driver', icon: 'car-outline'},
+  {id: 6, name: 'Gardener', icon: 'flower-outline'},
+  {id: 7, name: 'Security Guard', icon: 'shield-account-outline'},
+  {id: 8, name: 'Cleaner', icon: 'spray-bottle'},
 ];
 
 export const ARRANGEMENT_TYPES = [
@@ -72,7 +72,24 @@ export const ADDIS_SUBCITIES = [
   'Kirkos', 'Kolfe Keranio', 'Lideta', 'Nifas Silk-Lafto', 'Yeka',
 ];
 
+export const ETHIOPIA_REGIONS = [
+  'Addis Ababa',
+  'Amhara',
+  'Oromia',
+  'Tigray',
+  'Sidama',
+  'SNNPR',
+  'Somali',
+  'Afar',
+  'Benishangul-Gumuz',
+  'Gambela',
+  'Harari',
+  'Dire Dawa',
+];
+
 export const WORKING_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const CACHE_KEY = 'household_requests_cache';
 
 const generateRequestId = () =>
   `JR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
@@ -580,42 +597,42 @@ export const JobRequestProvider = ({children}) => {
   }, []);
 
   return (
-    <JobRequestContext.Provider value={{
-      postJobRequest,
-      submitJobRequest,
-      claimRequest,
-      sendProposal,
-      // server-backed variants
-      submitJobRequestServer,
-      fetchHouseholdRequestsServer,
-      fetchBrokerRequestsServer,
-      claimRequestServer,
-      sendProposalServer,
-      // high-level screen helpers
-      fetchHouseholdRequests,
-      fetchBrokerRequests,
-      loadBrokerRequests: fetchBrokerRequests,   // alias used by IncomingJobRequests
-      acceptProposal,
-      rejectProposal,
-      scheduleInterview,
-      updateRequestStatus,
-      getBrokerRequests,
-      getRequestById,
-      loadRequests,
-      getHouseholdRequests,
-      availableRequests,
-      claimedRequests: availableRequests.filter(   // subset used by IncomingJobRequests
-        r => r.status !== REQUEST_STATUS.PENDING
-      ),
-      REQUEST_STATUS,
-      STATUS_META,
-      JOB_TYPES,
-      ARRANGEMENT_TYPES,
-      EXPERIENCE_LEVELS,
-      LANGUAGE_OPTIONS,
-      ADDIS_SUBCITIES,
-      WORKING_DAYS,
-    }}>
+    <JobRequestContext.Provider
+      value={{
+        postJobRequest,
+        submitJobRequest,
+        claimRequest,
+        sendProposal,
+        submitJobRequestServer,
+        fetchHouseholdRequestsServer,
+        fetchBrokerRequestsServer,
+        claimRequestServer,
+        sendProposalServer,
+        fetchHouseholdRequests,
+        fetchBrokerRequests,
+        loadBrokerRequests: fetchBrokerRequests,
+        acceptProposal,
+        rejectProposal,
+        scheduleInterview,
+        updateRequestStatus,
+        getBrokerRequests,
+        getRequestById,
+        loadRequests,
+        getHouseholdRequests,
+        availableRequests,
+        claimedRequests: availableRequests.filter(
+          r => r.status !== REQUEST_STATUS.PENDING,
+        ),
+        REQUEST_STATUS,
+        STATUS_META,
+        JOB_TYPES,
+        ARRANGEMENT_TYPES,
+        EXPERIENCE_LEVELS,
+        LANGUAGE_OPTIONS,
+        ADDIS_SUBCITIES,
+        ETHIOPIA_REGIONS,
+        WORKING_DAYS,
+      }}>
       {children}
     </JobRequestContext.Provider>
   );

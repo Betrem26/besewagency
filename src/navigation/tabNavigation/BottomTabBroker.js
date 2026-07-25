@@ -1,5 +1,5 @@
 import React from 'react';
-import {View, Text, Dimensions, StyleSheet} from 'react-native';
+import {View, Text, StyleSheet} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {color, textStyles} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
@@ -14,7 +14,7 @@ import BrokerAccountStack     from '../stackNavigation/BrokerStack/tabs/BrokerAc
 
 const Tab = createBottomTabNavigator();
 const NavItem = ({icon, label, focused}) => (
-  <View style={s.item}>
+  <View style={s.item} pointerEvents="none">
     {icon}
     <Text style={[s.label, {color:focused?color.white:'rgba(255,255,255,0.6)'}]}>{label}</Text>
   </View>
@@ -56,6 +56,12 @@ export default function BottomTabBroker() {
 }
 
 const s = StyleSheet.create({
-  item:  {alignItems:'center',justifyContent:'center',width:Dimensions.get('window').width/5,paddingVertical:4},
-  label: {fontFamily:'Kanit-Regular',fontSize:scale(10),marginTop:2},
+  item: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 56,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  label: {fontFamily: 'Kanit-Regular', fontSize: scale(10), marginTop: 2},
 });

@@ -1,5 +1,5 @@
 /**
- * Phone OTP verify — used on Account/Profile after sign-in
+ * Phone OTP verify — Account/Profile after sign-in
  * Account API: POST /account/otp/send|resend|verify
  */
 import React, {useContext, useEffect, useRef, useState} from 'react';
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 
 const normalizeEt = phone => {
@@ -29,10 +29,12 @@ export default function PhoneOtpVerify({
   phone,
   title = 'Verify phone',
   onVerified,
+  compact = false,
 }) {
   const {sendOTP, verifyOTP, resendOTP} = useContext(AuthContext);
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [sent, setSent] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -61,7 +63,7 @@ export default function PhoneOtpVerify({
       setSent(true);
       setResendIn(60);
       setFail(false);
-      setMessage(`OTP sent to ${phonenumber}`);
+      setMessage(`Code sent to ${phonenumber}`);
     } else {
       setFail(true);
       setMessage(res.message || 'Could not send OTP');
@@ -76,7 +78,7 @@ export default function PhoneOtpVerify({
     if (res.success) {
       setResendIn(60);
       setFail(false);
-      setMessage('A new OTP was sent.');
+      setMessage('A new code was sent.');
     } else {
       setFail(true);
       setMessage(res.message || 'Could not resend OTP');
@@ -95,6 +97,7 @@ export default function PhoneOtpVerify({
     setLoading(false);
     if (res.success) {
       setFail(false);
+      setVerified(true);
       setMessage('Phone verified successfully.');
       onVerified?.(phonenumber);
     } else {
@@ -111,20 +114,38 @@ export default function PhoneOtpVerify({
     if (!v && i > 0) refs[i - 1].current?.focus();
   };
 
+  if (verified) {
+    return (
+      <View style={[s.card, compact && s.cardCompact]}>
+        <View style={s.verifiedRow}>
+          <View style={s.verifiedIcon}>
+            <MaterialCommunityIcons name="check-decagram" size={22} color={hh.success} />
+          </View>
+          <View style={{flex: 1}}>
+            <Text style={s.verifiedTitle}>Phone verified</Text>
+            <Text style={s.verifiedSub}>{phonenumber}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <View style={s.card}>
+    <View style={[s.card, compact && s.cardCompact]}>
       <View style={s.head}>
-        <MaterialCommunityIcons
-          name="message-lock-outline"
-          size={22}
-          color={color.primary}
-        />
-        <View style={{flex: 1, marginLeft: 10}}>
+        <View style={s.iconWell}>
+          <MaterialCommunityIcons
+            name="shield-key-outline"
+            size={20}
+            color={hh.primary}
+          />
+        </View>
+        <View style={{flex: 1}}>
           <Text style={s.title}>{title}</Text>
           <Text style={s.sub}>
             {phonenumber
-              ? `Verify ${phonenumber} with a one-time code`
-              : 'Save your phone number, then request an OTP'}
+              ? `We'll send a 6-digit code to ${phonenumber}`
+              : 'Enter your phone above, then request a code'}
           </Text>
         </View>
       </View>
@@ -138,11 +159,15 @@ export default function PhoneOtpVerify({
           {loading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={s.btnText}>Send OTP</Text>
+            <>
+              <MaterialCommunityIcons name="message-text-outline" size={18} color="#fff" />
+              <Text style={s.btnText}>Send verification code</Text>
+            </>
           )}
         </TouchableOpacity>
       ) : (
         <>
+          <Text style={s.codeLabel}>Enter code</Text>
           <View style={s.otpRow}>
             {otp.map((d, i) => (
               <TextInput
@@ -154,6 +179,7 @@ export default function PhoneOtpVerify({
                 keyboardType="number-pad"
                 maxLength={1}
                 textAlign="center"
+                selectTextOnFocus
               />
             ))}
           </View>
@@ -165,7 +191,7 @@ export default function PhoneOtpVerify({
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={s.btnText}>Verify OTP</Text>
+              <Text style={s.btnText}>Confirm code</Text>
             )}
           </TouchableOpacity>
           <TouchableOpacity
@@ -180,9 +206,16 @@ export default function PhoneOtpVerify({
       )}
 
       {!!message && (
-        <Text style={[s.msg, {color: fail ? '#C62828' : '#2E7D32'}]}>
-          {message}
-        </Text>
+        <View style={[s.msgBox, fail ? s.msgFail : s.msgOk]}>
+          <MaterialCommunityIcons
+            name={fail ? 'alert-circle-outline' : 'check-circle-outline'}
+            size={16}
+            color={fail ? hh.danger : hh.success}
+          />
+          <Text style={[s.msg, {color: fail ? hh.danger : hh.success}]}>
+            {message}
+          </Text>
+        </View>
       )}
     </View>
   );
@@ -190,57 +223,130 @@ export default function PhoneOtpVerify({
 
 const s = StyleSheet.create({
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: hh.card,
+    borderRadius: 18,
+    padding: 16,
     marginBottom: 14,
-    elevation: 2,
-    borderLeftWidth: 4,
-    borderLeftColor: color.primary,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
-  head: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12},
-  title: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827'},
+  cardCompact: {
+    marginTop: 4,
+    marginBottom: 4,
+    backgroundColor: hh.primarySoft,
+    borderColor: hh.primaryWash,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 14,
+    gap: 12,
+  },
+  iconWell: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
+  },
+  title: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: hh.ink,
+  },
   sub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: '#6B7280',
-    marginTop: 2,
+    color: hh.muted,
+    marginTop: 3,
+    lineHeight: 16,
+  },
+  codeLabel: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(11),
+    color: hh.inkSoft,
+    marginBottom: 8,
   },
   btn: {
-    backgroundColor: color.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
+    backgroundColor: hh.primary,
+    borderRadius: 14,
+    paddingVertical: 13,
     alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   btnText: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#fff'},
   otpRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
     gap: 6,
   },
   otpBox: {
     flex: 1,
-    height: 46,
-    borderRadius: 10,
+    height: 48,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderColor: hh.line,
+    backgroundColor: '#fff',
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(16),
-    color: '#111827',
+    fontSize: scale(18),
+    color: hh.ink,
   },
-  otpOn: {borderColor: color.primary, backgroundColor: '#EEF4FF'},
-  resend: {alignSelf: 'center', marginTop: 10},
+  otpOn: {
+    borderColor: hh.primary,
+    backgroundColor: '#fff',
+  },
+  resend: {alignSelf: 'center', marginTop: 12, paddingVertical: 4},
   resendText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(12),
-    color: color.primary,
+    color: hh.primary,
   },
+  msgBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  msgFail: {backgroundColor: hh.dangerSoft},
+  msgOk: {backgroundColor: hh.successSoft},
   msg: {
-    marginTop: 10,
+    flex: 1,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    lineHeight: 18,
+    lineHeight: 17,
+  },
+  verifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  verifiedIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: hh.successSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifiedTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: hh.ink,
+  },
+  verifiedSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(12),
+    color: hh.muted,
+    marginTop: 2,
   },
 });

@@ -10,7 +10,9 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
   ContractContext,
@@ -187,8 +189,12 @@ export default function ContractScreen({navigation, route}) {
 
   return (
     <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
-      <View style={s.header}>
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={s.header}>
         <TouchableOpacity
           style={s.hBack}
           onPress={() => {
@@ -201,7 +207,7 @@ export default function ContractScreen({navigation, route}) {
           <Text style={s.hTitle}>Digital contract</Text>
           <Text style={s.hSub}>Ethiopian Labor Law · Broker mediated</Text>
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView contentContainerStyle={s.scroll}>
         <View style={s.lawBanner}>
@@ -340,55 +346,61 @@ export default function ContractScreen({navigation, route}) {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
+  root: {flex: 1, backgroundColor: hh.bg},
   header: {
-    backgroundColor: color.primary,
     paddingTop: 48,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
+    paddingBottom: 20,
+    paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   hBack: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
+  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#fff', letterSpacing: 0.2},
+  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.82)', marginTop: 2},
   scroll: {padding: 16, paddingBottom: 40},
   lawBanner: {
     flexDirection: 'row',
     gap: 8,
-    backgroundColor: color.white_primary || '#E8F0FE',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: hh.primarySoft,
+    borderRadius: 14,
+    padding: 14,
     marginBottom: 14,
     alignItems: 'flex-start',
+    borderWidth: 1,
+    borderColor: hh.primaryWash,
   },
   lawText: {
     flex: 1,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    color: '#374151',
+    color: hh.primaryDeep,
     lineHeight: 18,
   },
   section: {
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(14),
-    color: '#111827',
+    fontSize: scale(15),
+    color: hh.ink,
     marginBottom: 10,
+    letterSpacing: 0.15,
   },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: hh.card,
+    borderRadius: 18,
+    padding: 16,
     marginBottom: 16,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   row: {
     flexDirection: 'row',
@@ -396,11 +408,11 @@ const s = StyleSheet.create({
     marginBottom: 8,
     gap: 10,
   },
-  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray},
+  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: hh.muted},
   v: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(12),
-    color: '#111827',
+    color: hh.ink,
     flexShrink: 1,
     textAlign: 'right',
   },
@@ -410,14 +422,14 @@ const s = StyleSheet.create({
     marginBottom: 10,
     gap: 10,
   },
-  sigLabel: {flex: 1, fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  sigState: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray},
+  sigLabel: {flex: 1, fontFamily: 'Nunito-Bold', fontSize: scale(13), color: hh.ink},
+  sigState: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: hh.muted},
   agree: {flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6, marginBottom: 14},
   agreeText: {
     flex: 1,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(12),
-    color: '#374151',
+    color: hh.inkSoft,
     lineHeight: 18,
   },
   signBtn: {
@@ -426,8 +438,13 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     backgroundColor: color.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: 14,
+    paddingVertical: 15,
+    shadowColor: color.primary,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 5,
   },
   signText: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#fff'},
   commission: {
@@ -439,7 +456,7 @@ const s = StyleSheet.create({
   commissionSub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: color.textGray,
+    color: '#64748B',
     marginBottom: 14,
   },
   payRow: {flexDirection: 'row', gap: 10},
@@ -450,24 +467,31 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: color.primary,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 12,
+    shadowColor: color.primary,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 4,
   },
   payChapa: {
     backgroundColor: '#fff',
     borderWidth: 1.5,
     borderColor: color.primary,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   payBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#fff'},
   paidBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: color.light_green || '#E8F5E9',
-    borderRadius: 10,
+    backgroundColor: '#E6F7F0',
+    borderRadius: 12,
     padding: 12,
   },
-  paidText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: color.green},
+  paidText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#00A36C'},
   activeLink: {
     flexDirection: 'row',
     alignItems: 'center',

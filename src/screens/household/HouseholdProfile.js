@@ -1,7 +1,7 @@
-/**
- * HouseholdProfile — full profile setup
- * Photo → Party Service multipart `photo`
- * Name/phone/email → Account + Party APIs
+﻿/**
+ * HouseholdProfile â€” full profile setup
+ * Photo â†’ Party Service multipart `photo`
+ * Name/phone/email â†’ Account + Party APIs
  */
 import React, {useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import {
@@ -13,7 +13,9 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {launchImageLibrary} from 'react-native-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../styles/Styles';
+import {hh, hhShadow} from '../../styles/householdTheme';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import PhoneOtpVerify from '../../components/auth/PhoneOtpVerify';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
@@ -21,7 +23,9 @@ import {
   PartyContext,
   resolvePartyPhotoUrl,
 } from '../../Hooks/useContext/PartyContext';
-import {ADDIS_SUBCITIES} from '../../Hooks/useContext/JobRequestContext';
+import {ContractContext} from '../../Hooks/useContext/ContractContext';
+import {ADDIS_SUBCITIES, ETHIOPIA_REGIONS} from '../../Hooks/useContext/JobRequestContext';
+import CustomDropDown from '../../components/Input/CustomDropDown';
 
 const LOCAL_PHOTO_KEY = 'household_local_photo';
 
@@ -41,13 +45,14 @@ export default function HouseholdProfile({navigation}) {
     simpleRegister,
     isLoading: partyLoading,
   } = useContext(PartyContext);
+  const {contracts} = useContext(ContractContext);
 
   const [form, setForm] = useState({
     name: '',
     last_name: '',
     phone: '',
     email: '',
-    region: 'Addis Ababa',
+    region: '',
     city: '',
     subcity: '',
     woreda: '',
@@ -77,30 +82,49 @@ export default function HouseholdProfile({navigation}) {
     const localPhoto = await AsyncStorage.getItem(LOCAL_PHOTO_KEY).catch(() => null);
     if (localPhoto) setPhotoUri(localPhoto);
 
+    let pending = null;
+    try {
+      const raw = await AsyncStorage.getItem('pendingRegistration');
+      pending = raw ? JSON.parse(raw) : null;
+    } catch {
+      pending = null;
+    }
+
     let party = partyProfile;
     if (userToken) {
       const res = await getMyPartyProfile();
       if (res.success) party = res.data;
     }
 
+    // Account registration phone first, then party / pending signup payload
+    const accountPhone =
+      userInfo?.phonenumber ||
+      userInfo?.phone_number ||
+      pending?.phonenumber ||
+      pending?.user?.phonenumber ||
+      pending?.account?.phonenumber ||
+      '';
+    const phone =
+      accountPhone ||
+      party?.phone_number ||
+      party?.phonenumber ||
+      '';
+
     setForm({
       name:
         party?.name ||
         userInfo?.profile_name ||
         userInfo?.agency_name ||
+        pending?.profile_name ||
         'Demo Household',
       last_name: party?.last_name || userInfo?.last_name || '',
-      phone:
-        party?.phone_number ||
-        userInfo?.phone_number ||
-        userInfo?.phonenumber ||
-        '',
-      email: party?.email || userInfo?.email || '',
-      region: party?.region || userInfo?.region || 'Addis Ababa',
+      phone,
+      email: party?.email || userInfo?.email || pending?.email || '',
+      region: party?.region || userInfo?.region || '',
       city: party?.city || userInfo?.city || '',
       subcity: party?.subcity || userInfo?.subcity || '',
       woreda: party?.woreda || userInfo?.woreda || '',
-      country: party?.country || 'Ethiopia',
+      country: party?.country || pending?.country || 'Ethiopia',
     });
     setLoading(false);
   }, [getMyPartyProfile, partyProfile, userInfo, userToken]);
@@ -206,7 +230,7 @@ export default function HouseholdProfile({navigation}) {
         email: form.email.trim(),
       });
       if (!accountRes.success && !partyOk) {
-        // both failed — still persist local for demo UX
+        // both failed â€” still persist local for demo UX
         await AsyncStorage.setItem(
           'household_profile_draft',
           JSON.stringify({...form, photoUri}),
@@ -255,31 +279,75 @@ export default function HouseholdProfile({navigation}) {
   };
 
   const MENU_ITEMS = [
-    {icon: 'clipboard-list-outline', label: 'My Job Requests', color: '#9C27B0', route: 'request-tracker'},
-    {icon: 'file-document-outline', label: 'My Contracts', color: '#4CAF50', route: 'hh-contracts', tab: true},
-    {icon: 'cash-multiple', label: 'Payments', color: '#FF9800', route: 'hh-payments', tab: true},
-    {icon: 'star-circle-outline', label: 'Rate a Worker', color: '#E91E63', route: 'household-rating'},
-    {icon: 'alert-circle-outline', label: 'Report a Dispute', color: '#F44336', route: 'dispute'},
+    {icon: 'clipboard-list-outline', label: 'My Job Requests', color: '#3680E1', soft: '#E3EFFB', route: 'request-tracker'},
+    {icon: 'file-document-outline', label: 'My Contracts', color: '#00A36C', soft: '#E6F7F0', route: 'hh-contracts', tab: true},
+    {icon: 'cash-multiple', label: 'Payments', color: '#D97706', soft: '#FFF7E6', route: 'hh-payments', tab: true},
+    {icon: 'star-circle-outline', label: 'Rate a Worker', color: '#5B6CFF', soft: '#EEF0FF', route: 'household-rating'},
+    {icon: 'alert-circle-outline', label: 'Report a Dispute', color: color.red, soft: '#FEECEC', route: 'dispute'},
   ];
+
+  const canGoBack = navigation.canGoBack?.() === true;
+  const headerPhone = form.phone?.trim() || '';
+  const displayName = form.name || 'Household';
+  const initials = displayName
+    .split(/\s+/)
+    .map(p => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <View style={styles.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
-      <View style={styles.header}>
-        {navigation.canGoBack() ? (
+      <StatusBar backgroundColor={hh.primaryDeep} barStyle="light-content" />
+      <LinearGradient
+        colors={hh.headerGradient}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={styles.header}>
+        <View style={styles.orbA} />
+        <View style={styles.orbB} />
+
+        <View style={styles.headerRow}>
+          {canGoBack ? (
+            <TouchableOpacity
+              style={styles.hBack}
+              onPress={() => navigation.goBack()}>
+              <AntDesign name="arrowleft" size={20} color="#fff" />
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity
-            style={styles.hBack}
-            onPress={() => navigation.goBack()}>
-            <AntDesign name="arrowleft" size={20} color="#fff" />
+            style={styles.headerAvatarWrap}
+            onPress={pickPhoto}
+            activeOpacity={0.88}>
+            <View style={styles.headerRing}>
+              {displayPhoto ? (
+                <Image source={{uri: displayPhoto}} style={styles.headerAvatarImg} />
+              ) : (
+                <View style={styles.headerAvatarFallback}>
+                  <Text style={styles.headerInitials}>{initials || 'H'}</Text>
+                </View>
+              )}
+            </View>
+            <View style={styles.headerCam}>
+              <MaterialCommunityIcons name="camera" size={11} color="#fff" />
+            </View>
           </TouchableOpacity>
-        ) : (
-          <View style={[styles.hBack, {backgroundColor: 'transparent'}]} />
-        )}
-        <View style={{flex: 1}}>
-          <Text style={styles.hTitle}>Profile setup</Text>
-          <Text style={styles.hSub}>Account · Party profile · Photo</Text>
+
+          <View style={styles.headerText}>
+            <Text style={styles.hTitle} numberOfLines={1}>
+              {displayName}
+            </Text>
+            <Text style={styles.hSub} numberOfLines={1}>
+              {headerPhone || 'Household account'}
+            </Text>
+          </View>
+
+          <TouchableOpacity style={styles.photoChip} onPress={pickPhoto} activeOpacity={0.85}>
+            <MaterialCommunityIcons name="image-edit-outline" size={16} color="#fff" />
+          </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {loading ? (
         <View style={styles.center}>
@@ -287,36 +355,6 @@ export default function HouseholdProfile({navigation}) {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {/* Avatar upload */}
-          <View style={styles.avatarCard}>
-            <TouchableOpacity style={styles.avatarWrap} onPress={pickPhoto} activeOpacity={0.85}>
-              {displayPhoto ? (
-                <Image source={{uri: displayPhoto}} style={styles.avatarImg} />
-              ) : (
-                <View style={styles.avatarFallback}>
-                  <MaterialCommunityIcons name="home-heart" size={48} color={color.primary} />
-                </View>
-              )}
-              <View style={styles.camBadge}>
-                <MaterialCommunityIcons name="camera" size={16} color="#fff" />
-              </View>
-            </TouchableOpacity>
-            <Text style={styles.avatarName}>{form.name || 'Household'}</Text>
-            <Text style={styles.avatarHint}>Tap to upload profile photo</Text>
-            <View style={styles.typeBadge}>
-              <MaterialCommunityIcons name="shield-check" size={13} color={color.primary} />
-              <Text style={styles.typeBadgeText}>
-                Household · Broker-mediated · Privacy protected
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.changePhotoBtn} onPress={pickPhoto}>
-              <MaterialCommunityIcons name="image-edit-outline" size={16} color={color.primary} />
-              <Text style={styles.changePhotoText}>
-                {displayPhoto ? 'Change photo' : 'Upload photo'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Form */}
           <View style={styles.card}>
             <Text style={styles.section}>Household details</Text>
@@ -324,10 +362,6 @@ export default function HouseholdProfile({navigation}) {
               {key: 'name', label: 'Household / display name', keyboard: 'default'},
               {key: 'last_name', label: 'Last name (optional)', keyboard: 'default'},
               {key: 'phone', label: 'Phone (+251…)', keyboard: 'phone-pad'},
-              {key: 'email', label: 'Email', keyboard: 'email-address'},
-              {key: 'region', label: 'Region', keyboard: 'default'},
-              {key: 'city', label: 'City', keyboard: 'default'},
-              {key: 'woreda', label: 'Woreda', keyboard: 'default'},
             ].map(field => (
               <View key={field.key} style={styles.field}>
                 <Text style={styles.label}>{field.label}</Text>
@@ -345,23 +379,108 @@ export default function HouseholdProfile({navigation}) {
               </View>
             ))}
 
-            <Text style={[styles.label, {marginTop: 4}]}>Sub-city (Addis Ababa)</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: 10}}>
-              {ADDIS_SUBCITIES.map(sc => {
-                const active = form.subcity === sc;
-                return (
-                  <TouchableOpacity
-                    key={sc}
-                    style={[styles.chip, active && styles.chipOn]}
-                    onPress={() => {
-                      setField('subcity', sc);
-                      if (!form.city) setField('city', sc);
-                    }}>
-                    <Text style={[styles.chipText, active && styles.chipTextOn]}>{sc}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <PhoneOtpVerify
+              compact
+              phone={form.phone}
+              title="Phone verification"
+              onVerified={() =>
+                setModal({
+                  visible: true,
+                  fail: false,
+                  title: 'Verified',
+                  message: 'Phone number verified successfully.',
+                })
+              }
+            />
+
+            <View style={styles.field}>
+              <Text style={styles.label}>Email</Text>
+              <View style={styles.inputBox}>
+                <TextInput
+                  style={styles.input}
+                  value={form.email}
+                  onChangeText={v => setField('email', v)}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  placeholderTextColor={color.outline}
+                  placeholder="Enter email"
+                />
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.section}>Location</Text>
+            <View style={styles.field}>
+              <CustomDropDown
+                label="region"
+                PlaceHolders="Select region"
+                data={ETHIOPIA_REGIONS.map((name, id) => ({id: id + 1, name}))}
+                currentSelected={
+                  form.region ? {name: form.region} : null
+                }
+                setSelected={item => {
+                  const next = item?.name || '';
+                  setField('region', next);
+                  if (next !== 'Addis Ababa') setField('subcity', '');
+                }}
+                maxHeight={220}
+                borderColor={hh.line}
+              />
+            </View>
+
+            {form.region === 'Addis Ababa' ? (
+              <>
+                <Text style={[styles.label, {marginTop: 6}]}>Sub-city</Text>
+                <Text style={styles.helper}>Select your area in Addis Ababa</Text>
+                <View style={styles.subcityGrid}>
+                  {ADDIS_SUBCITIES.map(sc => {
+                    const active = form.subcity === sc;
+                    return (
+                      <TouchableOpacity
+                        key={sc}
+                        style={[styles.subcityTile, active && styles.subcityTileOn]}
+                        onPress={() => {
+                          setField('subcity', sc);
+                          if (!form.city) setField('city', sc);
+                        }}
+                        activeOpacity={0.88}>
+                        <View style={[styles.subcityDot, active && styles.subcityDotOn]}>
+                          {active ? (
+                            <MaterialCommunityIcons name="check" size={12} color="#fff" />
+                          ) : null}
+                        </View>
+                        <Text
+                          style={[styles.subcityText, active && styles.subcityTextOn]}
+                          numberOfLines={2}>
+                          {sc}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
+
+            {[
+              {key: 'city', label: 'City / town', keyboard: 'default'},
+              {key: 'woreda', label: 'Woreda', keyboard: 'default'},
+            ].map(field => (
+              <View key={field.key} style={styles.field}>
+                <Text style={styles.label}>{field.label}</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={styles.input}
+                    value={form[field.key]}
+                    onChangeText={v => setField(field.key, v)}
+                    keyboardType={field.keyboard}
+                    autoCapitalize="words"
+                    placeholderTextColor={color.outline}
+                    placeholder={`Enter ${field.label}`}
+                  />
+                </View>
+              </View>
+            ))}
 
             <TouchableOpacity
               style={[styles.saveBtn, (saving || partyLoading) && {opacity: 0.7}]}
@@ -375,19 +494,6 @@ export default function HouseholdProfile({navigation}) {
             </TouchableOpacity>
           </View>
 
-          <PhoneOtpVerify
-            phone={form.phone}
-            title="Verify phone (OTP)"
-            onVerified={() =>
-              setModal({
-                visible: true,
-                fail: false,
-                title: 'Verified',
-                message: 'Phone number verified successfully.',
-              })
-            }
-          />
-
           {/* Quick access */}
           <View style={styles.card}>
             <Text style={styles.section}>Quick access</Text>
@@ -397,13 +503,38 @@ export default function HouseholdProfile({navigation}) {
                 style={[styles.menuRow, i < MENU_ITEMS.length - 1 && styles.menuBorder]}
                 onPress={() => {
                   if (item.tab) navigation.getParent()?.navigate?.(item.route);
-                  else if (item.route) navigation.navigate(item.route);
+                  else if (item.route === 'household-rating') {
+                    const hhId =
+                      userInfo?.party_id ||
+                      userInfo?.account_id ||
+                      userInfo?._id ||
+                      'demo_hh';
+                    const list = Object.values(contracts || {});
+                    const active =
+                      list.find(
+                        c =>
+                          c.household_id === hhId &&
+                          (c.status === 'active' || c.status === 'signed'),
+                      ) || list.find(c => c.household_id === hhId);
+                    navigation.navigate('household-rating', {
+                      workerId: active?.worker_id || 'matched_worker',
+                      workerName: active?.worker_name || 'Placed worker',
+                      householdId: hhId,
+                      householdName: form.name || 'Household',
+                      brokerId: active?.agency_id || active?.broker_id || null,
+                      agencyId: active?.agency_id || active?.broker_id || null,
+                      agencyName:
+                        active?.agency_name || active?.broker_name || null,
+                      contractId: active?.id || null,
+                      requestId: active?.request_id || null,
+                    });
+                  } else if (item.route) navigation.navigate(item.route);
                 }}>
-                <View style={[styles.menuIcon, {backgroundColor: item.color + '18'}]}>
+                <View style={[styles.menuIcon, {backgroundColor: item.soft}]}>
                   <MaterialCommunityIcons name={item.icon} size={20} color={item.color} />
                 </View>
                 <Text style={styles.menuLabel}>{item.label}</Text>
-                <AntDesign name="right" size={13} color={color.textGray} />
+                <AntDesign name="right" size={13} color="#64748B" />
               </TouchableOpacity>
             ))}
           </View>
@@ -429,167 +560,236 @@ export default function HouseholdProfile({navigation}) {
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  root: {flex: 1, backgroundColor: hh.bg},
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: hh.bg,
+  },
   header: {
-    backgroundColor: color.primary,
-    paddingTop: 48,
-    paddingBottom: 16,
+    paddingTop: 52,
+    paddingBottom: 18,
     paddingHorizontal: 16,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+  },
+  orbA: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    top: -40,
+    right: -30,
+  },
+  orbB: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    bottom: 4,
+    left: -20,
   },
   hBack: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
-  scroll: {padding: 16, paddingBottom: 40},
-  avatarCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    marginBottom: 14,
-    elevation: 2,
+  headerAvatarWrap: {
+    width: 52,
+    height: 52,
   },
-  avatarWrap: {position: 'relative', marginBottom: 10},
-  avatarImg: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    borderWidth: 3,
-    borderColor: color.light_primary,
-  },
-  avatarFallback: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    backgroundColor: color.white_primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: color.light_primary,
-  },
-  camBadge: {
-    position: 'absolute',
-    right: 2,
-    bottom: 2,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: color.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerRing: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    overflow: 'hidden',
     borderWidth: 2,
     borderColor: '#fff',
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
-  avatarName: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#111827'},
-  avatarHint: {
+  headerAvatarImg: {width: '100%', height: '100%'},
+  headerAvatarFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerInitials: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(15),
+    color: '#fff',
+  },
+  headerCam: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: hh.primaryDeep,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: {flex: 1, minWidth: 0},
+  hTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(17),
+    color: '#fff',
+    letterSpacing: 0.2,
+  },
+  hSub: {
     fontFamily: 'Kanit-Regular',
     fontSize: scale(11),
-    color: color.textGray,
+    color: 'rgba(255,255,255,0.85)',
     marginTop: 2,
   },
-  typeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-    backgroundColor: color.white_primary,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    gap: 4,
-  },
-  typeBadgeText: {
-    color: color.primary,
-    fontSize: scale(10),
-    fontFamily: 'Kanit-Regular',
-  },
-  changePhotoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  photoChip: {
+    width: 40,
+    height: 40,
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: color.light_primary,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  changePhotoText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: scale(12),
-    color: color.primary,
-  },
+  scroll: {padding: 18, paddingBottom: 48},
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: hh.card,
+    borderRadius: 22,
+    padding: 18,
     marginBottom: 14,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: hh.lineSoft,
+    ...hhShadow.card,
   },
   section: {
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(14),
-    color: '#111827',
-    marginBottom: 12,
+    fontSize: scale(15),
+    color: hh.ink,
+    marginBottom: 14,
+    letterSpacing: 0.2,
   },
-  field: {marginBottom: 10},
+  field: {marginBottom: 12},
   label: {
-    fontFamily: 'Kanit-Regular',
+    fontFamily: 'Nunito-Bold',
     fontSize: scale(12),
-    color: color.textGray,
-    marginBottom: 4,
+    color: hh.inkSoft,
+    marginBottom: 6,
   },
   inputBox: {
     borderWidth: 1.5,
-    borderColor: color.outline,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderColor: hh.line,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    backgroundColor: hh.cardMuted,
   },
   input: {
     fontFamily: 'Kanit-Regular',
-    fontSize: scale(13),
-    color: '#111827',
-    padding: 0,
+    fontSize: scale(14),
+    color: hh.ink,
+    paddingVertical: 12,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: hh.cardMuted,
     marginRight: 8,
+    borderWidth: 1.5,
+    borderColor: hh.line,
   },
-  chipOn: {backgroundColor: color.primary},
-  chipText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#4B5563'},
-  chipTextOn: {color: '#fff', fontFamily: 'Nunito-Bold'},
-  saveBtn: {
-    marginTop: 8,
-    backgroundColor: color.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
+  chipOn: {backgroundColor: hh.primarySoft, borderColor: hh.primary},
+  chipText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: hh.inkSoft},
+  chipTextOn: {color: hh.primary, fontFamily: 'Nunito-Bold'},
+  helper: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.muted,
+    marginBottom: 10,
+    marginTop: -2,
+  },
+  subcityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 14,
+  },
+  subcityTile: {
+    width: '48.5%',
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: hh.cardMuted,
+    borderWidth: 1.5,
+    borderColor: hh.line,
+  },
+  subcityTileOn: {
+    backgroundColor: hh.primarySoft,
+    borderColor: hh.primary,
+  },
+  subcityDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: hh.line,
+    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  subcityDotOn: {
+    backgroundColor: hh.primary,
+    borderColor: hh.primary,
+  },
+  subcityText: {
+    flex: 1,
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.inkSoft,
+    lineHeight: 15,
+  },
+  subcityTextOn: {
+    color: hh.primaryDeep,
+    fontFamily: 'Nunito-Bold',
+  },
+  saveBtn: {
+    marginTop: 10,
+    backgroundColor: hh.primary,
+    borderRadius: 16,
+    paddingVertical: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...hhShadow.glow,
   },
   saveBtnText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(15),
     color: '#fff',
   },
-  menuRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 12},
-  menuBorder: {borderBottomWidth: 1, borderColor: '#F4F6FB'},
+  menuRow: {flexDirection: 'row', alignItems: 'center', paddingVertical: 13},
+  menuBorder: {borderBottomWidth: 1, borderColor: hh.lineSoft},
   menuIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -598,23 +798,23 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     fontFamily: 'Kanit-Regular',
     fontSize: scale(14),
-    color: '#111827',
+    color: hh.ink,
   },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
+    backgroundColor: hh.dangerSoft,
+    borderRadius: 16,
     padding: 16,
-    elevation: 2,
     borderWidth: 1.5,
-    borderColor: color.red,
+    borderColor: hh.danger,
     gap: 8,
   },
   logoutText: {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(14),
-    color: color.red,
+    color: hh.danger,
   },
 });
+

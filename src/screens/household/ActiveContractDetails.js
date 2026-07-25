@@ -106,15 +106,39 @@ export default function ActiveContractDetails({navigation, route}) {
     if (contract?.id) {
       await submitContractRating(contract.id, payload);
     }
-    await submitHouseholdFeedback(workerId || contract?.worker_id || 'matched_worker', {
-      ...payload,
-      household_id: hhId,
-      household_name: userInfo?.agency_name || userInfo?.profile_name || 'Household',
-      worker_name: workerName || contract?.worker_name || 'Worker',
-    });
+    const result = await submitHouseholdFeedback(
+      workerId || contract?.worker_id || 'matched_worker',
+      {
+        ...payload,
+        overall_rating: avg,
+        household_id: hhId,
+        party_id: hhId,
+        household_name:
+          userInfo?.agency_name || userInfo?.profile_name || 'Household',
+        worker_name: workerName || contract?.worker_name || 'Worker',
+        broker_id: contract?.agency_id || contract?.broker_id || null,
+        agency_id: contract?.agency_id || contract?.broker_id || null,
+        broker_account_id:
+          contract?.agency_account_id ||
+          contract?.broker_account_id ||
+          contract?.agency_id ||
+          contract?.broker_id ||
+          null,
+        agency_name: contract?.agency_name || contract?.broker_name || null,
+        contract_id: contract?.id || null,
+        request_id: contract?.request_id || null,
+        feedbackType: 'review',
+      },
+    );
     setSaving(false);
     setRateOpen(false);
-    Alert.alert('Thank you', 'Monthly performance rating submitted.');
+    Alert.alert(
+      result?.synced ? 'Feedback sent' : 'Feedback saved',
+      result?.synced
+        ? 'Your monthly rating was sent to the broker via Account API.'
+        : result?.message ||
+            'Saved on device. Sign in and ensure broker account id is set to sync.',
+    );
   };
 
   return (
@@ -181,7 +205,7 @@ export default function ActiveContractDetails({navigation, route}) {
 
         <Text style={s.section}>Post-placement</Text>
         <TouchableOpacity style={s.action} onPress={() => setRateOpen(true)}>
-          <MaterialCommunityIcons name="star-outline" size={22} color="#FF9800" />
+          <MaterialCommunityIcons name="star-outline" size={22} color="#D97706" />
           <Text style={s.actionText}>Monthly performance rating</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -231,54 +255,69 @@ export default function ActiveContractDetails({navigation, route}) {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
+  root: {flex: 1, backgroundColor: '#F0F4FA'},
   header: {
-    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 16,
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: color.primary, paddingTop: 48, paddingBottom: 20,
+    paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
   hBack: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center',
   },
-  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(17), color: '#fff'},
-  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.8)'},
+  hTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#fff', letterSpacing: 0.2},
+  hSub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: 'rgba(255,255,255,0.82)', marginTop: 2},
   scroll: {padding: 16, paddingBottom: 40},
-  card: {backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 14, elevation: 2},
-  section: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827', marginBottom: 10},
+  card: {
+    backgroundColor: '#fff', borderRadius: 18, padding: 16, marginBottom: 14,
+    borderWidth: 1, borderColor: '#F1F5F9',
+    shadowColor: '#1E3A5F', shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.06, shadowRadius: 12, elevation: 3,
+  },
+  section: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#0F172A', marginBottom: 10, letterSpacing: 0.15},
   row: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, gap: 10},
-  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray, marginBottom: 4},
-  v: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: '#111827', flexShrink: 1, textAlign: 'right'},
+  k: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#64748B', marginBottom: 4},
+  v: {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: '#0F172A', flexShrink: 1, textAlign: 'right'},
   signBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: color.primary, borderRadius: 12, paddingVertical: 14, marginBottom: 10,
+    backgroundColor: color.primary, borderRadius: 14, paddingVertical: 15, marginBottom: 10,
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.28, shadowRadius: 10, elevation: 5,
   },
   signText: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#fff'},
   payBtn: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 18,
-    borderWidth: 1.5, borderColor: color.light_primary,
+    backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12,
+    borderWidth: 1.5, borderColor: '#CDDFF7',
+    shadowColor: '#1E3A5F', shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  payTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  paySub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray},
+  payTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#0F172A'},
+  paySub: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#64748B'},
   action: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, elevation: 1,
+    backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 10,
+    borderWidth: 1, borderColor: '#F1F5F9',
+    shadowColor: '#1E3A5F', shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  actionText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  modalBg: {flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end'},
+  actionText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#0F172A'},
+  modalBg: {flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end'},
   modal: {
-    backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20,
+    backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20,
   },
-  modalTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), marginBottom: 16},
+  modalTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(18), marginBottom: 16, color: '#0F172A'},
   modalActions: {flexDirection: 'row', gap: 10, marginTop: 8},
   cancel: {
-    flex: 1, borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12,
-    paddingVertical: 12, alignItems: 'center',
+    flex: 1, borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 14,
+    paddingVertical: 12, alignItems: 'center', backgroundColor: '#F8FAFC',
   },
-  cancelText: {fontFamily: 'Nunito-Bold', color: '#6B7280'},
+  cancelText: {fontFamily: 'Nunito-Bold', color: '#64748B'},
   save: {
-    flex: 1, backgroundColor: color.primary, borderRadius: 12,
+    flex: 1, backgroundColor: color.primary, borderRadius: 14,
     paddingVertical: 12, alignItems: 'center',
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.25, shadowRadius: 8, elevation: 4,
   },
   saveText: {fontFamily: 'Nunito-Bold', color: '#fff'},
 });
