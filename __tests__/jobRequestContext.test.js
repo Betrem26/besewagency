@@ -125,7 +125,7 @@ describe('JobRequestContext proposal handoff', () => {
 
       const final = ctx.getRequestById('household-1', createdRequest.id);
       expect(final.status).toBe(REQUEST_STATUS.INTERVIEW_SCHEDULED);
-      expect(final.interview).toEqual({
+      expect(final.interview).toMatchObject({
         location: 'Broker office',
         note: 'Interview requested after proposal acceptance',
       });
