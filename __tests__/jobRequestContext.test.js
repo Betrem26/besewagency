@@ -115,6 +115,7 @@ describe('JobRequestContext proposal handoff', () => {
       // 5. Interview is scheduled
       await act(async () => {
         await ctx.scheduleInterview(createdRequest.id, 'household-1', {
+          scheduled_at: new Date(Date.now() + 86400000).toISOString(),
           location: 'Broker office',
           note: 'Interview requested after proposal acceptance',
         });
