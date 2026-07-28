@@ -15,12 +15,7 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
-import {
-  getBrokerWorkers,
-  assignWorkerToRequest,
-  createHouseholdAssignment,
-  updateWorkerAvailability,
-} from '../../services/BrokerApiService';
+import {getBrokerWorkers} from '../../services/BrokerApiService';
 
 const TIER_COLORS = {Gold:'#FFD700', gold:'#FFD700', Silver:'#A8A9AD', silver:'#A8A9AD', Bronze:'#CD7F32', bronze:'#CD7F32'};
 
@@ -28,7 +23,8 @@ export default function BrokerRequestsScreen({navigation}) {
   const {userInfo} = useContext(AuthContext);
   const {
     availableRequests, fetchBrokerRequests,
-    claimRequest, claimRequestServer,
+    claimRequest,
+    sendProposal,
     STATUS_META,
   } = useContext(JobRequestContext);
 
@@ -71,9 +67,11 @@ export default function BrokerRequestsScreen({navigation}) {
       `Claim this household request for ${(req.required_services||[req.job_type||'worker']).join(', ')}?`,
       [{text:'Cancel', style:'cancel'},
        {text:'Claim & Match', onPress: async () => {
-         const r = await claimRequestServer(req.id || req._id, brokerId, brokerName);
-         if (r?.success) await claimRequest(req.id || req._id, brokerId, brokerName);
-         else await claimRequest(req.id || req._id, brokerId, brokerName); // local fallback
+         const result = await claimRequest(req.id || req._id, brokerId, brokerName);
+         if (!result?.success) {
+           setModal({visible:true, fail:true, title:'Could not claim request', message:result?.message || 'Please try again.'});
+           return;
+         }
          setMatchingReq({...req, status:REQUEST_STATUS.ASSIGNED, agency_id:brokerId});
        }}]);
   };
@@ -91,36 +89,20 @@ export default function BrokerRequestsScreen({navigation}) {
     try {
       const workerPartyId = selectedWorker.party_id || selectedWorker._id;
       const reqId = matchingReq._id || matchingReq.id;
-
-      // Step 1: mark request as assigned
-      await assignWorkerToRequest(reqId, workerPartyId, brokerId);
-
-      // Step 2: create formal assignment
-      await createHouseholdAssignment({
-        household_party_id:   matchingReq.household_party_id || matchingReq.household_id,
-        household_company_id: matchingReq.household_company_id || matchingReq.household_party_id || matchingReq.household_id,
-        worker_party_id:      workerPartyId,
-        broker_party_id:      brokerId,
-        broker_company_id:    userInfo?.company_id || brokerId,
-        services:             matchingReq.required_services || [],
-        employment_type:      matchingReq.employment_type || 'full-time',
-        salary:               Number(proposedSalary),
-        salary_currency:      'ETB',
-        start_date:           new Date().toISOString(),
-        broker_commission_amount: Math.round(Number(proposedSalary) * 0.10),
-        accommodation_provided: matchingReq.accommodation_provided || false,
-        meals_provided:         matchingReq.meals_provided || false,
+      const result = await sendProposal(reqId, {
+        worker_party_id: workerPartyId,
+        job_type: (matchingReq.required_services || [matchingReq.job_type]).filter(Boolean).join(', '),
+        experience_summary: selectedWorker.experience_years
+          ? `${selectedWorker.experience_years} years of experience`
+          : 'Experience recorded by broker',
+        proposed_salary_amount: Number(proposedSalary),
+        proposed_start_date: new Date().toISOString().slice(0, 10),
+        agent_note: note || undefined,
       });
-
-      // Step 3: mark worker assigned (best effort)
-      if (selectedWorker._id) {
-        updateWorkerAvailability(selectedWorker._id, 'assigned').catch(()=>{});
-      }
-
-      const commission = Math.round(Number(proposedSalary) * 0.10);
+      if (!result?.success) throw new Error(result?.message || 'Could not send proposal');
       setModal({visible:true,fail:false,
-        title:'Worker Assigned!',
-        message:`${selectedWorker.full_name || 'Worker'} assigned to household.\nYour commission: ${commission.toLocaleString()} ETB`});
+        title:'Proposal Sent',
+        message:'The household can now review the anonymized worker proposal. A contract can be created only after the household accepts it.'});
     } catch(e) {
       setModal({visible:true,fail:true,title:'Assignment Failed',message:e.message||'Please try again.'});
     } finally {
@@ -155,7 +137,7 @@ export default function BrokerRequestsScreen({navigation}) {
           <View style={styles.privacyNote}>
             <MaterialCommunityIcons name="shield-lock-outline" size={14} color="#FF9800"/>
             <Text style={[textStyles.text_regular,{fontSize:scale(11),flex:1,marginLeft:6,color:color.textGray}]}>
-              Worker identity stays private until the household accepts the assignment.
+              Worker identity stays private while the household reviews the anonymized proposal.
             </Text>
           </View>
 
@@ -219,7 +201,7 @@ export default function BrokerRequestsScreen({navigation}) {
 
           {selectedWorker && (
             <View style={styles.card}>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:12}]}>Assignment Details</Text>
+              <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:12}]}>Proposal Details</Text>
               <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4}]}>
                 Proposed salary (ETB/month) *
               </Text>
@@ -232,7 +214,7 @@ export default function BrokerRequestsScreen({navigation}) {
               </View>
               {proposedSalary && !isNaN(Number(proposedSalary)) && (
                 <Text style={[textStyles.text_Bold,{color:color.green,fontSize:scale(12),marginBottom:8}]}>
-                  Your commission: {Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB
+                  Proposed broker commission (10% of first month): {Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB
                 </Text>
               )}
               <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,marginTop:4}]}>
@@ -247,7 +229,7 @@ export default function BrokerRequestsScreen({navigation}) {
               </View>
               <View style={{marginTop:12}}>
                 <Button theme="primary"
-                  label={isAssigning ? 'Assigning...' : 'Assign Worker to Household'}
+                  label={isAssigning ? 'Sending Proposal...' : 'Send Proposal to Household'}
                   onPress={handleAssign} disabled={isAssigning}/>
               </View>
             </View>
@@ -343,7 +325,7 @@ export default function BrokerRequestsScreen({navigation}) {
                     onPress={()=>setMatchingReq(req)}>
                     <MaterialCommunityIcons name="account-search-outline" size={14} color={color.white}/>
                     <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                      Select Worker
+                      Send Proposal
                     </Text>
                   </TouchableOpacity>
                 )}

@@ -40,7 +40,6 @@ export default function ProposalView({navigation, route}) {
     getRequestById,
     acceptProposal,
     rejectProposal,
-    scheduleInterview,
   } = useContext(JobRequestContext);
 
   const householdId = hhFromRoute || userInfo?._id || userInfo?.party_id || 'demo_hh';
@@ -75,15 +74,15 @@ export default function ProposalView({navigation, route}) {
           text: 'Accept',
           onPress: async () => {
             setBusy(true);
-            await acceptProposal(requestId, householdId);
-            await scheduleInterview(requestId, householdId, {
-              location: 'Coordinated by your broker',
-              note: 'Interview requested after proposal acceptance',
-            });
+            const result = await acceptProposal(requestId, householdId);
             setBusy(false);
+            if (!result?.success) {
+              Alert.alert('Could not accept proposal', result?.message || 'Please try again.');
+              return;
+            }
             Alert.alert(
-              'Interview requested',
-              'Status moved to Interview Scheduled. Your broker will confirm time and place.',
+              'Proposal accepted',
+              'Your broker will now coordinate an interview time and place.',
               [{text: 'OK', onPress: () => navigation.replace('request-details', {requestId, householdId})}],
             );
           },
@@ -103,8 +102,12 @@ export default function ProposalView({navigation, route}) {
           style: 'destructive',
           onPress: async () => {
             setBusy(true);
-            await rejectProposal(requestId, householdId);
+            const result = await rejectProposal(requestId, householdId);
             setBusy(false);
+            if (!result?.success) {
+              Alert.alert('Could not decline proposal', result?.message || 'Please try again.');
+              return;
+            }
             if (navigation.canGoBack()) navigation.goBack();
             else navigation.navigate('request-details', {requestId, householdId});
           },

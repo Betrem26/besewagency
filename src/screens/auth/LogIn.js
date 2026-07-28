@@ -51,6 +51,7 @@ export default function LogIn({navigation}) {
       return;
     }
     setLoading(true);
+    // No appRole override — role is determined from stored registration data
     const result = await loginWithPhone(fullPhone(), password);
     setLoading(false);
     if (!result.success) {

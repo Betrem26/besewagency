@@ -311,16 +311,12 @@ export const FeedbackProvider = ({children}) => {
         source: 'local',
       };
 
-      await cacheLocalWorker(wid, localEntry);
-      await cacheLocalInbox(localEntry);
-
       if (!brokerAccountId) {
         return {
-          success: true,
+          success: false,
           synced: false,
           data: localEntry,
-          message:
-            'Saved on device. Broker account id missing — feedback not sent to Account API yet.',
+          message: 'Broker account id is required to submit feedback.',
         };
       }
 
@@ -349,14 +345,11 @@ export const FeedbackProvider = ({children}) => {
 
       if (!ok) {
         return {
-          success: true,
+          success: false,
           synced: false,
           data: localEntry,
           status,
-          message:
-            data?.message ||
-            data?.msg ||
-            `Saved locally. Account API returned HTTP ${status || 'error'}.`,
+          message: data?.message || data?.msg || `Account API returned HTTP ${status || 'error'}.`,
         };
       }
 
@@ -369,34 +362,25 @@ export const FeedbackProvider = ({children}) => {
         worker_name: feedback.worker_name,
       });
 
+      const saved = {...localEntry, ...apiMapped, source: 'account_api'};
+      await cacheLocalWorker(wid, saved);
+      await cacheLocalInbox(saved);
       return {
         success: true,
         synced: true,
-        data: {...localEntry, ...apiMapped, source: 'account_api'},
+        data: saved,
         message: 'Feedback sent to broker via Account API.',
       };
     },
     [authFetch],
   );
 
-  const submitWorkerFeedback = useCallback(async (householdId, feedback) => {
-    const entry = {
-      ...feedback,
-      id: Date.now().toString(),
-      submitted_at: new Date().toISOString(),
-      type: 'worker_to_household',
-    };
-    setHouseholdFeedbacks(prev => {
-      const existing = prev[householdId] || [];
-      const updated = [...existing, entry];
-      AsyncStorage.setItem(
-        `feedback_household_${householdId}`,
-        JSON.stringify(updated),
-      ).catch(() => {});
-      return {...prev, [householdId]: updated};
-    });
-    return entry;
-  }, []);
+  // Account feedback targets an account ID. A worker-to-household review needs
+  // a dedicated backend endpoint before it can be recorded authoritatively.
+  const submitWorkerFeedback = useCallback(async () => ({
+    success: false,
+    message: 'Worker-to-household ratings are not available until the backend supports household account feedback.',
+  }), []);
 
   const getWorkerFeedbacks = useCallback(
     id => workerFeedbacks[id] || [],

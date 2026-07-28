@@ -1,10 +1,11 @@
-import React, {useContext, useEffect} from 'react';
+import React, {useContext, useEffect, useState} from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
@@ -17,6 +18,8 @@ import {
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import TopNavigationBar from '../../../components/TopNavigation/TopNavigationBar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ACCOUNT_URL} from '../../../config/api';
 
 const SECTION_ICONS = {
   identity:    {icon: 'card-account-details-outline', color: '#3680E1'},
@@ -35,15 +38,49 @@ const TIER_BENEFITS = {
 
 export default function TrustScoreDashboard({navigation, route}) {
   const {candidateId, candidateName} = route?.params || {};
-  const {getScore, loadScoreData, getScoreData} = useContext(TrustScoreContext);
+  const {getScore, loadScoreData, getScoreData, updateScoreData} = useContext(TrustScoreContext);
+  const [apiScore, setApiScore] = useState(null); // real score from account-service
+  const [loadingApi, setLoadingApi] = useState(false);
 
   useEffect(() => {
-    if (candidateId) loadScoreData(candidateId);
+    if (candidateId) {
+      loadScoreData(candidateId);
+      // Fetch real trust score from account-service
+      fetchRealTrustScore(candidateId);
+    }
   }, [candidateId]);
+
+  const fetchRealTrustScore = async (partyId) => {
+    setLoadingApi(true);
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      const res = await fetch(`${ACCOUNT_URL}/trust-score/breakdown/${partyId}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        },
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.currentScore !== undefined) {
+          setApiScore(data.currentScore);
+          // Sync real score into local context
+          updateScoreData(partyId, {
+            _api_score: data.currentScore,
+            _api_level: data.currentLevel,
+            _api_badge: data.currentBadge,
+          });
+        }
+      }
+    } catch (_) {}
+    setLoadingApi(false);
+  };
 
   const scoreResult = getScore(candidateId || 'demo');
   const {total, breakdown} = scoreResult;
-  const tier = getTrustTier(total);
+  // Use API score if available, otherwise use locally calculated score
+  const displayScore = apiScore ?? total;
+  const tier = getTrustTier(displayScore);
   const scoreData = getScoreData(candidateId || 'demo');
 
   const sections = [
@@ -120,7 +157,7 @@ export default function TrustScoreDashboard({navigation, route}) {
 
         {/* ── Hero Card ── */}
         <View style={[styles.heroCard, {borderColor: tier.color}]}>
-          <TrustScoreBadge score={total} size="lg" />
+          <TrustScoreBadge score={displayScore} size="lg" />
           <View style={styles.heroInfo}>
             <Text style={[textStyles.text_Bold, {fontSize: scale(20)}]}>
               {candidateName || 'Worker'}
@@ -128,6 +165,22 @@ export default function TrustScoreDashboard({navigation, route}) {
             <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
               Trust Score out of 100
             </Text>
+            {/* Source indicator */}
+            <View style={styles.sourceRow}>
+              {loadingApi ? (
+                <ActivityIndicator size="small" color={color.primary} />
+              ) : apiScore !== null ? (
+                <View style={styles.sourceChip}>
+                  <MaterialCommunityIcons name="cloud-check-outline" size={12} color={color.green} />
+                  <Text style={styles.sourceText}>Live from platform</Text>
+                </View>
+              ) : (
+                <View style={styles.sourceChip}>
+                  <MaterialCommunityIcons name="cellphone" size={12} color={color.textGray} />
+                  <Text style={[styles.sourceText, {color: color.textGray}]}>Locally calculated</Text>
+                </View>
+              )}
+            </View>
             <View style={styles.tierRow}>
               <View style={[styles.tierChip, {backgroundColor: tier.bg, borderColor: tier.color}]}>
                 <Text style={[{color: tier.color, fontFamily: 'Kanit-Regular', fontSize: scale(12)}]}>
@@ -268,6 +321,9 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   heroInfo: {flex: 1},
+  sourceRow: {flexDirection: 'row', alignItems: 'center', marginTop: 4},
+  sourceChip: {flexDirection: 'row', alignItems: 'center', gap: 4},
+  sourceText: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.green},
   tierRow: {flexDirection: 'row', marginTop: 6},
   tierChip: {
     paddingHorizontal: 10,

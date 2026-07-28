@@ -1,6 +1,6 @@
 /**
  * Feature 6: Dispute Resolution
- * 4-stage resolution: In-App Report → Broker Mediation → Platform Arbitration → Legal Escalation
+ * Broker-led resolution: In-App Report → Broker Mediation → Household Decision → External legal information if unresolved
  */
 import React, {useContext, useState} from 'react';
 import {
@@ -15,7 +15,7 @@ import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ContractContext} from '../../../Hooks/useContext/ContractContext';
 
 const DISPUTE_CATEGORIES = [
   {id:1, name:'Payment Dispute',     icon:'cash-remove',             color:'#4CAF50'},
@@ -27,17 +27,18 @@ const DISPUTE_CATEGORIES = [
 ];
 
 const RESOLUTION_STAGES = [
-  {stage:1, label:'In-App Report',        days:'Day 1',    icon:'file-alert-outline',    color:'#3680E1', pct:'70%'},
-  {stage:2, label:'Broker Mediation',     days:'Days 2–5', icon:'handshake-outline',     color:'#9C27B0', pct:'25%'},
-  {stage:3, label:'Platform Arbitration', days:'Days 6–10',icon:'gavel',                 color:'#FF9800', pct:'5%'},
-  {stage:4, label:'Legal Escalation',     days:'Day 11+',  icon:'bank-outline',          color:'#F44336', pct:'<1%'},
+  {stage:1, label:'In-App Report',        days:'Day 1',    icon:'file-alert-outline',    color:'#3680E1', pct:''},
+  {stage:2, label:'Broker Mediation',     days:'Days 2–5', icon:'handshake-outline',     color:'#9C27B0', pct:''},
+  {stage:3, label:'Household Decision',   days:'After proposal', icon:'check-decagram-outline', color:'#FF9800', pct:''},
+  {stage:4, label:'External Legal Option',days:'If unresolved', icon:'bank-outline',      color:'#F44336', pct:''},
 ];
 
 const SEVERITIES = [{id:1,name:'Low'},{id:2,name:'Medium'},{id:3,name:'High'},{id:4,name:'Critical'}];
 
 export default function DisputeScreen({navigation, route}) {
   const {contractId, workerId, workerName} = route?.params || {};
-  const {updateScoreData, getScore} = useContext(TrustScoreContext);
+  const {getScore} = useContext(TrustScoreContext);
+  const {submitContractDispute} = useContext(ContractContext);
 
   const {total} = getScore(workerId || 'demo');
 
@@ -56,6 +57,7 @@ export default function DisputeScreen({navigation, route}) {
 
   const validate = () => {
     const e = {};
+    if (!contractId)       e.contractId  = 'A server-created contract is required to submit a dispute';
     if (!category)         e.category    = 'Please select dispute category';
     if (!severity)         e.severity    = 'Please select severity';
     if (!against)          e.against     = 'Please select who this is against';
@@ -69,30 +71,30 @@ export default function DisputeScreen({navigation, route}) {
     if (!validate()) return;
     setIsLoading(true);
     try {
-      const id = `DSP-${Date.now().toString(36).toUpperCase()}`;
-      const dispute = {
-        id,
-        contract_id:  contractId,
-        worker_id:    workerId || 'demo',
-        worker_name:  workerName,
-        category:     category?.name,
-        severity:     severity?.name,
-        against:      against?.name,
-        description,
-        evidence,
-        status:       'open',
-        stage:        1,
-        created_at:   new Date().toISOString(),
+      const categoryMap = {
+        'Payment Dispute': 'payment',
+        'Performance Issue': 'behavior',
+        'Contract Violation': 'other',
+        'Safety / Harassment': 'other',
+        'Early Termination': 'absenteeism',
+        Other: 'other',
       };
-
-      await AsyncStorage.setItem(`dispute_${id}`, JSON.stringify(dispute));
-
-      // Impact on trust score — dispute filed
-      if (against?.name === 'Worker') {
-        await updateScoreData(workerId || 'demo', {no_disputes: false});
+      const priorityMap = {Low: 'low', Medium: 'medium', High: 'high', Critical: 'high'};
+      const result = await submitContractDispute(contractId, {
+        category: categoryMap[category?.name] || 'other',
+        priority: priorityMap[severity?.name] || 'medium',
+        description: [
+          `Against: ${against?.name || 'Unknown'}`,
+          description,
+          evidence ? `Evidence: ${evidence}` : '',
+        ].filter(Boolean).join('\n'),
+      });
+      if (!result?.success) {
+        throw new Error(result?.message || 'Could not submit dispute.');
       }
 
-      setDisputeId(id);
+      const dispute = result.data?.data || result.data || {};
+      setDisputeId(dispute.id || dispute._id || contractId);
       setSubmitted(true);
     } catch {
       setModal({visible:true, fail:true, title:'Error', message:'Could not submit dispute.'});
@@ -125,7 +127,7 @@ export default function DisputeScreen({navigation, route}) {
                   {s.stage}. {s.label}
                 </Text>
                 <Text style={[textStyles.text_regular_gray, {fontSize:scale(10)}]}>
-                  {s.days} · {s.pct} of cases
+                  {s.days}
                 </Text>
               </View>
               {i < RESOLUTION_STAGES.length - 1 && <View style={styles.stageLine} />}
@@ -215,8 +217,8 @@ export default function DisputeScreen({navigation, route}) {
           />
           <Text style={[textStyles.text_regular, {fontSize:scale(11), flex:1, marginLeft:8, color:color.textGray}]}>
             {against?.name === 'Worker'
-              ? 'Filing a dispute against a worker will temporarily reduce their trust score by -5 pts. Score restored if resolved in worker\'s favor.'
-              : 'Filing a dispute against a household will be reviewed by the broker. Workers\' rights are protected under Ethiopian Labor Law.'}
+              ? 'A dispute is recorded for broker mediation. It does not automatically change the worker trust score; verified outcomes must be assessed through the trust-scoring workflow.'
+              : 'The assigned broker will mediate. If no agreement is reached, the record can support an external legal process.'}
           </Text>
         </View>
 
@@ -266,10 +268,10 @@ function DisputeSubmitted({disputeId, navigation}) {
         <View style={styles.nextStepsCard}>
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginBottom:10}]}>What Happens Next?</Text>
           {[
-            {step:'1', icon:'phone-check', color:'#3680E1', text:'Broker contacts both parties within 24 hrs'},
-            {step:'2', icon:'handshake-outline', color:'#9C27B0', text:'Mediation session scheduled (Days 2–5)'},
-            {step:'3', icon:'gavel', color:'#FF9800', text:'Platform arbitration if unresolved (Days 6–10)'},
-            {step:'4', icon:'bank-outline', color:'#F44336', text:'Legal escalation for remaining 5% of cases'},
+            {step:'1', icon:'phone-check', color:'#3680E1', text:'Assigned broker acknowledges and contacts the parties'},
+            {step:'2', icon:'handshake-outline', color:'#9C27B0', text:'Broker records mediation and proposes a resolution'},
+            {step:'3', icon:'check-decagram-outline', color:'#FF9800', text:'Household accepts or rejects the broker proposal'},
+            {step:'4', icon:'bank-outline', color:'#F44336', text:'If unresolved, parties may seek external legal advice'}, 
           ].map((item, i) => (
             <View key={i} style={styles.nextRow}>
               <View style={[styles.nextDot, {backgroundColor: item.color + '20'}]}>

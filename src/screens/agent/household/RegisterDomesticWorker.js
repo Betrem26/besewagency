@@ -187,12 +187,12 @@ function PhotoBox({label, uri, onPick, required}) {
       <Text style={s.label}>{label}{required ? ' *' : ' (optional)'}</Text>
       <TouchableOpacity style={s.photoBox} onPress={onPick}>
         {uri ? (
-          <>
+          <View style={s.photoBoxInner}>
             <Image source={{uri}} style={s.photoImg} resizeMode="cover" />
             <View style={s.photoOverlay}>
               <Text style={s.photoOverlayText}>Change</Text>
             </View>
-          </>
+          </View>
         ) : (
           <View style={s.photoPlaceholder}>
             <MaterialCommunityIcons name="camera-plus-outline" size={28} color={color.outline} />
@@ -305,11 +305,16 @@ export default function RegisterDomesticWorker({navigation}) {
   const submit = async () => {
     setIsLoading(true);
     try {
-      const brokerPartyId = userInfo?.party_id || userInfo?._id || 'broker';
+      const brokerPartyId = userInfo?.party_id || userInfo?._id || 'BROKER';
 
-      // POST /domestic-workers — matches CreateDomesticWorkerProfileDto
+      // party_id must be uppercase letters, numbers and hyphens only
+      const sanitizedBrokerId = String(brokerPartyId)
+        .toUpperCase()
+        .replace(/[^A-Z0-9-]/g, '-')
+        .slice(0, 20);
+
       const payload = {
-        party_id:            `DW-${brokerPartyId}-${Date.now()}`,
+        party_id: `DW-${sanitizedBrokerId}-${Date.now().toString(36).toUpperCase()}`,
         offered_services:    services,
         employment_type:     employType || undefined,
         availability_status: 'available',
@@ -564,6 +569,7 @@ const s = StyleSheet.create({
   chipText:    {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#374151'},
   photoRow:    {flexDirection: 'row', gap: 10},
   photoBox:    {flex: 1, height: 110, borderWidth: 1.5, borderColor: color.outline, borderRadius: 10, overflow: 'hidden', borderStyle: 'dashed'},
+  photoBoxInner: {flex: 1},
   photoImg:    {width: '100%', height: '100%'},
   photoOverlay:{position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', paddingVertical: 3},
   photoOverlayText: {color: '#fff', fontSize: scale(10), fontFamily: 'Kanit-Regular'},

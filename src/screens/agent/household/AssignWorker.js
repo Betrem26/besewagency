@@ -1,29 +1,23 @@
 import React, {useContext, useEffect, useState} from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
+  View, Text, ScrollView, TouchableOpacity, TextInput,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
+import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 
-// What this screen does:
-// Broker picks one of their available workers and assigns them to a household request.
-// Step 1: PATCH /worker-requests/:id/assign  (job-service — marks request as assigned)
-// Step 2: POST  /household-assignments       (job-service — creates formal assignment record)
-// Workers are fetched from GET /employer/employees (party-service — broker's registered workers).
+// The broker selects a registered worker and sends the household an anonymized proposal.
+// Workers are fetched from the broker's registered roster.
 
 
 import {PARTY_URL} from '../../../config/api';
-import {
-  assignWorkerToRequest,
-  createHouseholdAssignment,
-  updateWorkerAvailability,
-} from '../../../services/BrokerApiService';
+
 import {DEMO_AVAILABLE_WORKERS} from '../../../services/demoData';
 
 const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', probation: color.outline};
@@ -31,15 +25,19 @@ const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', prob
 export default function AssignWorker({route, navigation}) {
   const {request} = route.params || {};
   const {userInfo} = useContext(AuthContext);
+  const {sendProposal} = useContext(JobRequestContext);
 
   const [workers, setWorkers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedWorker, setSelectedWorker] = useState(null);
+  const [proposedSalary, setProposedSalary] = useState(
+    request?.salary_budget != null ? String(request.salary_budget) : '',
+  );
   const [isAssigning, setIsAssigning] = useState(false);
   const [modal, setModal] = useState({visibility: false, message: '', fail: false, title: ''});
 
   const token = userInfo?.token || userInfo?.access_token;
-  const brokerPartyId = userInfo?.party_id || userInfo?.sub;
+
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -84,63 +82,71 @@ export default function AssignWorker({route, navigation}) {
       });
   };
 
-  const assign = async () => {
+  const sendWorkerProposal = async () => {
     if (!selectedWorker) {
       setModal({visibility: true, message: 'Please select a worker first', title: 'error', fail: true});
       return;
     }
-    if (userInfo?.isDemo) {
-      setModal({visibility: true, message: `${selectedWorker.full_name || 'Worker'} assigned successfully! (Demo mode)`, title: 'success', fail: false});
+
+    const salary = Number(proposedSalary);
+    if (!Number.isFinite(salary) || salary <= 0) {
+      setModal({visibility: true, message: 'Please enter a valid proposed salary', title: 'error', fail: true});
       return;
     }
-    setIsAssigning(true);
-    try {
-      const workerPartyId = selectedWorker.party_id || selectedWorker._id;
 
-      // Step 1: Mark the worker-request as assigned (job-service)
-      if (request._id || request.id) {
-        await assignWorkerToRequest(
-          request._id || request.id,
-          workerPartyId,
-          brokerPartyId,
-        );
-      }
+    const requestId = request._id || request.id;
+    const workerPartyId = selectedWorker.party_id || selectedWorker._id || selectedWorker.id;
+    if (!requestId || !workerPartyId) {
+      setModal({visibility: true, message: 'Request or worker details are unavailable', title: 'error', fail: true});
+      return;
+    }
 
-      // Step 2: Create a formal household assignment record (job-service)
-      await createHouseholdAssignment({
-        household_party_id:   request.household_party_id,
-        household_company_id: request.household_company_id || request.household_party_id,
-        worker_party_id:      workerPartyId,
-        broker_party_id:      brokerPartyId,
-        broker_company_id:    userInfo?.company_id || brokerPartyId,
-        services:             request.required_services || [],
-        employment_type:      request.employment_type || 'full-time',
-        salary:               request.salary_budget,
-        salary_currency:      request.salary_currency || 'ETB',
-        schedule:             request.schedule,
-        accommodation_provided: request.accommodation_provided || false,
-        meals_provided:       request.meals_provided || false,
-        start_date:           new Date().toISOString(),
-        broker_commission_amount: request.salary_budget
-          ? Math.round(request.salary_budget * 0.1)
-          : undefined,
-      });
-
-      // Step 3: Mark worker as assigned on party-service (best effort)
-      if (selectedWorker._id) {
-        updateWorkerAvailability(selectedWorker._id, 'assigned').catch(() => {});
-      }
-
-      setIsAssigning(false);
+    if (userInfo?.isDemo) {
       setModal({
         visibility: true,
-        message: `${selectedWorker.full_name || 'Worker'} assigned successfully!`,
-        title: 'success',
+        message: `An anonymized proposal for ${selectedWorker.full_name || 'the selected worker'} is ready to send. (Demo mode)`,
+        title: 'Proposal Sent',
+        fail: false,
+      });
+      return;
+    }
+
+    setIsAssigning(true);
+    try {
+      const services = selectedWorker.offered_services || request.required_services || [];
+      const result = await sendProposal(requestId, {
+        candidate_party_id: workerPartyId,
+        reference_code: selectedWorker.reference_code || 'Verified candidate',
+        job_type: request.job_type || services.join(', ') || 'Household services',
+        experience_summary: `${selectedWorker.experience_years || 0} years experience${services.length ? ` · ${services.join(', ')}` : ''}`,
+        trust_score: selectedWorker.trust_score || 0,
+        trust_tier: selectedWorker.trust_tier || 'probation',
+        id_verified: selectedWorker.id_verified || false,
+        health_verified: selectedWorker.health_verified || false,
+        tb_tested: selectedWorker.tb_tested || false,
+        languages: Array.isArray(selectedWorker.languages)
+          ? selectedWorker.languages.join(', ')
+          : selectedWorker.languages,
+        employer_rating: selectedWorker.average_rating,
+        proposed_salary: `${salary.toLocaleString()} ${request.salary_currency || 'ETB'}/month`,
+        proposed_salary_amount: salary,
+        proposed_start_date: request.start_date || 'To be agreed',
+      });
+
+      if (!result?.success) {
+        throw new Error(result?.message || 'The proposal was not sent.');
+      }
+
+      setModal({
+        visibility: true,
+        message: `An anonymized proposal has been sent for ${selectedWorker.full_name || 'the selected worker'}.`,
+        title: 'Proposal Sent',
         fail: false,
       });
     } catch (e) {
+      setModal({visibility: true, message: e.message || 'Could not send proposal', title: 'error', fail: true});
+    } finally {
       setIsAssigning(false);
-      setModal({visibility: true, message: e.message || 'Assignment failed', title: 'error', fail: true});
     }
   };
 
@@ -165,7 +171,7 @@ export default function AssignWorker({route, navigation}) {
           if (!modal.fail) navigation.goBack();
         }}
       />
-      <TransparentNav back={true} backLabel="Assign Worker" />
+      <TransparentNav back={true} backLabel="Send Proposal" />
 
       <ScrollView contentContainerStyle={{padding: scale(15)}} showsVerticalScrollIndicator={false}>
 
@@ -292,14 +298,25 @@ export default function AssignWorker({route, navigation}) {
             })
         )}
 
-        {/* Assign button */}
+        {/* Proposal details */}
         {workers.length > 0 && (
           <View style={{marginTop: scale(20), marginBottom: scale(40)}}>
+            <Text style={styles.sectionTitle}>Proposed Monthly Salary</Text>
+            <TextInput
+              value={proposedSalary}
+              onChangeText={setProposedSalary}
+              placeholder={`Amount in ${request.salary_currency || 'ETB'}`}
+              keyboardType="numeric"
+              style={styles.salaryInput}
+            />
+            <Text style={styles.proposalHint}>
+              The household will receive an anonymized candidate proposal and can decide whether to proceed.
+            </Text>
             <Button
               theme="primary"
-              label={isAssigning ? 'Assigning...' : selectedWorker ? 'Assign This Worker' : 'Select a Worker First'}
+              label={isAssigning ? 'Sending Proposal...' : selectedWorker ? 'Send Proposal' : 'Select a Worker First'}
               height={50}
-              onPress={assign}
+              onPress={sendWorkerProposal}
             />
           </View>
         )}
@@ -337,6 +354,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6, paddingVertical: 2,
   },
   verifyCol: {gap: 4, alignItems: 'center', justifyContent: 'center', paddingLeft: 6},
+  salaryInput: {
+    borderWidth: 1, borderColor: color.outline, borderRadius: scale(8),
+    paddingHorizontal: scale(12), paddingVertical: scale(10),
+    color: color.textBlack, marginBottom: scale(8),
+  },
+  proposalHint: {
+    ...textStyles.text_regular_gray, fontSize: scale(11),
+    marginBottom: scale(12),
+  },
   empty: {alignItems: 'center', padding: scale(30)},
   registerBtn: {
     marginTop: 12, paddingVertical: 8, paddingHorizontal: 16,

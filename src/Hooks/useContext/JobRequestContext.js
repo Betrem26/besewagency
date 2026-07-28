@@ -6,7 +6,10 @@
  */
 import React, {createContext, useState, useCallback} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {JOB_URL} from '../../config/api';
+import {PARTY_URL} from '../../config/api';
+
+// The Party Service is the sole source of truth for the household placement lifecycle.
+const HH_URL = PARTY_URL;
 
 export const JobRequestContext = createContext();
 
@@ -19,6 +22,7 @@ export const REQUEST_STATUS = {
   CONTRACT_PENDING:     'contract_pending',
   ACTIVE:               'active',
   COMPLETED:            'completed',
+  TERMINATED:           'terminated',
   CANCELLED:            'cancelled',
 };
 
@@ -31,6 +35,7 @@ export const STATUS_META = {
   [REQUEST_STATUS.CONTRACT_PENDING]:    {label:'Contract Pending',    color:'#E91E63', bg:'#FCE4EC', icon:'file-sign',                 step:6},
   [REQUEST_STATUS.ACTIVE]:              {label:'Active',              color:'#4CAF50', bg:'#E8F5E9', icon:'check-circle-outline',      step:7},
   [REQUEST_STATUS.COMPLETED]:           {label:'Completed',           color:'#607D8B', bg:'#ECEFF1', icon:'flag-checkered',            step:8},
+  [REQUEST_STATUS.TERMINATED]:          {label:'Terminated',          color:'#F44336', bg:'#FFEBEE', icon:'cancel',                    step:0},
   [REQUEST_STATUS.CANCELLED]:           {label:'Cancelled',           color:'#F44336', bg:'#FFEBEE', icon:'close-circle-outline',      step:0},
 };
 
@@ -132,139 +137,145 @@ export const JobRequestProvider = ({children}) => {
     return request;
   }, []);
 
-  // ── Agent: Claim a request ───────────────────────────────────────────────
-  const claimRequest = useCallback(async (requestId, agentId, agencyName) => {
-    // Server: just mark broker on the request (worker assigned later)
-    try {
-      const h = await buildHeaders();
-      await fetch(
-        `${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/assign`,
-        {
-          method: 'PATCH',
-          headers: h,
-          // worker_party_id required by DTO — use broker as placeholder until worker is chosen
-          body: JSON.stringify({broker_party_id: agentId, worker_party_id: agentId}),
-        },
-      );
-    } catch (_) {}
-
-    const updated = {
-      status: REQUEST_STATUS.ASSIGNED,
-      agency_id: agentId,
-      agency_name: agencyName,
-      updated_at: new Date().toISOString(),
-    };
-    const updateFn = (req) =>
+  const updateCachedRequest = useCallback((requestId, updates) => {
+    const updateFn = req =>
       (req.id === requestId || req._id === requestId)
-        ? {...req, ...updated}
+        ? {...req, ...updates, updated_at: new Date().toISOString()}
         : req;
 
-    setAvailableRequests(prev => prev.map(updateFn));
+    setAvailableRequests(prev => {
+      const next = prev.map(updateFn);
+      AsyncStorage.setItem('available_job_requests', JSON.stringify(next)).catch(() => {});
+      return next;
+    });
     setHouseholdRequests(prev => {
       const next = {};
-      Object.keys(prev).forEach(hhId => {
-        next[hhId] = prev[hhId].map(updateFn);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
+      Object.keys(prev).forEach(householdId => {
+        next[householdId] = prev[householdId].map(updateFn);
+        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
       });
       return next;
     });
-
-    return {success: true, data: {id: requestId, ...updated}};
   }, []);
+
+  // ── Agent: Claim a request ───────────────────────────────────────────────
+  const claimRequest = useCallback(async (requestId, agentId, agencyName) => {
+    const h = await buildHeaders();
+    try {
+      const res = await fetch(
+        `${HH_URL}/household-requests/${encodeURIComponent(requestId)}/claim`,
+        {
+          method: 'POST',
+          headers: h,
+          body: JSON.stringify({agency_id: agentId, agency_name: agencyName}),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {success: false, message: data?.message || `HTTP ${res.status}`};
+      }
+
+      const updated = {
+        status: REQUEST_STATUS.ASSIGNED,
+        agency_id: data?.agency_id || agentId,
+        agency_name: data?.agency_name || agencyName,
+      };
+      updateCachedRequest(requestId, updated);
+      return {success: true, data: data?.data || data};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
+  }, [updateCachedRequest]);
 
   // ── Agent: Send anonymized proposal to household ─────────────────────────
   const sendProposal = useCallback(async (requestId, proposal) => {
+    const candidatePartyId = proposal.worker_party_id || proposal.candidate_party_id;
+    if (!candidatePartyId) {
+      return {success: false, message: 'A verified worker is required to send a proposal.'};
+    }
+
     const safeProposal = {
-      reference_code:         proposal.reference_code,
-      job_type:               proposal.job_type,
-      experience_summary:     proposal.experience_summary,
-      trust_score:            proposal.trust_score,
-      trust_tier:             proposal.trust_tier,
-      id_verified:            proposal.id_verified,
-      health_verified:        proposal.health_verified,
-      tb_tested:              proposal.tb_tested,
-      languages:              proposal.languages,
-      employer_rating:        proposal.employer_rating,
-      proposed_salary:        proposal.proposed_salary,
+      reference_code: proposal.reference_code,
+      job_type: proposal.job_type,
+      experience_summary: proposal.experience_summary,
+      trust_score: proposal.trust_score,
+      trust_tier: proposal.trust_tier,
+      id_verified: proposal.id_verified,
+      health_verified: proposal.health_verified,
+      tb_tested: proposal.tb_tested,
+      languages: proposal.languages,
+      employer_rating: proposal.employer_rating,
+      proposed_salary: proposal.proposed_salary,
       proposed_salary_amount: proposal.proposed_salary_amount,
-      proposed_start_date:    proposal.proposed_start_date,
-      agent_note:             proposal.agent_note,
-      sent_at:                new Date().toISOString(),
+      proposed_start_date: proposal.proposed_start_date,
+      agent_note: proposal.agent_note,
+      sent_at: new Date().toISOString(),
     };
 
-    // Best-effort server persist
     try {
       const h = await buildHeaders();
-      const body = {
-        worker_party_id:      proposal.worker_party_id || proposal.candidate_party_id || '',
-        household_party_id:   proposal.household_party_id || '',
-        household_company_id: proposal.household_company_id || proposal.household_party_id || '',
-        broker_party_id:      proposal.broker_party_id || '',
-        broker_company_id:    proposal.broker_company_id || proposal.broker_party_id || '',
-        services:             proposal.services || [],
-        employment_type:      proposal.employment_type || 'full-time',
-        salary:               proposal.proposed_salary_amount || proposal.salary,
-        salary_currency:      'ETB',
-        start_date:           proposal.start_date || new Date().toISOString(),
-        broker_commission_amount: proposal.broker_commission_amount,
-      };
-      // Only send if we have the required fields
-      if (body.worker_party_id && body.household_party_id && body.broker_party_id) {
-        await fetch(`${JOB_URL}/household-assignments`, {
+      const res = await fetch(
+        `${HH_URL}/household-requests/${encodeURIComponent(requestId)}/proposals`,
+        {
           method: 'POST',
           headers: h,
-          body: JSON.stringify(body),
-        });
+          body: JSON.stringify({
+            candidate_party_id: candidatePartyId,
+            ...safeProposal,
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {success: false, message: data?.message || `HTTP ${res.status}`};
       }
-    } catch (_) {}
 
-    const updateFn = (req) =>
-      (req.id === requestId || req._id === requestId)
-        ? {...req, status: REQUEST_STATUS.PROPOSAL_SENT,
-            proposal: safeProposal, updated_at: new Date().toISOString()}
-        : req;
-
-    setAvailableRequests(prev => prev.map(updateFn));
-    setHouseholdRequests(prev => {
-      const next = {};
-      Object.keys(prev).forEach(hhId => {
-        next[hhId] = prev[hhId].map(updateFn);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
+      updateCachedRequest(requestId, {
+        status: REQUEST_STATUS.PROPOSAL_SENT,
+        proposal: {...safeProposal, ...(data?.proposal || data?.data?.proposal || {})},
       });
-      return next;
-    });
+      return {success: true, data: data?.data || data};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
+  }, [updateCachedRequest]);
 
-    return {success: true, data: safeProposal};
+  const mutateHouseholdRequest = useCallback(async (requestId, action, body = {}) => {
+    try {
+      const h = await buildHeaders();
+      const res = await fetch(
+        `${HH_URL}/household-requests/${encodeURIComponent(requestId)}/${action}`,
+        {method: 'POST', headers: h, body: JSON.stringify(body)},
+      );
+      const data = await res.json().catch(() => ({}));
+      return res.ok
+        ? {success: true, data: data?.data || data}
+        : {success: false, message: data?.message || `HTTP ${res.status}`};
+    } catch {
+      return {success: false, message: 'Network error'};
+    }
   }, []);
 
   // ── Household: Accept proposal ───────────────────────────────────────────
-  const acceptProposal = useCallback(async (requestId, householdId) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.MATCH_ACCEPTED, updated_at: new Date().toISOString()}
-      : req;
-
-    setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(updateRequest);
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
-      return {...prev, [householdId]: requests};
-    });
-    setAvailableRequests(prev => prev.map(updateRequest));
-  }, []);
+  const acceptProposal = useCallback(async requestId => {
+    const result = await mutateHouseholdRequest(requestId, 'accept-proposal');
+    if (result.success) {
+      updateCachedRequest(requestId, {status: REQUEST_STATUS.MATCH_ACCEPTED});
+    }
+    return result;
+  }, [mutateHouseholdRequest, updateCachedRequest]);
 
   // ── Household: Reject proposal ───────────────────────────────────────────
-  const rejectProposal = useCallback(async (requestId, householdId) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.ASSIGNED,
-          proposal: null, updated_at: new Date().toISOString()}
-      : req;
-
-    setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(updateRequest);
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
-      return {...prev, [householdId]: requests};
-    });
-    setAvailableRequests(prev => prev.map(updateRequest));
-  }, []);
+  const rejectProposal = useCallback(async requestId => {
+    const result = await mutateHouseholdRequest(requestId, 'reject-proposal');
+    if (result.success) {
+      updateCachedRequest(requestId, {
+        status: REQUEST_STATUS.ASSIGNED,
+        proposal: null,
+      });
+    }
+    return result;
+  }, [mutateHouseholdRequest, updateCachedRequest]);
 
   // ── Update request status (broker: contract_pending, active, etc.) ───────
   const updateRequestStatus = useCallback(async (requestId, status) => {
@@ -293,8 +304,7 @@ export const JobRequestProvider = ({children}) => {
   );
 
   // --------------------- Server-backed API wrappers ---------------------
-  // All server calls use the job-service (JOB_URL = http://192.168.0.111:1203)
-  // See BrokerApiService.js for full API documentation
+  // API routing: all household placement operations use the Party Service.
 
   const buildHeaders = async () => {
     const token = await AsyncStorage.getItem('userToken');
@@ -306,74 +316,73 @@ export const JobRequestProvider = ({children}) => {
   };
 
   /**
-   * Household: submit a worker request to the job-service
-   * POST /worker-requests
+   * Household: submit a worker request to the Party Service
+   * POST /household-requests
    * Valid required_services: cleaning, cooking, childcare, eldercare, driving, gardening, laundry, security
    * Valid employment_type: full-time, part-time, live-in, live-out
    */
   const submitJobRequestServer = useCallback(async (householdId, payload) => {
-    // Map UI display values → valid backend enums
-    const SERVICE_MAP = {
-      'housemaid / general help': 'cleaning',
-      'housemaid':                'cleaning',
-      'cleaner':                  'cleaning',
-      'nanny / childcare':        'childcare',
-      'nanny':                    'childcare',
-      'childcare':                'childcare',
-      'cook / chef':              'cooking',
-      'cook':                     'cooking',
-      'cooking':                  'cooking',
-      'elderly care':             'eldercare',
-      'eldercare':                'eldercare',
-      'driver':                   'driving',
-      'driving':                  'driving',
-      'gardener':                 'gardening',
-      'gardening':                'gardening',
-      'security guard':           'security',
-      'security':                 'security',
-      'laundry':                  'laundry',
-      'cleaning':                 'cleaning',
-    };
-    const EMPLOYMENT_MAP = {
-      'live-in':           'live-in',
-      'live-out':          'live-out',
-      'live-out (daily)':  'live-out',
-      'live-out-(daily)':  'live-out',
-      'part-time':         'part-time',
-      'full-time':         'full-time',
-      'part time':         'part-time',
-      'full time':         'full-time',
+    // Map app UI values → exact party-service enum values
+    const JOB_TYPE_MAP = {
+      'housemaid / general help': 'Housemaid',
+      'housemaid':                'Housemaid',
+      'nanny / childcare':        'Nanny',
+      'nanny':                    'Nanny',
+      'childcare':                'Nanny',
+      'cook / chef':              'Cook',
+      'cook':                     'Cook',
+      'cooking':                  'Cook',
+      'elderly care':             'Elderly Care',
+      'eldercare':                'Elderly Care',
+      'driver':                   'Driver',
+      'driving':                  'Driver',
+      'gardener':                 'Gardener',
+      'gardening':                'Gardener',
+      'security guard':           'Security Guard',
+      'security':                 'Security Guard',
+      'cleaner':                  'Cleaner',
+      'cleaning':                 'Cleaner',
+      'laundry':                  'Housemaid',
     };
 
-    const mapService = (s) =>
-      SERVICE_MAP[s?.toLowerCase()] || 'cleaning';
+    const ARRANGEMENT_MAP = {
+      'live-in':           'Live-in',
+      'live-out':          'Live-out (Daily)',
+      'live-out (daily)':  'Live-out (Daily)',
+      'live-out-(daily)':  'Live-out (Daily)',
+      'part-time':         'Part-time',
+      'part time':         'Part-time',
+      'full-time':         'Full-time',
+      'full time':         'Full-time',
+    };
 
-    const rawServices = payload.required_services ||
-      (payload.job_type ? [payload.job_type] : ['cleaning']);
-    const mappedServices = [...new Set(rawServices.map(mapService))];
+    const rawJobType = (payload.job_type || payload.roles?.[0] || 'Housemaid').toLowerCase();
+    const mappedJobType = JOB_TYPE_MAP[rawJobType] || 'Housemaid';
 
-    const rawEmployment = payload.employment_type ||
-      payload.arrangement || 'full-time';
-    const mappedEmployment = EMPLOYMENT_MAP[rawEmployment.toLowerCase()] || 'full-time';
+    const rawArrangement = (payload.arrangement || payload.employment_type || 'Full-time').toLowerCase();
+    const mappedArrangement = ARRANGEMENT_MAP[rawArrangement] || 'Full-time';
 
     try {
       const h = await buildHeaders();
       const body = JSON.stringify({
-        household_party_id:   householdId,
-        location:             payload.location_summary || `${payload.subcity || ''}, Addis Ababa`.trim(),
-        required_services:    mappedServices,
-        employment_type:      mappedEmployment,
-        salary_budget:        payload.offered_salary || payload.salary_budget,
-        salary_currency:      'ETB',
-        preferred_language:   payload.languages?.[0] || undefined,
-        schedule:             payload.working_days?.join(', ') || undefined,
-        preferred_gender:     payload.preferred_gender || undefined,
-        accommodation_provided: payload.accommodation_provided || false,
-        meals_provided:       payload.meals_provided || false,
-        number_of_children:   payload.number_of_children,
-        number_of_elderly:    payload.number_of_elderly,
+        job_type:         mappedJobType,
+        arrangement:      mappedArrangement,
+        working_days:     payload.working_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        offered_salary:   Number(payload.offered_salary || payload.salary_budget || 0),
+        currency:         'ETB',
+        languages:        payload.languages || [],
+        experience_level: payload.experience_level || '',
+        notes:            payload.notes || '',
+        region:           payload.region || '',
+        subcity:          payload.subcity || '',
+        woreda:           payload.woreda || '',
+        location_summary: payload.location_summary || '',
+        roles:            payload.roles || [mappedJobType],
+        job_types:        payload.roles || [mappedJobType],
+        // Pre-selected broker
+        ...(payload.broker_party_id ? {broker_party_id: payload.broker_party_id} : {}),
       });
-      const res = await fetch(`${JOB_URL}/worker-requests`, {method: 'POST', headers: h, body});
+      const res = await fetch(`${HH_URL}/household-requests`, {method: 'POST', headers: h, body});
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return {success: false, message: data?.message || `HTTP ${res.status}`};
       return {success: true, data};
@@ -384,12 +393,13 @@ export const JobRequestProvider = ({children}) => {
 
   /**
    * Household: fetch their own requests
-   * GET /worker-requests/my-requests  (JWT sub used server-side)
+   * GET /household-requests/mine (JWT sub used server-side)
    */
   const fetchHouseholdRequestsServer = useCallback(async (_householdId) => {
     try {
       const h = await buildHeaders();
-      const res = await fetch(`${JOB_URL}/worker-requests/my-requests`, {headers: h});
+      // GET /household-requests/mine — party-service uses JWT sub, no partyId needed
+      const res = await fetch(`${HH_URL}/household-requests/mine`, {headers: h});
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return {success: false, message: data?.message || 'Server error'};
       const requests = Array.isArray(data) ? data : data?.requests || data?.data || [];
@@ -400,20 +410,21 @@ export const JobRequestProvider = ({children}) => {
   }, []);
 
   /**
-   * Broker: fetch all open worker requests (feed)
-   * GET /worker-requests?location=...&service=...&employment_type=...
+   * Broker: fetch all available household requests from Party Service.
    */
   const fetchBrokerRequestsServer = useCallback(async (filters = {}) => {
     try {
       const h = await buildHeaders();
+      // GET /household-requests/available — party-service returns:
+      // - Pending requests with no broker assigned (open to all brokers)
+      // - Pending requests assigned to this broker specifically
       const params = new URLSearchParams();
       if (filters.location) params.append('location', filters.location);
-      if (filters.service) params.append('service', filters.service);
-      if (filters.employment_type) params.append('employment_type', filters.employment_type);
+      if (filters.service)  params.append('service', filters.service);
       const query = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${JOB_URL}/worker-requests${query}`, {headers: h});
+      const res = await fetch(`${HH_URL}/household-requests/available${query}`, {headers: h});
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) return {success: false, message: data?.message || 'Server error'};
+      if (!res.ok) return {success: false, message: data?.message || `HTTP ${res.status}`};
       const requests = Array.isArray(data) ? data : data?.requests || data?.data || [];
       return {success: true, data: requests};
     } catch {
@@ -422,21 +433,14 @@ export const JobRequestProvider = ({children}) => {
   }, []);
 
   /**
-   * Broker: assign a worker to a request
-   * PATCH /worker-requests/:id/assign
-   * Changes request status: open → assigned
+   * Broker: claim a Party Service household request.
    */
   const claimRequestServer = useCallback(async (requestId, brokerId, _brokerName) => {
     try {
       const h = await buildHeaders();
-      // Claim = assign broker to request; worker_party_id uses broker as placeholder
-      // (actual worker is assigned when proposal is sent via createHouseholdAssignment)
-      const body = JSON.stringify({
-        broker_party_id: brokerId,
-        worker_party_id: brokerId, // valid non-empty ID, overwritten when worker is matched
-      });
-      const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/assign`, {
-        method: 'PATCH', headers: h, body,
+      // POST /household-requests/:id/claim — party-service
+      const res = await fetch(`${HH_URL}/household-requests/${encodeURIComponent(requestId)}/claim`, {
+        method: 'POST', headers: h, body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return {success: false, message: data?.message || 'Server error'};
@@ -447,36 +451,43 @@ export const JobRequestProvider = ({children}) => {
   }, []);
 
   /**
-   * Broker: create a household assignment (formal placement record)
-   * POST /household-assignments
-   * Called after assigning worker to request — creates the traceable assignment
+   * Broker: send an anonymized Party Service proposal. The household must accept before a contract can be created.
    */
   const sendProposalServer = useCallback(async (requestId, proposal) => {
     try {
       const h = await buildHeaders();
-      // Create a formal household assignment record in the job-service
-      const body = JSON.stringify({
-        worker_party_id:       proposal.worker_party_id,
-        household_party_id:    proposal.household_party_id,
-        household_company_id:  proposal.household_company_id || proposal.household_party_id,
-        broker_party_id:       proposal.broker_party_id,
-        broker_company_id:     proposal.broker_company_id || proposal.broker_party_id,
-        services:              proposal.services || [],
-        employment_type:       proposal.employment_type || 'full-time',
-        salary:                proposal.salary,
-        salary_currency:       'ETB',
-        schedule:              proposal.schedule,
-        start_date:            proposal.start_date || new Date().toISOString(),
-        broker_commission_amount: proposal.broker_commission_amount,
-        accommodation_provided: proposal.accommodation_provided || false,
-        meals_provided:         proposal.meals_provided || false,
-        // also store the request reference
-        worker_request_id:     requestId,
+
+      // Step 1: POST /household-requests/:id/proposals → party-service (anonymized proposal)
+      // Required: candidate_party_id
+      const proposalBody = JSON.stringify({
+        candidate_party_id:   proposal.worker_party_id || proposal.candidate_party_id || '',
+        reference_code:       proposal.reference_code  || proposal.worker_party_id || '',
+        job_type:             proposal.job_type         || '',
+        experience_summary:   proposal.experience_summary || '',
+        trust_score:          proposal.trust_score      || 0,
+        trust_tier:           proposal.trust_tier       || 'probation',
+        id_verified:          proposal.id_verified      || false,
+        health_verified:      proposal.health_verified  || false,
+        tb_tested:            proposal.tb_tested        || false,
+        languages:            proposal.languages        || 'Amharic',
+        employer_rating:      proposal.employer_rating  || 0,
+        proposed_salary:      proposal.proposed_salary  || '',
+        proposed_salary_amount: proposal.proposed_salary_amount || proposal.salary || 0,
+        proposed_start_date:  proposal.proposed_start_date || 'Within 7 days',
+        agent_note:           proposal.agent_note       || '',
       });
-      const res = await fetch(`${JOB_URL}/household-assignments`, {method: 'POST', headers: h, body});
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return {success: false, message: data?.message || 'Server error'};
-      return {success: true, data};
+
+      const propRes = await fetch(
+        `${HH_URL}/household-requests/${encodeURIComponent(requestId)}/proposals`,
+        {method: 'POST', headers: h, body: proposalBody},
+      );
+      const propData = await propRes.json().catch(() => ({}));
+      if (!propRes.ok) return {success: false, message: propData?.message || 'Proposal error'};
+
+      // Proposal is the only action here. Assignment/activation happens through
+      // the Party Service contract flow after household acceptance.
+
+      return {success: true, data: propData};
     } catch {
       return {success: false, message: 'Network error'};
     }
@@ -505,7 +516,6 @@ export const JobRequestProvider = ({children}) => {
    * Screens should call this; falls back to local AsyncStorage on error.
    */
   const fetchHouseholdRequests = useCallback(async (householdId) => {
-    // First load from local storage
     try {
       const raw = await AsyncStorage.getItem(`job_requests_${householdId}`);
       if (raw) {
@@ -513,37 +523,43 @@ export const JobRequestProvider = ({children}) => {
         setHouseholdRequests(prev => ({...prev, [householdId]: parsed}));
       }
     } catch (_) {}
-    // Then try server
+
     const result = await fetchHouseholdRequestsServer(householdId);
-    if (result.success && result.data?.length > 0) {
-      // Normalize server fields to match local shape
+    if (result.success) {
+      // Normalize party-service /household-requests/mine response
       const normalized = result.data.map(r => ({
-        id: r._id || r.id,
-        household_id: r.household_party_id || householdId,
-        job_type: (r.required_services?.[0]) || r.job_type || 'Worker Request',
-        arrangement: r.employment_type || r.arrangement || '—',
-        offered_salary: r.salary_budget || r.offered_salary,
-        salary_range: r.salary_budget ? `${r.salary_budget} ${r.salary_currency || 'ETB'}` : r.salary_range || '—',
-        status: r.status === 'open' ? REQUEST_STATUS.PENDING :
-                r.status === 'assigned' ? REQUEST_STATUS.ASSIGNED :
-                r.status === 'closed' ? REQUEST_STATUS.COMPLETED : r.status || REQUEST_STATUS.PENDING,
-        location_summary: r.location || r.location_summary,
-        subcity: r.subcity,
-        region: r.region || 'Addis Ababa',
-        created_at: r.created_at || r.createdAt || new Date().toISOString(),
-        updated_at: r.updated_at || r.updatedAt || new Date().toISOString(),
-        required_services: r.required_services || [],
-        agency_id: r.broker_party_id || r.agency_id || null,
-        agency_name: r.agency_name || null,
-        proposal: r.proposal || null,
+        id:               r._id || r.id,
+        household_id:     r.household_id || householdId,
+        job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
+        arrangement:      r.arrangement || r.employment_type || '—',
+        offered_salary:   r.offered_salary || r.salary_budget,
+        salary_range:     r.offered_salary
+                            ? `${r.offered_salary} ${r.currency || 'ETB'}`
+                            : r.salary_range || '—',
+        status:           r.status === 'pending'     ? REQUEST_STATUS.PENDING
+                        : r.status === 'claimed'     ? REQUEST_STATUS.ASSIGNED
+                        : r.status === 'proposal_received' ? REQUEST_STATUS.PROPOSAL_SENT
+                        : r.status === 'match_accepted' ? REQUEST_STATUS.MATCH_ACCEPTED
+                        : r.status === 'interview_scheduled' ? REQUEST_STATUS.INTERVIEW_SCHEDULED
+                        : r.status === 'active'      ? REQUEST_STATUS.ACTIVE
+                        : r.status === 'completed'   ? REQUEST_STATUS.COMPLETED
+                        : r.status || REQUEST_STATUS.PENDING,
+        location_summary: r.location_summary || r.subcity || r.region,
+        subcity:          r.subcity,
+        region:           r.region || 'Addis Ababa',
+        woreda:           r.woreda,
+        created_at:       r.created_at || r.createdAt || new Date().toISOString(),
+        updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
+        required_services: r.job_types || r.roles || [],
+        agency_id:        r.agency_id || null,
+        agency_name:      r.agency_name || null,
+        proposal:         r.proposal || null,
+        interview:        r.interview || null,
       }));
+
       setHouseholdRequests(prev => {
-        // Merge: server data takes priority, keep local-only entries that aren't on server
-        const serverIds = new Set(normalized.map(r => r.id));
-        const localOnly = (prev[householdId] || []).filter(r => !serverIds.has(r.id));
-        const merged = [...normalized, ...localOnly];
-        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(merged)).catch(()=>{});
-        return {...prev, [householdId]: merged};
+        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(normalized)).catch(()=>{});
+        return {...prev, [householdId]: normalized};
       });
     }
   }, [fetchHouseholdRequestsServer]);
@@ -553,106 +569,121 @@ export const JobRequestProvider = ({children}) => {
    * BrokerRequestFeed calls this instead of loadRequests
    */
   const fetchBrokerRequests = useCallback(async (filters = {}) => {
-    // Accept either a string (location) or an object for backward compat
     const resolvedFilters = typeof filters === 'string' ? {location: filters} : filters;
     const result = await fetchBrokerRequestsServer(resolvedFilters);
-    if (result.success && result.data?.length > 0) {
+    if (result.success) {
+      // Normalize party-service /household-requests/available response
       const normalized = result.data.map(r => ({
-        id: r._id || r.id,
-        household_id: r.household_party_id,
-        household_name: r.household_name || null,
-        job_type: (r.required_services?.[0]) || 'Worker Request',
-        arrangement: r.employment_type || '—',
-        salary_range: r.salary_budget ? `${r.salary_budget} ${r.salary_currency || 'ETB'}` : '—',
-        region: r.location || 'Addis Ababa',
+        id:               r._id || r.id,
+        household_id:     r.household_id,
+        household_name:   r.household_name || null,
+        job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
+        arrangement:      r.arrangement || r.employment_type || '—',
+        salary_range:     r.offered_salary
+                            ? `${r.offered_salary} ${r.currency || 'ETB'}`
+                            : r.salary_range || '—',
+        salary_budget:    r.offered_salary,
+        salary_currency:  r.currency || 'ETB',
+        region:           r.location_summary || r.subcity || r.region || 'Addis Ababa',
+        subcity:          r.subcity,
+        woreda:           r.woreda,
+        location_summary: r.location_summary,
         experience_level: r.experience_level || '—',
-        status: r.status === 'open' ? REQUEST_STATUS.PENDING :
-                r.status === 'assigned' ? REQUEST_STATUS.ASSIGNED :
-                r.status === 'closed' ? REQUEST_STATUS.COMPLETED : r.status || REQUEST_STATUS.PENDING,
-        required_services: r.required_services || [],
-        employment_type: r.employment_type,
-        salary_budget: r.salary_budget,
-        salary_currency: r.salary_currency,
-        preferred_gender: r.preferred_gender,
-        preferred_language: r.preferred_language,
-        schedule: r.schedule,
-        accommodation_provided: r.accommodation_provided,
-        meals_provided: r.meals_provided,
-        agency_id: r.broker_party_id || r.agency_id || null,
-        agency_name: r.agency_name || null,
-        created_at: r.created_at || r.createdAt || new Date().toISOString(),
-        updated_at: r.updated_at || r.updatedAt || new Date().toISOString(),
+        preferred_language: r.languages?.[0] || r.preferred_language,
+        schedule:         r.working_days?.join(', ') || r.schedule,
+        accommodation_provided: r.accommodation_provided || false,
+        meals_provided:   r.meals_provided || false,
+        required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
+        employment_type:  r.arrangement || r.employment_type,
+        status:           r.status === 'pending'   ? REQUEST_STATUS.PENDING
+                        : r.status === 'claimed'   ? REQUEST_STATUS.ASSIGNED
+                        : r.status === 'proposal_received' ? REQUEST_STATUS.PROPOSAL_SENT
+                        : r.status === 'match_accepted' ? REQUEST_STATUS.MATCH_ACCEPTED
+                        : r.status === 'active'    ? REQUEST_STATUS.ACTIVE
+                        : r.status === 'completed' ? REQUEST_STATUS.COMPLETED
+                        : r.status || REQUEST_STATUS.PENDING,
+        agency_id:        r.agency_id || null,
+        agency_name:      r.agency_name || null,
+        created_at:       r.created_at || r.createdAt || new Date().toISOString(),
+        updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
       }));
       setAvailableRequests(normalized);
       AsyncStorage.setItem('available_job_requests', JSON.stringify(normalized)).catch(()=>{});
     } else {
-      // Fall back to local storage
-      try {
-        const avail = await AsyncStorage.getItem('available_job_requests');
-        if (avail) setAvailableRequests(JSON.parse(avail));
-      } catch (_) {}
+      // Server failed — clear stale cache so broker doesn't see old requests
+      // Only use cache if it's a network error (offline), not a server error (502)
+      if (result.message === 'Network error') {
+        try {
+          const avail = await AsyncStorage.getItem('available_job_requests');
+          if (avail) setAvailableRequests(JSON.parse(avail));
+        } catch (_) {}
+      } else {
+        // Server error (502, 401, etc.) — clear cache and show empty
+        setAvailableRequests([]);
+        AsyncStorage.removeItem('available_job_requests').catch(() => {});
+      }
     }
     return result;
   }, [fetchBrokerRequestsServer]);
 
-  /**
-   * submitJobRequest — called by PostJobRequest screen
-   * Tries server first, falls back to local-only on error
-   */
+  /** Submit a request only after Party Service confirms it. */
   const submitJobRequest = useCallback(async (householdId, payload) => {
     const result = await submitJobRequestServer(householdId, payload);
     if (result.success) {
-      // Store server response locally too
+      const r = result.data || {};
       const request = {
-        id: result.data?._id || result.data?.id || generateRequestId(),
-        household_id: householdId,
-        ...payload,
-        status: REQUEST_STATUS.PENDING,
-        created_at: result.data?.created_at || result.data?.createdAt || new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        agency_id: null,
-        agency_name: null,
-        proposal: null,
+        id:            r._id || r.id || generateRequestId(),
+        household_id:  householdId,
+        job_type:      r.job_type || payload.job_type,
+        arrangement:   r.arrangement || payload.arrangement,
+        offered_salary: r.offered_salary || payload.offered_salary,
+        salary_range:  r.offered_salary ? `${r.offered_salary} ${r.currency || 'ETB'}` : '—',
+        status:        REQUEST_STATUS.PENDING,
+        location_summary: r.location_summary || payload.location_summary,
+        subcity:       r.subcity || payload.subcity,
+        region:        r.region || payload.region,
+        woreda:        r.woreda || payload.woreda,
+        required_services: r.job_types || r.roles || [payload.job_type].filter(Boolean),
+        created_at:    r.created_at || r.createdAt || new Date().toISOString(),
+        updated_at:    new Date().toISOString(),
+        agency_id:     null,
+        agency_name:   null,
+        proposal:      null,
       };
       setHouseholdRequests(prev => {
         const existing = prev[householdId] || [];
-        const updated = [request, ...existing];
+        const updated  = [request, ...existing];
         AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
         return {...prev, [householdId]: updated};
       });
       return request;
     }
-    // Server failed — fall back to local-only
-    return postJobRequest(householdId, payload);
-  }, [submitJobRequestServer, postJobRequest]);
+    throw new Error(result.message || 'The request was not sent to brokers.');
+  }, [submitJobRequestServer]);
 
   const getRequestById = useCallback((householdId, requestId) => {
     return (householdRequests[householdId] || []).find(r => r.id === requestId) || null;
   }, [householdRequests]);
 
-  // Aliases for scheduler/interview (used by ProposalView and test suite)
-  const scheduleInterview = useCallback(async (requestId, householdId, details) => {
-    const updateFn = (req) =>
-      (req.id === requestId || req._id === requestId)
-        ? {
-            ...req,
-            status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
-            interview: details || {},
-            updated_at: new Date().toISOString(),
-          }
-        : req;
-
-    setHouseholdRequests(prev => {
-      const next = {};
-      Object.keys(prev).forEach(hhId => {
-        next[hhId] = prev[hhId].map(updateFn);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
-      });
-      return next;
+  // Household: request an interview after accepting a proposal.
+  const scheduleInterview = useCallback(async (requestId, _householdId, details = {}) => {
+    const scheduledAt = details.scheduled_at || details.scheduledAt;
+    if (!scheduledAt) {
+      return {success: false, message: 'Select an interview date and time.'};
+    }
+    const result = await mutateHouseholdRequest(requestId, 'schedule-interview', {
+      scheduled_at: scheduledAt,
+      location: details.location || '',
+      note: details.note || '',
     });
-    setAvailableRequests(prev => prev.map(updateFn));
-    return {success: true};
-  }, []);
+    if (result.success) {
+      updateCachedRequest(requestId, {
+        status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
+        interview: {scheduled_at: scheduledAt, location: details.location || '', note: details.note || ''},
+      });
+    }
+    return result;
+  }, [mutateHouseholdRequest, updateCachedRequest]);
 
   return (
     <JobRequestContext.Provider

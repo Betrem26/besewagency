@@ -26,6 +26,7 @@ const TopNavigationBar = ({
     accountType === 'broker'    ? 'broker-requests' :
     accountType === 'household' ? 'notification' :
     'notification';
+  const notifRouteParams = accountType === 'broker' ? { initialTab: 'open' } : undefined;
 
   // Profile route varies by role
   const profileRoute =
@@ -122,7 +123,7 @@ const TopNavigationBar = ({
       <View style={styles.right}>
         <TouchableOpacity
           style={styles.bellBtn}
-          onPress={() => safeNavigate(employee ? 'messages' : notifRoute)}>
+          onPress={() => safeNavigate(employee ? 'messages' : notifRoute, notifRouteParams)}>
           <MaterialCommunityIcons
             name={employee ? 'email-outline' : 'bell-outline'}
             size={scale(26)}

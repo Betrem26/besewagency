@@ -94,10 +94,13 @@ function SelectRow({selected, title, subtitle, onPress}) {
   );
 }
 
-export default function PostJobRequest({navigation}) {
+export default function PostJobRequest({navigation, route}) {
   const {userInfo, logout, userToken} = useContext(AuthContext);
   const {submitJobRequest} = useContext(JobRequestContext);
   const hhId = userInfo?.party_id || userInfo?.account_id || userInfo?._id || 'demo_hh';
+
+  // Pre-selected broker (passed from FindBrokerScreen)
+  const preSelectedBroker = route?.params?.preSelectedBroker || null;
 
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -284,6 +287,9 @@ export default function PostJobRequest({navigation}) {
         ]
           .filter(Boolean)
           .join(', '),
+        // Pre-selected broker (from FindBrokerScreen)
+        broker_party_id:   preSelectedBroker?.id   || undefined,
+        broker_name:       preSelectedBroker?.name  || undefined,
       });
       Alert.alert(
         'Request submitted',
@@ -375,6 +381,20 @@ export default function PostJobRequest({navigation}) {
               <Text style={st.subtitle}>
                 Select one or more roles. If your need is not listed, add a custom role below.
               </Text>
+
+              {/* Pre-selected broker banner */}
+              {preSelectedBroker && (
+                <View style={st.brokerBanner}>
+                  <MaterialCommunityIcons name="briefcase-account" size={18} color={hh.primary} />
+                  <View style={{flex: 1, marginLeft: 8}}>
+                    <Text style={st.brokerBannerTitle}>Sending to: {preSelectedBroker.name}</Text>
+                    <Text style={st.brokerBannerSub}>{preSelectedBroker.city}{preSelectedBroker.license ? ` · ${preSelectedBroker.license}` : ''}</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => navigation.goBack()}>
+                    <Text style={{color: hh.primary, fontFamily: 'Kanit-Regular', fontSize: scale(11)}}>Change</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Selected summary */}
               {form.roles.length > 0 && (
@@ -1218,5 +1238,17 @@ const st = StyleSheet.create({
     fontFamily: 'Nunito-Bold',
     fontSize: scale(14),
     color: '#fff',
+  },
+  brokerBanner: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: hh.primarySoft, borderRadius: 12,
+    padding: 10, marginBottom: 14,
+    borderWidth: 1, borderColor: hh.primaryWash,
+  },
+  brokerBannerTitle: {
+    fontFamily: 'Nunito-Bold', fontSize: scale(12), color: hh.primaryDeep,
+  },
+  brokerBannerSub: {
+    fontFamily: 'Kanit-Regular', fontSize: scale(10), color: hh.muted, marginTop: 1,
   },
 });

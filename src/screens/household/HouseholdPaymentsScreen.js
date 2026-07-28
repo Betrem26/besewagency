@@ -12,20 +12,10 @@ import LinearGradient from 'react-native-linear-gradient';
 import {hh, hhShadow} from '../../styles/householdTheme';
 import TrustScoreBar from '../../components/TrustScore/TrustScoreBar';
 
-// Demo active workers — 3,000 ETB/month avg from proposal example
-const DEMO_WORKERS = [
-  {id:'w1', name:'Tigist Bekele',  role:'Housekeeper', gross:3500, months_active:6},
-  {id:'w2', name:'Almaz Hailu',    role:'Nanny',       gross:4000, months_active:4},
-];
-
-const PAYMENT_HISTORY = [
-  {id:'p1', worker:'Tigist Bekele', month:'June 2025',  amount:3500, status:'paid',    date:'Jun 30'},
-  {id:'p2', worker:'Almaz Hailu',   month:'June 2025',  amount:4000, status:'paid',    date:'Jun 30'},
-  {id:'p3', worker:'Tigist Bekele', month:'May 2025',   amount:3500, status:'paid',    date:'May 31'},
-  {id:'p4', worker:'Almaz Hailu',   month:'May 2025',   amount:4000, status:'paid',    date:'May 31'},
-  {id:'p5', worker:'Tigist Bekele', month:'July 2025',  amount:3500, status:'pending', date:'Due Jul 31'},
-  {id:'p6', worker:'Almaz Hailu',   month:'July 2025',  amount:4000, status:'pending', date:'Due Jul 31'},
-];
+// Payroll is not yet exposed by a production backend endpoint. Keep this
+// screen empty rather than displaying another household's demo transactions.
+const DEMO_WORKERS = [];
+const PAYMENT_HISTORY = [];
 
 const STATUS_CONFIG = {
   paid:    {color: '#00A36C', bg: '#E6F7F0', label: 'Paid'},

@@ -100,22 +100,17 @@ export default function CommunityReferenceForm({candidateId, candidateName, onBa
     if (!validate()) return;
     setIsLoading(true);
     try {
-      await new Promise(r => setTimeout(r, 900));
-
-      const verified =
-        (hasCommunityRef && communityRef.ref_name && communityRef.phone.length > 7) ||
-        (hasTrainingRef && trainingRef.institution_name);
-
       await updateScoreData(candidateId || 'demo', {
-        community_ref_verified: verified,
-        community_reference: hasCommunityRef ? {...communityRef, verified: true} : null,
-        training_reference: hasTrainingRef ? {...trainingRef, verified: true} : null,
+        community_ref_verified: false,
+        community_reference: hasCommunityRef ? {...communityRef, verified: false} : null,
+        training_reference: hasTrainingRef ? {...trainingRef, verified: false} : null,
+        community_references_submitted: true,
       });
 
       setModal({
         visible: true, fail: false,
-        title: 'Community References Saved',
-        message: 'Community reference saved successfully. +3 trust points added.',
+        title: 'Community References Submitted',
+        message: 'Community reference saved for broker review. Trust points are awarded only after verification.',
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save references.'});

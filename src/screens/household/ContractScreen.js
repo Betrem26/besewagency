@@ -16,10 +16,8 @@ import {hh, hhShadow} from '../../styles/householdTheme';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {
   ContractContext,
-  CONTRACT_STATUS,
-  generateContractId,
 } from '../../Hooks/useContext/ContractContext';
-import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
+import {JobRequestContext} from '../../Hooks/useContext/JobRequestContext';
 
 export default function ContractScreen({navigation, route}) {
   const {
@@ -33,12 +31,11 @@ export default function ContractScreen({navigation, route}) {
   const {userInfo} = useContext(AuthContext);
   const {
     getContract,
-    saveContract,
     submitContractSignature,
     payCommission,
     contracts,
   } = useContext(ContractContext);
-  const {getRequestById, updateRequestStatus} = useContext(JobRequestContext);
+  const {getRequestById} = useContext(JobRequestContext);
 
   const householdId = hhFromRoute || userInfo?._id || userInfo?.party_id || 'demo_hh';
   const request = requestId ? getRequestById(householdId, requestId) : null;
@@ -85,39 +82,7 @@ export default function ContractScreen({navigation, route}) {
 
   const ensureContract = async () => {
     if (contract?.id) return contract;
-    const salary =
-      request?.proposal?.proposed_salary_amount ||
-      request?.offered_salary ||
-      5000;
-    const id = generateContractId();
-    const draft = {
-      id,
-      household_id: householdId,
-      household_name: userInfo?.agency_name || userInfo?.profile_name || 'Household',
-      worker_id: workerId || request?.proposal?.reference_code || 'matched_worker',
-      worker_name: terms.workerLabel,
-      request_id: requestId || null,
-      agency_name: terms.broker,
-      contract_type_name: terms.role,
-      gross_salary: Number(salary),
-      working_hours: '8 hours / day',
-      rest_day: '1 rest day / week',
-      arrangement: request?.arrangement,
-      start_date: terms.start,
-      end_date: '',
-      broker_commission_etb: Math.round(Number(salary) * 0.1),
-      status: CONTRACT_STATUS.PENDING,
-      signatures: {},
-      created_at: new Date().toISOString(),
-    };
-    await saveContract(draft);
-    if (requestId && updateRequestStatus) {
-      await updateRequestStatus(requestId, REQUEST_STATUS.CONTRACT_PENDING, {
-        contract_id: id,
-      });
-    }
-    setLocalContract(draft);
-    return draft;
+    throw new Error('Your broker must create the contract before it can be signed or paid.');
   };
 
   const onSign = async () => {
@@ -128,18 +93,18 @@ export default function ContractScreen({navigation, route}) {
     setSigning(true);
     try {
       const c = await ensureContract();
-      await submitContractSignature(c.id, 'household');
-      setLocalContract(prev => ({
-        ...(prev || c),
-        signatures: {
-          ...((prev || c).signatures || {}),
-          household: {signed: true, signed_at: new Date().toISOString()},
-        },
-      }));
+      const result = await submitContractSignature(c.id, 'household');
+      if (!result?.success) {
+        Alert.alert('Signature not recorded', result?.message || 'Please try again.');
+        return;
+      }
+      setLocalContract(result.data || c);
       Alert.alert(
         'E-signature recorded',
         'Waiting for worker signature via broker. Pay broker commission when ready.',
       );
+    } catch (e) {
+      Alert.alert('Cannot sign contract', e?.message || 'Please try again.');
     } finally {
       setSigning(false);
     }
@@ -178,6 +143,8 @@ export default function ContractScreen({navigation, route}) {
               } else {
                 Alert.alert('Payment failed', res.message || 'Try again.');
               }
+            } catch (e) {
+              Alert.alert('Cannot pay commission', e?.message || 'Please try again.');
             } finally {
               setPaying(false);
             }

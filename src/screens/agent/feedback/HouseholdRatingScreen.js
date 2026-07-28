@@ -141,6 +141,9 @@ export default function HouseholdRatingScreen({navigation, route}) {
       };
 
       const result = await submitHouseholdFeedback(workerId || 'demo', feedback);
+      if (!result?.success) {
+        throw new Error(result?.message || 'Could not submit feedback.');
+      }
 
       const delta = calcTrustImpact(feedback);
       await updateScoreData(workerId || 'demo', {
@@ -151,16 +154,12 @@ export default function HouseholdRatingScreen({navigation, route}) {
         no_disputes: true,
       });
 
-      const syncNote = result?.synced
-        ? ' Sent to your broker via Account API.'
-        : result?.message
-          ? ` ${result.message}`
-          : ' Saved on device.';
+      const syncNote = ' Sent to your broker via Account API.';
 
       setModal({
         visible: true,
         fail: false,
-        title: result?.synced ? 'Feedback sent' : 'Feedback saved',
+        title: 'Feedback sent',
         message: `Your rating for ${
           workerName || 'the worker'
         } was recorded.${syncNote} Trust impact: ${

@@ -124,7 +124,10 @@ export default function WorkerRatingScreen({navigation, route}) {
         written_feedback: writtenFeedback,
       };
 
-      await submitWorkerFeedback(householdId || 'demo', feedback);
+      const result = await submitWorkerFeedback(householdId || 'demo', feedback);
+      if (!result?.success) {
+        throw new Error(result?.message || 'Could not submit rating.');
+      }
 
       setModal({
         visible: true, fail: false,

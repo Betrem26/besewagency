@@ -26,6 +26,7 @@ import {
 import {ContractContext} from '../../Hooks/useContext/ContractContext';
 import {ADDIS_SUBCITIES, ETHIOPIA_REGIONS} from '../../Hooks/useContext/JobRequestContext';
 import CustomDropDown from '../../components/Input/CustomDropDown';
+import {getAssignmentsByHousehold} from '../../services/BrokerApiService';
 
 const LOCAL_PHOTO_KEY = 'household_local_photo';
 
@@ -168,6 +169,13 @@ export default function HouseholdProfile({navigation}) {
     }
     setSaving(true);
 
+    // A phone number or local ID is not a Party Service party_id. Only send a
+    // value that already matches the server ID contract.
+    const rawPartyId = partyProfile?.party_id || userInfo?.party_id || '';
+    const validPartyId = /^[A-Z]{2,}\d{2}-\d+-[A-Z]+-\d+$/.test(String(rawPartyId).trim().toUpperCase())
+      ? String(rawPartyId).trim().toUpperCase()
+      : null;
+
     const partyPayload = {
       name: form.name.trim(),
       last_name: form.last_name.trim() || undefined,
@@ -182,8 +190,13 @@ export default function HouseholdProfile({navigation}) {
     let partyMsg = '';
 
     if (userToken) {
-      // Ensure party profile exists
-      if (!partyProfile?.party_id && !userInfo?.party_id) {
+      // Account may have a valid party_id while Party Service has no profile yet.
+      // Create that profile first; PUT /party-profiles/:partyId only updates an
+      // existing Party Service record.
+      const profileNeedsCreation = validPartyId
+        ? partyProfile?.party_id !== validPartyId
+        : !partyProfile?.party_id;
+      if (profileNeedsCreation) {
         const created = await simpleRegister({
           name: form.name.trim(),
           last_name: form.last_name.trim() || undefined,
@@ -192,7 +205,7 @@ export default function HouseholdProfile({navigation}) {
           party_type: {id: 1, name: 'Individual'},
           country: 'Ethiopia',
           created_by: '_self',
-          ...(userInfo?.party_id ? {party_id: userInfo.party_id} : {}),
+          ...(validPartyId ? {party_id: validPartyId} : {}),
         });
         if (!created.success) {
           partyOk = false;
@@ -205,7 +218,7 @@ export default function HouseholdProfile({navigation}) {
         const updated = await updatePartyProfile(
           {
             ...partyPayload,
-            party_id: partyProfile?.party_id || userInfo?.party_id,
+            ...(validPartyId ? {party_id: validPartyId} : {}),
           },
           files,
         );
@@ -508,26 +521,58 @@ export default function HouseholdProfile({navigation}) {
                       userInfo?.party_id ||
                       userInfo?.account_id ||
                       userInfo?._id ||
-                      'demo_hh';
-                    const list = Object.values(contracts || {});
-                    const active =
-                      list.find(
-                        c =>
-                          c.household_id === hhId &&
-                          (c.status === 'active' || c.status === 'signed'),
-                      ) || list.find(c => c.household_id === hhId);
-                    navigation.navigate('household-rating', {
-                      workerId: active?.worker_id || 'matched_worker',
-                      workerName: active?.worker_name || 'Placed worker',
-                      householdId: hhId,
-                      householdName: form.name || 'Household',
-                      brokerId: active?.agency_id || active?.broker_id || null,
-                      agencyId: active?.agency_id || active?.broker_id || null,
-                      agencyName:
-                        active?.agency_name || active?.broker_name || null,
-                      contractId: active?.id || null,
-                      requestId: active?.request_id || null,
-                    });
+                      '';
+                    // Fetch real active assignments from jobs-service
+                    getAssignmentsByHousehold(hhId)
+                      .then(data => {
+                        const assignments = Array.isArray(data)
+                          ? data
+                          : data?.assignments || data?.data || [];
+                        const active = assignments.filter(
+                          a => a.status === 'active' || a.status === 'completed',
+                        );
+                        if (active.length === 0) {
+                          Alert.alert(
+                            'No Worker to Rate',
+                            'You can only rate a worker after an active or completed assignment.',
+                          );
+                          return;
+                        }
+                        if (active.length === 1) {
+                          // Navigate directly
+                          const a = active[0];
+                          navigation.navigate('household-rating', {
+                            workerId:     a.worker_party_id || a.worker_id,
+                            workerName:   a.worker_name || 'Worker',
+                            householdId:  hhId,
+                            householdName: form.name || 'Household',
+                            assignmentId: a._id || a.id,
+                          });
+                        } else {
+                          // Show picker — multiple workers
+                          Alert.alert(
+                            'Rate a Worker',
+                            'Select the worker you want to rate:',
+                            active.map(a => ({
+                              text: a.worker_name || a.worker_party_id || 'Worker',
+                              onPress: () =>
+                                navigation.navigate('household-rating', {
+                                  workerId:     a.worker_party_id || a.worker_id,
+                                  workerName:   a.worker_name || 'Worker',
+                                  householdId:  hhId,
+                                  householdName: form.name || 'Household',
+                                  assignmentId: a._id || a.id,
+                                }),
+                            })),
+                          );
+                        }
+                      })
+                      .catch(() => {
+                        Alert.alert(
+                          'No Active Assignments',
+                          'Could not load assignments. Make sure you have an active placement.',
+                        );
+                      });
                   } else if (item.route) navigation.navigate(item.route);
                 }}>
                 <View style={[styles.menuIcon, {backgroundColor: item.soft}]}>

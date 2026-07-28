@@ -113,25 +113,18 @@ export default function EmployerReferenceForm({candidateId, candidateName, onBac
     if (!validate()) return;
     setIsLoading(true);
     try {
-      // Verify all refs
-      for (let i = 0; i < refs.length; i++) {
-        if (refs[i].employer_name) await handleVerify(i);
-      }
-
-      const positiveCount = refs.filter(
-        r => r.employer_name && r.would_rehire?.name === 'Yes' && r.flag !== 'suspicious'
-      ).length;
-
+      const submittedCount = refs.filter(r => r.employer_name).length;
       await updateScoreData(candidateId || 'demo', {
-        employer_refs_positive: positiveCount >= 2,
-        employer_references: refs,
+        employer_refs_positive: false,
+        employer_references: refs.map(r => ({...r, verified: false, flag: 'pending_review'})),
+        employer_references_submitted: true,
       });
 
       setModal({
         visible: true,
         fail: false,
-        title: 'Employer References Saved',
-        message: `${refs.filter(r => r.employer_name).length} employer reference(s) saved. ${positiveCount >= 2 ? '+10 trust points added!' : 'Add more positive references to earn full points.'}`,
+        title: 'Employer References Submitted',
+        message: `${submittedCount} employer reference(s) saved for broker review. Trust points are awarded only after verification.`,
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save references.'});

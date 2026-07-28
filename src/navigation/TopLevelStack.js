@@ -16,7 +16,9 @@ import BrokerStack            from './stackNavigation/BrokerStack/BrokerStack';
 
 const Stack = createNativeStackNavigator();
 
-/** Map any stored role string → navigator branch */
+/** Map any stored role string → navigator branch
+ * agency ≠ broker — they are separate roles with separate screens
+ */
 function resolveNavRole(accountType) {
   if (
     accountType === 'household' ||
@@ -28,15 +30,12 @@ function resolveNavRole(accountType) {
   }
   if (
     accountType === 'broker' ||
-    accountType === 'employee' ||
     accountType === 2 ||
-    accountType === '2' ||
-    accountType === 3 ||
-    accountType === '3'
+    accountType === '2'
   ) {
     return 'broker';
   }
-  // agency / agent / missing → agent (never leave navigator empty)
+  // agent | agency | employee (account_type 1 or 3) → agent screens
   return 'agent';
 }
 

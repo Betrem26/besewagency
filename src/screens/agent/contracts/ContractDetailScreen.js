@@ -11,7 +11,7 @@ import TransparentNav from '../../../components/TopNavigation/TransparentNav/Tra
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
-import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
+
 
 const STATUS_CONFIG = {
   [CONTRACT_STATUS.DRAFT]:      {label:'Draft',            color:'#9E9E9E', bg:'#F5F5F5',  icon:'file-document-outline'},
@@ -24,8 +24,7 @@ const STATUS_CONFIG = {
 
 export default function ContractDetailScreen({navigation, route}) {
   const {contractId} = route?.params || {};
-  const {getContract, signContract, updateContractStatus, loadContracts} = useContext(ContractContext);
-  const {signContractAPI} = useContext(JobRequestContext);
+  const {getContract, signContract, terminateContract, loadContracts} = useContext(ContractContext);
   const [modal, setModal] = useState({visible:false, fail:false, title:'', message:''});
   const [isSigning, setIsSigning] = useState(false);
 
@@ -48,32 +47,32 @@ export default function ContractDetailScreen({navigation, route}) {
   }
 
   const status     = STATUS_CONFIG[contract.status] || STATUS_CONFIG[CONTRACT_STATUS.DRAFT];
-  const workerSig  = contract.signatures?.worker?.signed;
-  const houseSig   = contract.signatures?.household?.signed;
+  const workerSig  = !!(contract.worker_consent_recorded || contract.worker_signed || contract.signatures?.worker?.signed);
+  const houseSig   = !!(contract.household_signed || contract.signatures?.household?.signed);
   const bothSigned = workerSig && houseSig;
 
   const handleSign = async (signerType) => {
     Alert.alert(
       'Confirm Signature',
-      `Sign as ${signerType === 'worker' ? 'Worker' : 'Household'}? This confirms you agree to all contract terms.`,
+      signerType === 'worker'
+        ? 'Record the worker’s consent as confirmed in person. The worker does not need an app account.'
+        : 'Sign as the household to confirm agreement to the contract terms.',
       [
         {text:'Cancel', style:'cancel'},
         {text:'Sign', style:'default', onPress: async () => {
           setIsSigning(true);
-          // Try live Party API first, fall back to local ContractContext
-          let apiOk = false;
-          if (signContractAPI) {
-            const result = await signContractAPI(contractId, signerType);
-            apiOk = result?.success;
-          }
-          if (!apiOk) {
-            await signContract(contractId, signerType);
-          }
+          const result = await signContract(contractId, signerType);
           setIsSigning(false);
+          if (!result?.success) {
+            setModal({visible:true, fail:true, title:'Signature not recorded', message:result?.message || 'Please try again.'});
+            return;
+          }
           setModal({
             visible:true, fail:false,
             title:'Signed Successfully',
-            message:`${signerType === 'worker' ? 'Worker' : 'Household'} signature applied. ${!bothSigned ? 'Waiting for other party to sign.' : 'Contract is now active!'}`,
+            message: signerType === 'worker'
+              ? 'Worker consent was recorded by the broker. Refresh the contract to view its updated status.'
+              : 'Household signature was recorded. Refresh the contract to view its updated status.',
           });
         }},
       ],
@@ -81,13 +80,26 @@ export default function ContractDetailScreen({navigation, route}) {
   };
 
   const handleTerminate = () => {
-    Alert.alert('Terminate Contract', 'Are you sure you want to terminate this contract? This action cannot be undone.',
+    Alert.alert(
+      'Terminate Contract',
+      'This records the termination and makes the worker available for a future placement.',
       [
-        {text:'Cancel', style:'cancel'},
-        {text:'Terminate', style:'destructive', onPress: async () => {
-          await updateContractStatus(contractId, CONTRACT_STATUS.TERMINATED);
-          setModal({visible:true, fail:false, title:'Contract Terminated', message:'The contract has been terminated.'});
-        }},
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Terminate',
+          style: 'destructive',
+          onPress: async () => {
+            const result = await terminateContract(contractId, {
+              reason: 'household_ended_service',
+              effective_date: new Date().toISOString().slice(0, 10),
+            });
+            setModal(
+              result?.success
+                ? {visible:true, fail:false, title:'Contract Terminated', message:'The worker has been released for future placements.'}
+                : {visible:true, fail:true, title:'Termination failed', message:result?.message || 'Please try again.'},
+            );
+          },
+        },
       ],
     );
   };
@@ -164,12 +176,12 @@ export default function ContractDetailScreen({navigation, route}) {
 
         {/* E-Signatures */}
         <View style={styles.card}>
-          <CardTitle icon="draw-pen" color="#FF9800" title="E-Signatures" />
+          <CardTitle icon="draw-pen" color="#FF9800" title="Signatures & Worker Consent" />
           <SignatureRow
-            label="Worker Signature"
+            label="Broker-Recorded Worker Consent"
             name={contract.worker_name}
             signed={workerSig}
-            signedAt={contract.signatures?.worker?.signed_at}
+            signedAt={contract.worker_consent_recorded_at || contract.worker_signed_at || contract.signatures?.worker?.signed_at}
             onSign={() => handleSign('worker')}
             isSigning={isSigning}
           />

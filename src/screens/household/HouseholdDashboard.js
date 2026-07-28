@@ -336,6 +336,19 @@ export default function HouseholdDashboard({navigation}) {
           </LinearGradient>
         </TouchableOpacity>
 
+        {/* Find Broker CTA */}
+        <TouchableOpacity
+          activeOpacity={0.88}
+          onPress={() => navigation.navigate('find-broker')}
+          style={s.findBrokerBtn}>
+          <MaterialCommunityIcons name="briefcase-search-outline" size={20} color={hh.primary} />
+          <View style={{flex: 1, marginLeft: 10}}>
+            <Text style={s.findBrokerTitle}>Find a licensed broker near you</Text>
+            <Text style={s.findBrokerSub}>Search by city · see ratings · send request directly</Text>
+          </View>
+          <AntDesign name="arrowright" size={16} color={hh.primary} />
+        </TouchableOpacity>
+
         {proposals > 0 ? (
           <TouchableOpacity
             style={s.alert}
@@ -663,6 +676,27 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  findBrokerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: hh.card,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: hh.primaryWash,
+  },
+  findBrokerTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: hh.primaryDeep,
+  },
+  findBrokerSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: hh.muted,
+    marginTop: 2,
   },
 
   alert: {

@@ -6,10 +6,9 @@ const COMMISSION_URL = 'https://commission.besewonline.com/api';
 const MATCHING_URL   = 'https://matching.besewonline.com';
 const AGENCY_URL     = 'https://agency.besewonline.com';
 
-// Local party-service — only needed for /domestic-workers which is NOT on production yet
-// Start with: cd /home/ayni2421/Household/party-service && npm run start:dev
-// Once /domestic-workers is deployed to party.besewonline.com, change to PARTY_URL
-const LOCAL_PARTY_URL = 'http://192.168.0.111:1205';
+// Local party-service — points to staging until production is deployed
+// Once instructor merges MR !22, change to PARTY_URL
+const LOCAL_PARTY_URL = 'https://stage-party.besewonline.com';
 
 const authHeaders = token => ({
   Accept: 'application/json',

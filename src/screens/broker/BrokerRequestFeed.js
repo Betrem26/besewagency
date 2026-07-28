@@ -18,10 +18,10 @@ import {getBrokerWorkers} from '../../services/BrokerApiService';
 
 const TIER_COLORS = {Gold:'#FFD700',Silver:'#A8A9AD',Bronze:'#CD7F32'};
 
-export default function BrokerRequestFeed({navigation}) {
+export default function BrokerRequestFeed({navigation, route}) {
   const {userInfo} = useContext(AuthContext);
   const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META,
-    claimRequestServer, sendProposalServer, fetchBrokerRequests} = useContext(JobRequestContext);
+    fetchBrokerRequests} = useContext(JobRequestContext);
 
   const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || '';
   const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || '';
@@ -33,8 +33,14 @@ export default function BrokerRequestFeed({navigation}) {
   const [note, setNote]             = useState('');
   const [isLoading, setLoading]     = useState(false);
   const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
-  const [activeTab, setActiveTab]   = useState('open');
+  const [activeTab, setActiveTab]   = useState(route?.params?.initialTab || 'open');
   const [myWorkers, setMyWorkers]   = useState([]);
+
+  useEffect(() => {
+    if (route?.params?.initialTab && route.params.initialTab !== activeTab) {
+      setActiveTab(route.params.initialTab);
+    }
+  }, [route?.params?.initialTab, activeTab]);
 
   useEffect(() => {
     // Load requests filtered by broker's city if available
@@ -50,16 +56,20 @@ export default function BrokerRequestFeed({navigation}) {
 
   const dataSource = availableRequests;
 
-  const openReqs = dataSource.filter(r => r.status===REQUEST_STATUS.PENDING);
+  const openReqs    = dataSource.filter(r => r.status === REQUEST_STATUS.PENDING);
+  // Targeted requests = household specifically chose this broker
+  const targetedReqs = openReqs.filter(r => r.agency_id === brokerId);
+  const generalReqs  = openReqs.filter(r => !r.agency_id || r.agency_id !== brokerId);
+  const orderedOpen  = [...targetedReqs, ...generalReqs];
+
   const claimedReqs = dataSource.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
   const doneReqs = dataSource.filter(r => r.agency_id===brokerId &&
     [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status));
-  const awaitingReply = dataSource.filter(r => r.agency_id===brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status));
 
   const TABS = [
-    {key:'open',    label:`Open Requests (${openReqs.length})`,   data:openReqs},
-    {key:'claimed', label:`My Claimed (${claimedReqs.length})`,   data:claimedReqs},
-    {key:'done',    label:`Completed (${doneReqs.length})`,       data:doneReqs},
+    {key:'open',    label:`Open (${openReqs.length})`, targeted: targetedReqs.length, data: orderedOpen},
+    {key:'claimed', label:`My Claimed (${claimedReqs.length})`, targeted: 0, data:claimedReqs},
+    {key:'done',    label:`Completed (${doneReqs.length})`, targeted: 0, data:doneReqs},
   ];
   const currentData = TABS.find(t=>t.key===activeTab)?.data || [];
 
@@ -68,13 +78,10 @@ export default function BrokerRequestFeed({navigation}) {
       `Claim request from "${req.household_name||'Household'}" for ${req.job_type}?`,
       [{text:'Cancel',style:'cancel'},
        {text:'Claim',onPress:async()=>{
-         if (typeof claimRequestServer === 'function') {
-           const r = await claimRequestServer(req.id, brokerId, brokerName);
-           if (r?.success) {
-             await claimRequest(req.id, brokerId, brokerName);
-           }
-         } else {
-           await claimRequest(req.id, brokerId, brokerName);
+         const result = await claimRequest(req.id, brokerId, brokerName);
+         if (!result?.success) {
+           setModal({visible:true, fail:true, title:'Could not claim request', message:result?.message || 'Please try again.'});
+           return;
          }
          setSelected({...req,status:REQUEST_STATUS.ASSIGNED,agency_id:brokerId,agency_name:brokerName});
          setView('match');
@@ -115,15 +122,9 @@ export default function BrokerRequestFeed({navigation}) {
         worker_request_id:        selected.id,
       };
 
-      // Step 1: update worker-request to point to the real worker
-      await claimRequestServer(selected.id, brokerId, brokerName);
-
-      // Step 2: create formal assignment record in job-service
-      await sendProposalServer(selected.id, assignmentDto);
-
-      // Step 3: update local state + push to household (anonymized proposal)
-      // Use actual worker verification data from their profile
-      await sendProposal(selected.id, {
+      // Party Service owns the anonymized household proposal workflow.
+      // Use actual worker verification data from their profile.
+      const proposalResult = await sendProposal(selected.id, {
         ...assignmentDto,
         // Anonymized fields — household sees these only
         reference_code:         workerPartyId,
@@ -149,6 +150,9 @@ export default function BrokerRequestFeed({navigation}) {
         broker_company_id:      brokerCompanyId,
         household_company_id:   householdCompId || householdId,
       });
+      if (!proposalResult?.success) {
+        throw new Error(proposalResult?.message || 'The proposal was not sent.');
+      }
 
       setModal({visible:true,fail:false,
         title:'Proposal Sent!',
@@ -328,31 +332,44 @@ export default function BrokerRequestFeed({navigation}) {
           </View>
         ) : (
           currentData.map((req,i)=>{
-            const meta=STATUS_META[req.status];
+            const meta = STATUS_META[req.status] || {
+              label: req.status || 'Unknown',
+              color: color.textGray,
+              bg: '#F5F5F5',
+            };
             const isMine=req.agency_id===brokerId;
             return (
               <View key={i} style={styles.reqCard}>
+                {/* Targeted badge — household chose this broker specifically */}
+                {req.agency_id === brokerId && req.status === REQUEST_STATUS.PENDING && (
+                  <View style={styles.targetedBadge}>
+                    <MaterialCommunityIcons name="target" size={11} color="#fff"/>
+                    <Text style={{color:'#fff',fontSize:scale(9),fontFamily:'Nunito-Bold',marginLeft:3}}>
+                      Sent to you
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.reqTop}>
                   <View style={[styles.reqIcon,{backgroundColor:meta.bg}]}>
                     <MaterialCommunityIcons name="home-outline" size={20} color={meta.color}/>
                   </View>
                   <View style={{flex:1,marginLeft:10}}>
-                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>{req.job_type}</Text>
+                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>{String(req.job_type || 'Worker Request')}</Text>
                     <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-                      {req.arrangement} · {req.salary_range}
+                      {String(req.arrangement || '—')} · {String(req.salary_range || '—')}
                     </Text>
                     <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
-                      {req.region} · {req.experience_level}
+                      {String(req.region || '—')} · {String(req.experience_level || '—')}
                     </Text>
                   </View>
                   <View style={[styles.statusChip,{backgroundColor:meta.bg}]}>
-                    <Text style={[{color:meta.color,fontSize:scale(9),fontFamily:'Kanit-Regular'}]}>{meta.label}</Text>
+                    <Text style={[{color:meta.color,fontSize:scale(9),fontFamily:'Kanit-Regular'}]}>{String(meta.label || req.status || '—')}</Text>
                   </View>
                 </View>
                 <View style={styles.reqFooter}>
                   <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
-                    {new Date(req.created_at).toLocaleDateString()}
-                    {req.household_name ? `  ·  ${req.household_name}` : ''}
+                    {req.created_at ? new Date(req.created_at).toLocaleDateString() : '—'}
+                    {req.household_name ? `  ·  ${req.household_name}` : null}
                   </Text>
                   {req.status===REQUEST_STATUS.PENDING && (
                     <TouchableOpacity style={styles.claimBtn}
@@ -371,22 +388,24 @@ export default function BrokerRequestFeed({navigation}) {
                         Select Worker
                       </Text>
                     </TouchableOpacity>
-                  )}                  {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (
-                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
+                  )}
+                  {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (
+                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
                       <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
-                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}> 
+                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
                         Proposal sent
                       </Text>
                     </View>
                   )}
                   {isMine && req.status===REQUEST_STATUS.ACTIVE && (
-                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
+                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
                       <MaterialCommunityIcons name="check-decagram-outline" size={14} color={color.green}/>
-                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}> 
+                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
                         Placement active
                       </Text>
                     </View>
-                  )}                </View>
+                  )}
+                </View>
               </View>
             );
           })
@@ -414,6 +433,18 @@ const styles = StyleSheet.create({
   privacyNote:{flexDirection:'row',alignItems:'flex-start',backgroundColor:'#FFF3E0',
     borderRadius:10,padding:10,marginBottom:14},
   reqCard:    {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2},
+  targetedBadge: {
+    position:'absolute', top:-8, right:12, zIndex:2,
+    flexDirection:'row', alignItems:'center',
+    backgroundColor:color.primary, borderRadius:999,
+    paddingHorizontal:8, paddingVertical:3,
+  },
+  targetedCount: {
+    position:'absolute', top:-6, right:-6,
+    width:16, height:16, borderRadius:8,
+    backgroundColor:color.primary,
+    alignItems:'center', justifyContent:'center',
+  },
   reqTop:     {flexDirection:'row',alignItems:'flex-start'},
   reqIcon:    {width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center'},
   statusChip: {paddingHorizontal:8,paddingVertical:3,borderRadius:8},

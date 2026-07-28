@@ -89,21 +89,17 @@ export default function PeerReferenceForm({candidateId, candidateName, onBack}) 
     if (!validate()) return;
     setIsLoading(true);
     try {
-      for (let i = 0; i < refs.length; i++) {
-        if (refs[i].full_name) await handleVerify(i);
-      }
-
-      const validPeers = refs.filter(r => r.full_name && r.flag !== 'suspicious').length;
-
+      const submittedCount = refs.filter(r => r.full_name).length;
       await updateScoreData(candidateId || 'demo', {
-        peer_refs_verified: validPeers >= 2,
-        peer_references: refs,
+        peer_refs_verified: false,
+        peer_references: refs.map(r => ({...r, verified: false, flag: 'pending_review'})),
+        peer_references_submitted: true,
       });
 
       setModal({
         visible: true, fail: false,
-        title: 'Peer References Saved',
-        message: `${validPeers} peer reference(s) verified. ${validPeers >= 2 ? '+2 trust points added!' : 'Add at least 2 peers to earn full points.'}`,
+        title: 'Peer References Submitted',
+        message: `${submittedCount} peer reference(s) saved for broker review. Trust points are awarded only after verification.`,
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save references.'});

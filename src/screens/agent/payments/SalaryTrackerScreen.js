@@ -106,54 +106,12 @@ export default function SalaryTrackerScreen({navigation, route}) {
   };
 
   const handleRecord = async () => {
-    if (!validate()) return;
-    setIsLoading(true);
-    try {
-      const gross      = Number(salaryForm.gross_salary);
-      const bonus      = Number(salaryForm.bonus || 0);
-      const deduction  = Number(salaryForm.deduction_amt || 0);
-      const platformFee= Math.round(gross * 0.05);
-      const net        = gross + bonus - deduction - platformFee;
-
-      const record = {
-        id:               `SAL-${Date.now().toString(36).toUpperCase()}`,
-        worker_id:        selectedWorker.id,
-        worker_name:      selectedWorker.name,
-        worker_role:      selectedWorker.role,
-        month:            salaryForm.month,
-        year:             salaryForm.year,
-        gross_salary:     gross,
-        bonus,
-        deduction_amount: deduction,
-        deduction_type:   salaryForm.deduction_type?.name || '',
-        deduction_note:   salaryForm.deduction_note,
-        platform_fee:     platformFee,
-        net_pay:          net,
-        payment_method:   salaryForm.payment_method?.name,
-        payment_date:     salaryForm.payment_date,
-        notes:            salaryForm.notes,
-        recorded_at:      new Date().toISOString(),
-        status:           'paid',
-      };
-
-      const updated = [record, ...history];
-      setHistory(updated);
-      await AsyncStorage.setItem(`salary_history_${selectedWorker.id}`, JSON.stringify(updated));
-
-      setModal({
-        visible: true, fail: false,
-        title:   'Salary Recorded',
-        message: `Payment of ${net.toLocaleString()} ETB recorded for ${selectedWorker.name} · ${salaryForm.month} ${salaryForm.year}. Record ID: ${record.id}`,
-      });
-
-      // Reset form
-      setSalaryForm(p => ({...p, bonus:'', deduction_amt:'', deduction_note:'', notes:'',
-        deduction_type:null, month:currentMonth}));
-    } catch {
-      setModal({visible:true, fail:true, title:'Error', message:'Could not save record.'});
-    } finally {
-      setIsLoading(false);
-    }
+    setModal({
+      visible: true,
+      fail: true,
+      title: 'Payroll integration required',
+      message: 'Salary payments cannot be marked as paid until a production payroll or mobile-money backend endpoint is connected.',
+    });
   };
 
   // ── Computed values ──────────────────────────────────────────────────────

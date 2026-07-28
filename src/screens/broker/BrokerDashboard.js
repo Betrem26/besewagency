@@ -35,6 +35,9 @@ export default function BrokerDashboard({navigation}) {
   const brokerName = partyProfile?.name || partyProfile?.agencyName ||
                      userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Broker';
   const openReqs        = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+  const myOpenReqs      = availableRequests.filter(r =>
+    r.status === REQUEST_STATUS.PENDING && (!r.agency_id || r.agency_id === brokerId)
+  ).length;
   const claimedReqs     = availableRequests.filter(r => r.agency_id === brokerId && r.status === REQUEST_STATUS.ASSIGNED).length;
   const pendingProposals= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status)).length;
   const activePlacements= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
@@ -93,13 +96,13 @@ export default function BrokerDashboard({navigation}) {
           </View>
         </View>
 
-        {/* New request alert */}
-        {openReqs > 0 && (
+        {/* New request alert — only show when we have real data from server */}
+        {myOpenReqs > 0 && (
           <TouchableOpacity style={styles.alertBanner}
-            onPress={()=>navigation.navigate('broker-requests')}>
+            onPress={() => navigation.navigate('broker-requests')}>
             <MaterialCommunityIcons name="bell-ring" size={22} color={color.white}/>
             <Text style={[textStyles.text_Bold,{color:color.white,fontSize:scale(14),flex:1,marginLeft:10}]}>
-              {openReqs} new household placement request{openReqs>1?'s':''} waiting!
+              {myOpenReqs} new household placement request{myOpenReqs>1?'s':''} waiting!
             </Text>
             <AntDesign name="arrowright" size={18} color={color.white}/>
           </TouchableOpacity>
@@ -108,7 +111,7 @@ export default function BrokerDashboard({navigation}) {
         {/* Stats */}
         <View style={styles.statsRow}>
           {[
-            {label:'Open Requests',      val:openReqs,       color:'#3680E1', icon:'home-search-outline'},
+            {label:'Open Requests',      val:myOpenReqs,     color:'#3680E1', icon:'home-search-outline'},
             {label:'Claimed Requests',   val:claimedReqs,    color:'#9C27B0', icon:'briefcase-check-outline'},
             {label:'Active Placements',  val:activePlacements, color:color.green, icon:'check-circle-outline'},
             {label:'Pending Proposals',  val:pendingProposals, color:'#FF9800', icon:'clock-outline'},

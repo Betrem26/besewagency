@@ -18,11 +18,14 @@ import {ContractContext} from './ContractContext';
 // ── Role mapping (Account API role + app account_type) ───────────────────────
 // Account Service roles: user | agency | employee
 // App navigates: agent | broker | household
+// IMPORTANT: agency ≠ broker — agency is a job placement agency (agent role),
+// broker is a licensed domestic worker broker (different license, different screens)
 const getRoleFromAccountType = (accountType) => {
-  if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
+  if (accountType == 1 || accountType === 'agent') return 'agent';
   if (accountType == 2 || accountType === 'broker') return 'broker';
+  if (accountType == 3 || accountType === 'agency' || accountType === 'employee') return 'agent'; // agency staff = agent
   if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
-  return 'agent';
+  return null; // unknown — do not assume
 };
 
 /** Map signup UI role → Account API CreateAccountDto.role */
@@ -244,7 +247,7 @@ export const AuthProvider = ({children}) => {
       ...data,
       appRole: role,
       app_role: role,
-      account_type: role === 'agent' ? 1 : role === 'broker' ? 2 : 4,
+      account_type: role === 'broker' ? 2 : role === 'household' ? 4 : 1,
       phonenumber: data.phonenumber || data.phone_number || null,
       phone_number: data.phone_number || data.phonenumber || null,
       ...(accountId ? {account_id: accountId} : {}),
@@ -308,26 +311,23 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
-      // Determine appRole: stored appRole from signup takes priority,
-      // then check account_type, then fallback from server role
-      const storedAppRole = await AsyncStorage.getItem('appRole');
-      let appRole = storedAppRole;
-      if (!appRole) {
-        // Map server role to app role
-        if (userObject.role === 'agency') appRole = 'agent';
-        else if (userObject.role === 'user') {
-          // 'user' is used for BOTH broker and household — can't tell from role alone
-          // Default to household if not stored; broker must be set during signup
-          appRole = 'household';
-        }
-        else appRole = 'agent';
-      }
-      // If stored appRole is broker, preserve it regardless of server role
-      // (broker registers with role:'user' on account service)
-
       const accessToken = data.access_token || data.token || data.accessToken;
       const statusResult = await getAccountStatus(accessToken);
       const accountInfo = statusResult?.success ? statusResult.data || {} : {};
+
+      // A login-screen choice or an explicit server app role is more reliable
+      // than the previous account's AsyncStorage appRole.
+      const explicitServerRole = [
+        userObject.app_role, userObject.appRole,
+        accountInfo.app_role, accountInfo.appRole,
+      ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
+      const storedAppRole = await AsyncStorage.getItem('appRole');
+      let appRole = explicitServerRole || storedAppRole;
+      appRole = getRoleFromAccountType(appRole) || appRole;
+      // If still unknown after all sources — default to household (safest)
+      if (!appRole || !['agent','broker','household'].includes(appRole)) {
+        appRole = 'household';
+      }
 
       // Prefer Account registration/login phone so Profile can hydrate it
       const accountPhone =
@@ -351,7 +351,7 @@ export const AuthProvider = ({children}) => {
         profilePicture: userObject.avatar || userObject.profilePicture,
         phonenumber: accountPhone,
         phone_number: accountPhone,
-        account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+        account_type: appRole === 'broker' ? 2 : appRole === 'household' ? 4 : 1,
       });
       return {success: true, data};
     } catch {
@@ -361,8 +361,8 @@ export const AuthProvider = ({children}) => {
   };
 
   /** Phone + password login (Account API phonenumber field) */
-  const loginWithPhone = async (phone, password) =>
-    loginWithAPI(phone, password, {forcePhone: true});
+  const loginWithPhone = async (phone, password, options = {}) =>
+    loginWithAPI(phone, password, {forcePhone: true, ...options});
 
   /**
    * Complete Google OAuth after Account Service redirects with JWT.
@@ -382,7 +382,7 @@ export const AuthProvider = ({children}) => {
     if (!appRole) {
       if (userObject.role === 'agency') appRole = 'agent';
       else if (userObject.role === 'user') appRole = 'household';
-      else appRole = 'agent';
+      else appRole = 'household'; // safe default
     }
     await login({
       ...userObject,
@@ -398,7 +398,7 @@ export const AuthProvider = ({children}) => {
       phonenumber: userObject.phonenumber || userObject.phone_number || null,
       phone_number: userObject.phone_number || userObject.phonenumber || null,
       appRole,
-      account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+      account_type: appRole === 'broker' ? 2 : appRole === 'household' ? 4 : 1,
     });
     return {success: true};
   };

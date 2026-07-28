@@ -92,21 +92,17 @@ export default function FamilyReferenceForm({candidateId, candidateName, onBack}
     if (!validate()) return;
     setIsLoading(true);
     try {
-      // Verify at least primary ref
-      await simulateVerification(0);
-
-      const verified = refs.filter(r => r.full_name && r.phone).length >= 1;
-
       await updateScoreData(candidateId || 'demo', {
-        family_refs_verified: verified,
-        family_references: refs,
+        family_refs_verified: false,
+        family_references: refs.map(r => ({...r, verified: false})),
+        family_references_submitted: true,
       });
 
       setModal({
         visible: true,
         fail: false,
-        title: 'Family References Saved',
-        message: `${refs.filter(r => r.full_name).length} family reference(s) saved. +5 trust points added.`,
+        title: 'Family References Submitted',
+        message: `${refs.filter(r => r.full_name).length} family reference(s) saved for broker review. Trust points are awarded only after verification.`,
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save references.'});
