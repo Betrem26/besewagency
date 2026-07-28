@@ -119,6 +119,8 @@ describe('JobRequestContext proposal handoff', () => {
           note: 'Interview requested after proposal acceptance',
         });
       });
+      // Extra flush for state update
+      await act(async () => { await Promise.resolve(); });
 
       const final = ctx.getRequestById('household-1', createdRequest.id);
       expect(final.status).toBe(REQUEST_STATUS.INTERVIEW_SCHEDULED);
