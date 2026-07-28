@@ -88,8 +88,16 @@ describe('JobRequestContext proposal handoff', () => {
           proposed_salary_amount: 3500,
           proposed_start_date: 'Within 7 days',
           agent_note: 'Strong fit',
+          // Required fields for best-effort server call
+          worker_party_id: 'worker-001',
+          household_party_id: 'household-1',
+          broker_party_id: 'broker-1',
+          broker_company_id: 'broker-1',
+          household_company_id: 'household-1',
         });
       });
+      // Extra flush for the best-effort server call
+      await act(async () => { await Promise.resolve(); });
 
       let afterProposal = ctx.getRequestById('household-1', createdRequest.id);
       expect(afterProposal.status).toBe(REQUEST_STATUS.PROPOSAL_SENT);
