@@ -18,6 +18,9 @@ import {ContractContext} from './ContractContext';
 // ── Role mapping (Account API role + app account_type) ───────────────────────
 // Account Service roles: user | agency | employee
 // App navigates: agent | broker | household
+// Agency → role agency, app_role agent
+// Broker → role employee (Party /available), app_role broker
+// Household → role user, app_role household
 const getRoleFromAccountType = (accountType) => {
   if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
   if (accountType == 2 || accountType === 'broker') return 'broker';
@@ -25,10 +28,87 @@ const getRoleFromAccountType = (accountType) => {
   return 'agent';
 };
 
-/** Map signup UI role → Account API CreateAccountDto.role */
+/** Map signup UI / app role → Account API CreateAccountDto.role
+ * Party /household-requests/available allows JWT roles:
+ * agency | employee | admin, or app_role=broker (see party.besewonline.com/api-docs).
+ * Brokers register as Account role "employee" so Party accepts /available.
+ */
 const toAccountApiRole = (appRoleKey) => {
-  if (appRoleKey === 'agency' || appRoleKey === 'bpo') return 'agency';
-  return 'user'; // broker + household
+  if (appRoleKey === 'agency' || appRoleKey === 'bpo' || appRoleKey === 'agent') {
+    return 'agency';
+  }
+  if (appRoleKey === 'broker') return 'employee';
+  return 'user'; // household
+};
+
+/** Decode JWT payload (no verify) — login claims may only live in the token */
+const decodeJwtPayload = (token) => {
+  try {
+    if (!token || typeof token !== 'string') return null;
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const padded = b64 + pad;
+    let json = '';
+    if (typeof globalThis.atob === 'function') {
+      json = globalThis.atob(padded);
+    } else {
+      // Minimal base64 decode for RN environments without atob
+      const chars =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      let str = '';
+      const cleaned = padded.replace(/[^A-Za-z0-9+/]/g, '');
+      for (let i = 0; i < cleaned.length; i += 4) {
+        const enc1 = chars.indexOf(cleaned.charAt(i));
+        const enc2 = chars.indexOf(cleaned.charAt(i + 1));
+        const enc3 = chars.indexOf(cleaned.charAt(i + 2));
+        const enc4 = chars.indexOf(cleaned.charAt(i + 3));
+        str += String.fromCharCode((enc1 << 2) | (enc2 >> 4));
+        if (enc3 !== 64 && cleaned.charAt(i + 2) !== '') {
+          str += String.fromCharCode(((enc2 & 15) << 4) | (enc3 >> 2));
+        }
+        if (enc4 !== 64 && cleaned.charAt(i + 3) !== '') {
+          str += String.fromCharCode(((enc3 & 3) << 6) | enc4);
+        }
+      }
+      json = str;
+    }
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Resolve app nav role from Account login `user` (preferred) or JWT claims.
+ * Mapping: user→household, agency→agent, broker→broker
+ */
+const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
+  let appRole =
+    userObject.app_role || userObject.appRole || null;
+  const accountRole = userObject.role || null;
+  if (!appRole && accountRole) {
+    if (accountRole === 'broker') appRole = 'broker';
+    else if (accountRole === 'agency') appRole = 'agent';
+    else if (accountRole === 'employee') appRole = 'broker';
+    else if (accountRole === 'user' || accountRole === 'household') {
+      appRole = 'household';
+    }
+  }
+  if (!appRole && accessToken) {
+    const claims = decodeJwtPayload(accessToken) || {};
+    appRole = claims.app_role || claims.appRole || null;
+    if (!appRole && claims.role) {
+      if (claims.role === 'broker') appRole = 'broker';
+      else if (claims.role === 'agency') appRole = 'agent';
+      else if (claims.role === 'user' || claims.role === 'household') {
+        appRole = 'household';
+      }
+    }
+  }
+  if (appRole === 'agency') appRole = 'agent';
+  return appRole || 'agent';
 };
 
 export const AuthContext = createContext();
@@ -750,6 +830,80 @@ const setwellcomeShown = async (val) => {
 
 
 
+  /** POST /accounts/validate-national-id — Ethiopian National ID KYC */
+  const validateNationalId = async ({
+    nationalId,
+    firstName,
+    lastName,
+    dateOfBirth,
+  } = {}) => {
+    try {
+      const raw = userToken || (await AsyncStorage.getItem('userToken')) || '';
+      const token = String(raw).replace(/^Bearer\s+/i, '').trim();
+      const digits = String(nationalId || '').replace(/\D/g, '');
+      if (!/^\d{9}$/.test(digits)) {
+        return {
+          success: false,
+          valid: false,
+          message: 'National ID must be exactly 9 digits.',
+        };
+      }
+      const body = {nationalId: digits};
+      if (firstName && String(firstName).trim().length >= 2) {
+        body.firstName = String(firstName).trim().slice(0, 50);
+      }
+      if (lastName && String(lastName).trim().length >= 2) {
+        body.lastName = String(lastName).trim().slice(0, 50);
+      }
+      if (dateOfBirth && /^\d{4}-\d{2}-\d{2}$/.test(String(dateOfBirth))) {
+        body.dateOfBirth = String(dateOfBirth);
+      }
+      const res = await fetch(
+        'https://account.besewonline.com/accounts/validate-national-id',
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          valid: false,
+          status: data?.status || 'invalid',
+          message:
+            (typeof data?.message === 'string' && data.message) ||
+            data?.error ||
+            `Validation failed (HTTP ${res.status})`,
+          data,
+        };
+      }
+      return {
+        success: true,
+        valid: !!data.valid,
+        status: data.status || (data.valid ? 'valid' : 'invalid'),
+        message: data.message || (data.valid ? 'National ID is valid' : 'Invalid'),
+        nationalId: data.nationalId,
+        metadata: data.metadata,
+        data,
+      };
+    } catch (e) {
+      return {
+        success: false,
+        valid: false,
+        message:
+          e?.message === 'Network request failed'
+            ? 'No internet. Check device/emulator network and retry.'
+            : e?.message || 'Network error',
+      };
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -763,6 +917,8 @@ const setwellcomeShown = async (val) => {
         verifyOTP,
         resendOTP,
         logout,
+        refreshAccessToken,
+        validateNationalId,
         isloading,
         userToken,
         userInfo,

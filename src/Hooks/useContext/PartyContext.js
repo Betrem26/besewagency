@@ -79,16 +79,34 @@ export const PartyProvider = ({children}) => {
   }, [userToken]);
 
   const authFetch = useCallback(async (url, options = {}) => {
-    const token = tokenRef.current || (await AsyncStorage.getItem('userToken'));
-    return fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(token ? {Authorization: `Bearer ${token}`} : {}),
-        ...(options.headers || {}),
-      },
-    });
+    const raw = tokenRef.current || (await AsyncStorage.getItem('userToken'));
+    const token = String(raw || '')
+      .replace(/^Bearer\s+/i, '')
+      .trim();
+    const isForm = options.body instanceof FormData;
+    try {
+      return await fetch(url, {
+        ...options,
+        headers: {
+          Accept: 'application/json',
+          ...(isForm ? {} : {'Content-Type': 'application/json'}),
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          ...(options.headers || {}),
+        },
+      });
+    } catch (e) {
+      // Mimic a failed Response so callers using res.ok / res.json still work
+      return {
+        ok: false,
+        status: 0,
+        json: async () => ({
+          message:
+            e?.message === 'Network request failed'
+              ? 'No internet on device/emulator. Fix network, then retry.'
+              : e?.message || 'Network error',
+        }),
+      };
+    }
   }, []);
 
   const persistProfile = useCallback(async data => {
@@ -374,9 +392,17 @@ export const PartyProvider = ({children}) => {
     try {
       const res = await authFetch(`${PARTY_BASE}/employer/candidates`);
       const data = await res.json().catch(() => ({}));
-      return res.ok
-        ? {success: true, data}
-        : {success: false, message: data.message};
+      if (!res.ok) {
+        return {success: false, message: data.message || 'Failed to load candidates'};
+      }
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.candidates)
+            ? data.candidates
+            : [];
+      return {success: true, data: list};
     } catch {
       return {success: false, message: 'Network error'};
     }
@@ -392,7 +418,32 @@ export const PartyProvider = ({children}) => {
         const data = await res.json().catch(() => ({}));
         return res.ok
           ? {success: true, data}
-          : {success: false, message: data.message};
+          : {success: false, message: data.message || 'Could not save candidate'};
+      } catch {
+        return {success: false, message: 'Network error'};
+      }
+    },
+    [authFetch],
+  );
+
+  /** POST /employer/candidates/manual — single-step register (SMS/email invite) */
+  const registerCandidateManual = useCallback(
+    async candidateData => {
+      try {
+        const res = await authFetch(`${PARTY_BASE}/employer/candidates/manual`, {
+          method: 'POST',
+          body: JSON.stringify(candidateData),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok || res.status === 201
+          ? {success: true, data: data?.data || data}
+          : {
+              success: false,
+              message:
+                (typeof data?.message === 'string' && data.message) ||
+                data?.error ||
+                'Could not register candidate',
+            };
       } catch {
         return {success: false, message: 'Network error'};
       }
@@ -425,6 +476,7 @@ export const PartyProvider = ({children}) => {
         createHouseholdProfile,
         getMyCandidates,
         registerCandidate,
+        registerCandidateManual,
         loadCachedPartyProfile,
         resolvePartyPhotoUrl,
         PARTY_TYPES,

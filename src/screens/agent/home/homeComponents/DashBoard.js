@@ -18,12 +18,14 @@ const screenWidth = Dimensions.get('window').width;
 
 const FEATURE_TILES = [
   // ── Agency-level operations ──────────────────────────────────────────
-  {label:'Post Job',        icon:'briefcase-plus-outline',    color:'#3680E1', bg:'#E3F2FD', route:'postjob',           params:{}},
-  {label:'Candidates',      icon:'account-group-outline',     color:'#9C27B0', bg:'#F3E5F5', route:'candidates-screen', params:{}},
-  {label:'Match Workers',   icon:'compare-horizontal',        color:'#FF9800', bg:'#FFF3E0', route:'match-screen',      params:{}},
-  {label:'Commissions',     icon:'cash-multiple',             color:'#4CAF50', bg:'#E8F5E9', route:'commission-screen', params:{}},
-  {label:'Reports',         icon:'chart-bar',                 color:'#E91E63', bg:'#FCE4EC', route:'reports',           params:{}},
-  {label:'Jobs',            icon:'briefcase-outline',         color:'#607D8B', bg:'#ECEFF1', route:'job-screen',        params:{}},
+  // These routes exist in Jobs/Candidates/Match/Commissions stacks
+  // Navigation from Dashboard (inside HomeStack) uses parent tab navigator
+  {label:'Post Job',     icon:'briefcase-plus-outline',  color:'#3680E1', bg:'#E3F2FD', route:'postjob',           tab:'Jobs'},
+  {label:'Candidates',   icon:'account-group-outline',   color:'#9C27B0', bg:'#F3E5F5', route:'candidates-screen', tab:'Candidates'},
+  {label:'Match',        icon:'compare-horizontal',      color:'#FF9800', bg:'#FFF3E0', route:'match-screen',      tab:'Match'},
+  {label:'Commissions',  icon:'cash-multiple',           color:'#4CAF50', bg:'#E8F5E9', route:'commission-screen', tab:'Commisions'},
+  {label:'Reports',      icon:'chart-bar',               color:'#E91E63', bg:'#FCE4EC', route:'reports',           tab:null},
+  {label:'Jobs',         icon:'briefcase-outline',       color:'#607D8B', bg:'#ECEFF1', route:'job-screen',        tab:'Jobs'},
 ];
 
 function Dashboard({navigation, AccountInfo}) {

@@ -62,18 +62,31 @@ export const ContractProvider = ({children}) => {
 
   const authFetch = useCallback(
     async (path, options = {}) => {
-      const token = await getToken();
-      const headers = {
-        Accept: 'application/json',
-        ...(options.body && !(options.body instanceof FormData)
-          ? {'Content-Type': 'application/json'}
-          : {}),
-        ...(token ? {Authorization: `Bearer ${token}`} : {}),
-        ...(options.headers || {}),
-      };
-      const res = await fetch(`${PARTY_BASE}${path}`, {...options, headers});
-      const data = await res.json().catch(() => ({}));
-      return {ok: res.ok, status: res.status, data};
+      try {
+        const token = await getToken();
+        const headers = {
+          Accept: 'application/json',
+          ...(options.body && !(options.body instanceof FormData)
+            ? {'Content-Type': 'application/json'}
+            : {}),
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          ...(options.headers || {}),
+        };
+        const res = await fetch(`${PARTY_BASE}${path}`, {...options, headers});
+        const data = await res.json().catch(() => ({}));
+        return {ok: res.ok, status: res.status, data};
+      } catch (e) {
+        return {
+          ok: false,
+          status: 0,
+          data: {
+            message:
+              e?.message === 'Network request failed'
+                ? 'No internet on device/emulator. Fix network, then retry.'
+                : e?.message || 'Network error',
+          },
+        };
+      }
     },
     [getToken],
   );

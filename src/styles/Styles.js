@@ -1,25 +1,35 @@
 import { scale } from "react-native-size-matters";
 
 export const color = {
-  white: 'white',
-  primary: '#3680E1',
+  white:         'white',
+  black:         '#111827',
+  primary:       '#3680E1',
+  dark_primary:  '#1B4F9C',
   light_primary: '#CDDFF7',
-  white_primary: '#e3effb',
-  light_pink: '#ffcfe7',
-  outline: '#C4C6D0',
-  textGray: '#939094',
-  textBlack: '#555555',
-  red: '#C90202',
-  light_red: '#FEBBBB',
+  white_primary: '#E3EFFB',
+  outline:       '#C4C6D0',
+  textGray:      '#939094',
+  textBlack:     '#555555',
 
-  green: '#00A36C',
-  light_green: '#C9E7A4',
+  // Status colours
+  red:           '#C90202',
+  light_red:     '#FEBBBB',
+  green:         '#00A36C',
+  light_green:   '#C9E7A4',
+  yellow:        '#FFC300',
+  light_yellow:  '#FFE080',
+  orange:        '#FF9800',
+  light_orange:  '#FFF3E0',
 
-  yellow: '#FFC300',
-  light_yellow:"#FFE080",
-  blue_black: '#273469',
+  // Brand extras
+  purple:        '#9C27B0',
+  light_purple:  '#F3E5F5',
+  blue_black:    '#273469',
   darkTransparent: 'rgba(0,0,0,0.2)',
-  yellow: '#ffa64d',
+
+  // Aliases used by screens
+  light_pink:    '#FFcfe7',
+  bg:            '#F4F6FB',
 };
 
 export const textStyles = {

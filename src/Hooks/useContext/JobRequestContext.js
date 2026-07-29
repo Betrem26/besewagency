@@ -91,8 +91,16 @@ export const WORKING_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const CACHE_KEY = 'household_requests_cache';
 
-const generateRequestId = () =>
-  `JR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
+const normalizeList = data => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.data)) return data.data.data;
+  if (Array.isArray(data?.data?.requests)) return data.data.requests;
+  if (Array.isArray(data?.requests)) return data.requests;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.results)) return data.results;
+  return [];
+};
 
 export const JobRequestProvider = ({children}) => {
   // household requests: { [householdId]: JobRequest[] }
@@ -114,12 +122,95 @@ export const JobRequestProvider = ({children}) => {
       proposal:      null,   // anonymized worker profile from agent — NO direct contact
     };
 
-    // Save locally
-    setHouseholdRequests(prev => {
-      const existing = prev[householdId] || [];
-      const updated  = [request, ...existing];
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
-      return {...prev, [householdId]: updated};
+  const getToken = useCallback(async () => {
+    const raw =
+      tokenRef.current || (await AsyncStorage.getItem('userToken')) || '';
+    return String(raw)
+      .replace(/^Bearer\s+/i, '')
+      .trim();
+  }, []);
+
+  const authFetch = useCallback(
+    async (path, options = {}, retried = false) => {
+      try {
+        const token = await getToken();
+        const headers = {
+          Accept: 'application/json',
+          ...(options.body && !(options.body instanceof FormData)
+            ? {'Content-Type': 'application/json'}
+            : {}),
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          ...(options.headers || {}),
+        };
+        const res = await fetch(`${PARTY_BASE}${path}`, {...options, headers});
+        const data = await res.json().catch(() => ({}));
+
+        const msg = String(
+          data?.message || data?.msg || data?.error || '',
+        ).toLowerCase();
+        const authFailed =
+          res.status === 401 ||
+          msg.includes('invalid or expired token') ||
+          msg.includes('jwt expired') ||
+          msg.includes('unauthorized');
+
+        if (authFailed && !retried && typeof refreshAccessToken === 'function') {
+          const refreshed = await refreshAccessToken();
+          if (refreshed?.success) {
+            return authFetch(path, options, true);
+          }
+          return {
+            ok: false,
+            status: 401,
+            data: {
+              ...data,
+              message:
+                refreshed?.message ||
+                data?.message ||
+                'Invalid or expired token. Please log out and log in again.',
+            },
+          };
+        }
+
+        return {ok: res.ok, status: res.status, data};
+      } catch (e) {
+        return {
+          ok: false,
+          status: 0,
+          data: {
+            message:
+              e?.message === 'Network request failed'
+                ? 'No internet on device/emulator. Check emulator network (Cold Boot / network speed full), then retry.'
+                : e?.message || 'Network error. Request was not sent.',
+          },
+        };
+      }
+    },
+    [getToken, refreshAccessToken],
+  );
+
+  const cacheMine = useCallback(async (list, householdId) => {
+    const normalized = normalizeRequestList(list);
+    setMyRequests(normalized);
+    if (householdId) {
+      setHouseholdRequests(prev => ({...prev, [householdId]: normalized}));
+      await AsyncStorage.setItem(
+        `job_requests_${householdId}`,
+        JSON.stringify(normalized),
+      ).catch(() => {});
+    }
+    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(normalized)).catch(
+      () => {},
+    );
+  }, []);
+
+  const upsertLocal = useCallback((householdId, request) => {
+    const normalized = normalizeHouseholdRequest(request);
+    const id = requestIdOf(normalized);
+    setMyRequests(prev => {
+      const next = [normalized, ...prev.filter(r => requestIdOf(r) !== id)];
+      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
     });
 
     // Also add to available pool for agents
@@ -132,10 +223,347 @@ export const JobRequestProvider = ({children}) => {
     return request;
   }, []);
 
-  // ── Agent: Claim a request ───────────────────────────────────────────────
-  const claimRequest = useCallback(async (requestId, agentId, agencyName) => {
-    // Try server first
-    let serverData = null;
+  /** POST /household-requests — must succeed on Party API for brokers to see it */
+  const postJobRequest = useCallback(
+    async (householdId, requestData) => {
+      setIsLoading(true);
+      try {
+        const payload = {
+          job_type: requestData.job_type,
+          arrangement: requestData.arrangement,
+          working_days: requestData.working_days,
+          offered_salary: Number(requestData.offered_salary),
+          currency: requestData.currency || 'ETB',
+          location_summary:
+            requestData.location_summary ||
+            [requestData.region, requestData.subcity, requestData.woreda]
+              .filter(Boolean)
+              .join(' · '),
+          ...(requestData.languages ? {languages: requestData.languages} : {}),
+          ...(requestData.experience_level
+            ? {experience_level: requestData.experience_level}
+            : {}),
+          ...(requestData.notes ? {notes: requestData.notes} : {}),
+          ...(requestData.region ? {region: requestData.region} : {}),
+          ...(requestData.subcity ? {subcity: requestData.subcity} : {}),
+          ...(requestData.woreda ? {woreda: requestData.woreda} : {}),
+          // Party CreateHouseholdRequestDto optional multi-need fields
+          ...(Array.isArray(requestData.roles) && requestData.roles.length
+            ? {roles: requestData.roles}
+            : {}),
+          ...(Array.isArray(requestData.job_types) && requestData.job_types.length
+            ? {job_types: requestData.job_types}
+            : {}),
+        };
+        if (
+          !payload.job_type ||
+          !payload.arrangement ||
+          !Array.isArray(payload.working_days) ||
+          !payload.working_days.length ||
+          !Number.isFinite(payload.offered_salary)
+        ) {
+          return {
+            success: false,
+            message:
+              'Missing required fields: job_type, arrangement, working_days, offered_salary.',
+            status: 400,
+          };
+        }
+        const {ok, data, status} = await authFetch('/household-requests', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        // Party returns 201 Created for successful submit
+        if (ok || status === 201) {
+          const request = normalizeHouseholdRequest(data?.data || data);
+          upsertLocal(householdId, request);
+          return {success: true, data: request, status: status || 201};
+        }
+        const message =
+          (typeof data?.message === 'string' && data.message) ||
+          data?.error ||
+          (Array.isArray(data?.message) ? data.message.join(', ') : null) ||
+          (status === 401
+            ? 'Invalid or expired token. Log out and log in again, then submit.'
+            : status === 400 || status === 500
+              ? 'Invalid request body. Need job_type, arrangement, working_days, offered_salary.'
+              : 'Could not create request on server.');
+        // Do NOT invent a local "success" — brokers only see Party API records
+        return {success: false, message, status, data};
+      } catch (e) {
+        return {
+          success: false,
+          message: e?.message || 'Network error. Request was not sent to brokers.',
+        };
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [authFetch, upsertLocal],
+  );
+
+  const submitJobRequest = useCallback(
+    async (householdId, requestData) => {
+      const result = await postJobRequest(householdId, requestData);
+      if (result?.success) return result.data;
+      const err = new Error(result?.message || 'Submit failed');
+      err.result = result;
+      throw err;
+    },
+    [postJobRequest],
+  );
+
+  /** GET /household-requests/mine */
+  const fetchHouseholdRequests = useCallback(
+    async householdId => {
+      setIsLoading(true);
+      try {
+        const {ok, data, status} = await authFetch('/household-requests/mine');
+        if (ok) {
+          const list = normalizeRequestList(normalizeList(data));
+          await cacheMine(list, householdId);
+          return list;
+        }
+        // Do not keep showing fake local-only requests when API is reachable but denied
+        if (status === 401 || status === 403) {
+          await cacheMine([], householdId);
+          return [];
+        }
+        // Offline: prefer cache but drop _local items (never reached brokers)
+        const raw =
+          (householdId &&
+            (await AsyncStorage.getItem(`job_requests_${householdId}`))) ||
+          (await AsyncStorage.getItem(CACHE_KEY));
+        if (raw) {
+          const parsed = normalizeRequestList(JSON.parse(raw)).filter(
+            r => !r._local,
+          );
+          await cacheMine(parsed, householdId);
+          return parsed;
+        }
+        return [];
+      } catch {
+        return myRequests.filter(r => !r._local);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [authFetch, cacheMine, myRequests],
+  );
+
+  const loadRequests = fetchHouseholdRequests;
+
+  /** GET /household-requests/:requestId */
+  const fetchRequestById = useCallback(
+    async requestId => {
+      const {ok, data} = await authFetch(
+        `/household-requests/${encodeURIComponent(requestId)}`,
+      );
+      if (ok) {
+        const request = data?.data || data;
+        upsertLocal(request.household_id, request);
+        return request;
+      }
+      return null;
+    },
+    [authFetch, upsertLocal],
+  );
+
+  /** POST /household-requests/:id/accept-proposal */
+  const acceptProposal = useCallback(
+    async (requestId, householdId) => {
+      const {ok, data} = await authFetch(
+        `/household-requests/${encodeURIComponent(requestId)}/accept-proposal`,
+        {method: 'POST', body: JSON.stringify({})},
+      );
+      if (ok) {
+        const request = data?.data || data;
+        if (request?.id || request?._id) {
+          upsertLocal(householdId, request);
+          return {success: true, data: request};
+        }
+        await fetchHouseholdRequests(householdId);
+        return {success: true, data};
+      }
+      // Optimistic local update if API unavailable
+      const patch = req =>
+        requestIdOf(req) === requestId
+          ? {
+              ...req,
+              status: REQUEST_STATUS.MATCH_ACCEPTED,
+              updated_at: new Date().toISOString(),
+            }
+          : req;
+      setMyRequests(prev => prev.map(patch));
+      if (householdId) {
+        setHouseholdRequests(prev => ({
+          ...prev,
+          [householdId]: (prev[householdId] || []).map(patch),
+        }));
+      }
+      return {success: false, message: data?.message || 'Accept failed', local: true};
+    },
+    [authFetch, fetchHouseholdRequests, upsertLocal],
+  );
+
+  /** POST /household-requests/:id/reject-proposal */
+  const rejectProposal = useCallback(
+    async (requestId, householdId) => {
+      const {ok, data} = await authFetch(
+        `/household-requests/${encodeURIComponent(requestId)}/reject-proposal`,
+        {method: 'POST', body: JSON.stringify({})},
+      );
+      if (ok) {
+        const request = data?.data || data;
+        if (request?.id || request?._id) upsertLocal(householdId, request);
+        else await fetchHouseholdRequests(householdId);
+        return {success: true, data};
+      }
+      const patch = req =>
+        requestIdOf(req) === requestId
+          ? {
+              ...req,
+              status: REQUEST_STATUS.ASSIGNED,
+              proposal: null,
+              updated_at: new Date().toISOString(),
+            }
+          : req;
+      setMyRequests(prev => prev.map(patch));
+      if (householdId) {
+        setHouseholdRequests(prev => ({
+          ...prev,
+          [householdId]: (prev[householdId] || []).map(patch),
+        }));
+      }
+      return {success: false, message: data?.message || 'Reject failed', local: true};
+    },
+    [authFetch, fetchHouseholdRequests, upsertLocal],
+  );
+
+  /** POST /household-requests/:id/schedule-interview */
+  const scheduleInterview = useCallback(
+    async (requestId, householdId, interview) => {
+      const payload = {
+        scheduled_at: interview?.scheduled_at || new Date().toISOString(),
+        location: interview?.location || 'Coordinated by your broker',
+        note:
+          interview?.note ||
+          'Interview requested after proposal acceptance',
+      };
+      const {ok, data} = await authFetch(
+        `/household-requests/${encodeURIComponent(requestId)}/schedule-interview`,
+        {method: 'POST', body: JSON.stringify(payload)},
+      );
+      if (ok) {
+        const request = data?.data || data;
+        if (request?.id || request?._id) upsertLocal(householdId, request);
+        else await fetchHouseholdRequests(householdId);
+        return {success: true, data: request || data};
+      }
+      const patch = req =>
+        requestIdOf(req) === requestId
+          ? {
+              ...req,
+              status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
+              interview: payload,
+              updated_at: new Date().toISOString(),
+            }
+          : req;
+      setMyRequests(prev => prev.map(patch));
+      if (householdId) {
+        setHouseholdRequests(prev => ({
+          ...prev,
+          [householdId]: (prev[householdId] || []).map(patch),
+        }));
+      }
+      return {success: false, message: data?.message, local: true};
+    },
+    [authFetch, fetchHouseholdRequests, upsertLocal],
+  );
+
+  /**
+   * Broker: GET /household-requests/available
+   * Optional status filter: pending | claimed | mine
+   * Only the unfiltered / pending feed updates `availableRequests` state.
+   */
+  const fetchAvailableRequests = useCallback(async (statusFilter) => {
+    const qs =
+      statusFilter != null && statusFilter !== ''
+        ? `?status=${encodeURIComponent(statusFilter)}`
+        : '';
+    const {ok, data, status} = await authFetch(
+      `/household-requests/available${qs}`,
+    );
+    if (ok) {
+      const list = normalizeRequestList(normalizeList(data));
+      if (!statusFilter || statusFilter === 'pending') {
+        setAvailableRequests(list);
+      }
+      return {ok: true, list, status};
+    }
+    if (!statusFilter || statusFilter === 'pending') {
+      setAvailableRequests([]);
+    }
+    return {
+      ok: false,
+      list: [],
+      status,
+      message:
+        status === 401
+          ? 'Session expired or JWT rejected by Party. Log out and log in again as broker (or agency).'
+          : status === 403
+            ? 'This account cannot access /available. Login role must be broker or agency.'
+            : data?.message || 'Could not load available requests.',
+    };
+  }, [authFetch]);
+
+  /**
+   * GET /household-requests/auth-check
+   * Debug: role, app_role, party_id, can_access_available, pending_count
+   */
+  const fetchHouseholdAuthCheck = useCallback(async () => {
+    const {ok, data, status} = await authFetch(
+      '/household-requests/auth-check',
+    );
+    if (ok) {
+      const payload = data?.data || data || {};
+      return {ok: true, status, ...payload};
+    }
+    return {
+      ok: false,
+      status,
+      message:
+        status === 401
+          ? 'Party rejected token (401). Re-login after Account deploy; JWT_SECRET must match.'
+          : data?.message || 'auth-check failed',
+    };
+  }, [authFetch]);
+
+  /** Broker: GET /household-requests/claimed */
+  const fetchClaimedRequests = useCallback(async () => {
+    const tryPath = async path => {
+      const {ok, data} = await authFetch(path);
+      if (!ok) return null;
+      return normalizeRequestList(normalizeList(data));
+    };
+    const primary = await tryPath('/household-requests/claimed');
+    if (primary) {
+      setClaimedRequests(primary);
+      return primary;
+    }
+    const viaFilter =
+      (await tryPath('/household-requests/available?status=claimed')) ||
+      (await tryPath('/household-requests/available?status=mine'));
+    if (viaFilter) {
+      setClaimedRequests(viaFilter);
+      return viaFilter;
+    }
+    return [];
+  }, [authFetch]);
+
+  /** Broker: load open + claimed + auth-check diagnostics */
+  const loadBrokerRequests = useCallback(async () => {
+    setIsLoading(true);
     try {
       const h = await buildHeaders();
       const res = await fetch(
@@ -229,61 +657,6 @@ export const JobRequestProvider = ({children}) => {
 
     return {success: true, data: safeProposal};
   }, []);
-
-  // ── Household: Accept proposal ───────────────────────────────────────────
-  const acceptProposal = useCallback(async (requestId, householdId) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.MATCH_ACCEPTED, updated_at: new Date().toISOString()}
-      : req;
-
-    setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(updateRequest);
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
-      return {...prev, [householdId]: requests};
-    });
-    setAvailableRequests(prev => prev.map(updateRequest));
-  }, []);
-
-  // ── Household: Reject proposal ───────────────────────────────────────────
-  const rejectProposal = useCallback(async (requestId, householdId) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status: REQUEST_STATUS.ASSIGNED,
-          proposal: null, updated_at: new Date().toISOString()}
-      : req;
-
-    setHouseholdRequests(prev => {
-      const requests = (prev[householdId] || []).map(updateRequest);
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(requests)).catch(()=>{});
-      return {...prev, [householdId]: requests};
-    });
-    setAvailableRequests(prev => prev.map(updateRequest));
-  }, []);
-
-  // ── Update request status (broker: contract_pending, active, etc.) ───────
-  const updateRequestStatus = useCallback(async (requestId, status) => {
-    const updateRequest = (req) => req.id === requestId
-      ? {...req, status, updated_at: new Date().toISOString()}
-      : req;
-
-    setAvailableRequests(prev => {
-      const updated = prev.map(updateRequest);
-      AsyncStorage.setItem('available_job_requests', JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
-    setHouseholdRequests(prev => {
-      const updated = {};
-      Object.keys(prev).forEach(hhId => {
-        updated[hhId] = prev[hhId].map(updateRequest);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(() => {});
-      });
-      return updated;
-    });
-  }, []);
-
-  const getBrokerRequests = useCallback(
-    (brokerId) => availableRequests.filter(r => r.agency_id === brokerId),
-    [availableRequests],
-  );
 
   // --------------------- Server-backed API wrappers ---------------------
   // All server calls use the job-service (JOB_URL = http://192.168.0.111:1203)
@@ -571,30 +944,6 @@ export const JobRequestProvider = ({children}) => {
   const getRequestById = useCallback((householdId, requestId) => {
     return (householdRequests[householdId] || []).find(r => r.id === requestId) || null;
   }, [householdRequests]);
-
-  // Aliases for scheduler/interview (used by ProposalView and test suite)
-  const scheduleInterview = useCallback(async (requestId, householdId, details) => {
-    const updateFn = (req) =>
-      (req.id === requestId || req._id === requestId)
-        ? {
-            ...req,
-            status: REQUEST_STATUS.INTERVIEW_SCHEDULED,
-            interview: details || {},
-            updated_at: new Date().toISOString(),
-          }
-        : req;
-
-    setHouseholdRequests(prev => {
-      const next = {};
-      Object.keys(prev).forEach(hhId => {
-        next[hhId] = prev[hhId].map(updateFn);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(next[hhId])).catch(() => {});
-      });
-      return next;
-    });
-    setAvailableRequests(prev => prev.map(updateFn));
-    return {success: true};
-  }, []);
 
   return (
     <JobRequestContext.Provider

@@ -5,15 +5,10 @@
  */
 import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-
-import MyWorkers              from '../../../../screens/agent/household/MyWorkers';
-import WorkerProfile          from '../../../../screens/agent/household/WorkerProfile';
-import RegisterDomesticWorker from '../../../../screens/agent/household/RegisterDomesticWorker';
-import AssignWorker           from '../../../../screens/agent/household/AssignWorker';
-import HouseholdRequests      from '../../../../screens/agent/household/HouseholdRequests';
-
-import WorkerVerification    from '../../../../screens/agent/verification/WorkerVerification';
+import BrokerCandidates      from '../../../../screens/broker/BrokerCandidates';
+import BrokerAddCandidate    from '../../../../screens/broker/BrokerAddCandidate';
 import TrustScoreDashboard   from '../../../../screens/agent/trustScore/TrustScoreDashboard';
+import WorkerVerification    from '../../../../screens/agent/verification/WorkerVerification';
 import ReferenceSystem       from '../../../../screens/agent/references/ReferenceSystem';
 import TrainingScreen        from '../../../../screens/agent/training/TrainingScreen';
 import FeedbackHistoryScreen from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
@@ -26,33 +21,16 @@ const Stack = createNativeStackNavigator();
 export default function BrokerCandidatesStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
-      {/* Root — My Domestic Workers list */}
-      <Stack.Screen name="broker-cand-home"         component={MyWorkers}/>
-
-      {/* Worker hub — tap any worker card to open this */}
-      <Stack.Screen name="worker-profile"           component={WorkerProfile}/>
-
-      {/* Register a new domestic worker */}
-      <Stack.Screen name="register-domestic-worker" component={RegisterDomesticWorker}/>
-
-      {/* Assign a worker to a household request */}
-      <Stack.Screen name="assign-worker"            component={AssignWorker}/>
-      <Stack.Screen name="household-requests-broker" component={HouseholdRequests}/>
-
-      {/* Verification & trust (reached from WorkerProfile) */}
-      <Stack.Screen name="worker-verification"      component={WorkerVerification}/>
-      <Stack.Screen name="health-verification"      component={WorkerVerification}/>
-      <Stack.Screen name="trust-score"              component={TrustScoreDashboard}/>
-      <Stack.Screen name="references"               component={ReferenceSystem}/>
-      <Stack.Screen name="training"                 component={TrainingScreen}/>
-
-      {/* Feedback */}
-      <Stack.Screen name="feedback-history"         component={FeedbackHistoryScreen}/>
-      <Stack.Screen name="household-rating"         component={HouseholdRatingScreen}/>
-      <Stack.Screen name="worker-rating"            component={WorkerRatingScreen}/>
-
-      {/* Dispute */}
-      <Stack.Screen name="dispute"                  component={DisputeScreen}/>
+      <Stack.Screen name="broker-cand-home"     component={BrokerCandidates} />
+      <Stack.Screen name="broker-add-candidate" component={BrokerAddCandidate} />
+      <Stack.Screen name="trust-score"          component={TrustScoreDashboard} />
+      <Stack.Screen name="worker-verification"  component={WorkerVerification} />
+      <Stack.Screen name="health-verification"  component={WorkerVerification} />
+      <Stack.Screen name="references"           component={ReferenceSystem} />
+      <Stack.Screen name="feedback-history"     component={FeedbackHistoryScreen} />
+      <Stack.Screen name="household-rating"     component={HouseholdRatingScreen} />
+      <Stack.Screen name="worker-rating"        component={WorkerRatingScreen} />
+      <Stack.Screen name="training"             component={TrainingScreen} />
     </Stack.Navigator>
   );
 }

@@ -69,9 +69,11 @@ export const normalizeHouseholdRequest = req => {
     (offered != null
       ? `${Number(offered).toLocaleString()} ${currency}`
       : null);
+  const rawStatus = req.status != null ? String(req.status).toLowerCase().trim() : '';
   return {
     ...req,
     id,
+    status: rawStatus || 'pending',
     job_type: normalizeJobType(req.job_type) || req.job_type,
     offered_salary: offered ?? req.offered_salary,
     salary_range,

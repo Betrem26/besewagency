@@ -28,13 +28,12 @@ import ReferenceSystem       from '../../../../screens/agent/references/Referenc
 import HouseholdRatingScreen from '../../../../screens/agent/feedback/HouseholdRatingScreen';
 import WorkerRatingScreen    from '../../../../screens/agent/feedback/WorkerRatingScreen';
 import FeedbackHistoryScreen from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
-
-// Contracts, salary, disputes, training
-import CreateContractScreen  from '../../../../screens/agent/contracts/CreateContractScreen';
-import ContractDetailScreen  from '../../../../screens/agent/contracts/ContractDetailScreen';
-import SalaryTrackerScreen   from '../../../../screens/agent/payments/SalaryTrackerScreen';
-import DisputeScreen         from '../../../../screens/agent/disputes/DisputeScreen';
-import TrainingScreen        from '../../../../screens/agent/training/TrainingScreen';
+import SalaryTrackerScreen  from '../../../../screens/agent/payments/SalaryTrackerScreen';
+import DisputeScreen        from '../../../../screens/agent/disputes/DisputeScreen';
+import TrainingScreen       from '../../../../screens/agent/training/TrainingScreen';
+import BrokerAddCandidate   from '../../../../screens/broker/BrokerAddCandidate';
+import CreateContractScreen from '../../../../screens/agent/contracts/CreateContractScreen';
+import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDetailScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -82,7 +81,7 @@ export default function BrokerHomeStack() {
       <Stack.Screen name="salary-tracker"       component={SalaryTrackerScreen}/>
       <Stack.Screen name="dispute"              component={DisputeScreen}/>
       <Stack.Screen name="training"             component={TrainingScreen}/>
-
+      <Stack.Screen name="broker-add-candidate" component={BrokerAddCandidate}/>
     </Stack.Navigator>
   );
 }

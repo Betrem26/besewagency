@@ -14,7 +14,15 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
-import {DEMO_WORKER_REQUESTS} from '../../services/demoData';
+import {PartyContext} from '../../Hooks/useContext/PartyContext';
+import {
+  agencyIdOf,
+  agencyNameOf,
+  candidateMatchesJobType,
+  normalizeBrokerCandidates,
+  requestIdOf,
+} from '../../utils/householdRequestHelpers';
+import {navigateBroker} from '../../navigation/brokerNavigate';
 
 // Demo broker candidate pool — verified domestic workers
 const BROKER_CANDIDATES = [
@@ -54,10 +62,52 @@ export default function BrokerRequestFeed({navigation}) {
   const [selected, setSelected]     = useState(null);     // selected request
   const [candidate, setCandidate]   = useState(null);     // selected candidate
   const [proposedSalary, setSalary] = useState('');
-  const [note, setNote]             = useState('');
-  const [isLoading, setLoading]     = useState(false);
-  const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
-  const [activeTab, setActiveTab]   = useState('open');   // 'open' | 'claimed' | 'done'
+  const [note, setNote] = useState('');
+  const [isLoading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [modal, setModal] = useState({
+    visible: false,
+    fail: false,
+    title: '',
+    message: '',
+  });
+  const [activeTab, setActiveTab] = useState('open');
+  const [feedHint, setFeedHint] = useState('');
+
+  const refreshFeeds = useCallback(async () => {
+    const result = await loadBrokerRequests();
+    const check = result?.authCheck;
+    const meta = result?.availableMeta;
+    if (meta && meta.ok === false) {
+      setFeedHint(
+        `${meta.message || 'Could not load open requests.'} Party docs: /available needs JWT role agency|employee|admin (or app_role broker).`,
+      );
+      return;
+    }
+    if (check?.ok) {
+      if (check.can_access_available === false) {
+        setFeedHint(
+          `No access to open feed. Party JWT role=${check.role || '?'} app_role=${check.app_role || '?'}. Need agency/employee/admin or app_role=broker. Re-register as Broker (Account role employee) and log in again.`,
+        );
+      } else if (
+        (check.pending_count === 0 || check.pending_count == null) &&
+        !(result?.available?.length > 0)
+      ) {
+        setFeedHint(
+          `Party pending_count=${check.pending_count ?? 0}. Household must POST /household-requests successfully (201, status pending), then pull to refresh.`,
+        );
+      } else {
+        setFeedHint('');
+      }
+    } else if (check && !check.ok) {
+      setFeedHint(
+        check.message ||
+          'auth-check failed. Re-login so Account JWT is accepted by Party (shared JWT_SECRET).',
+      );
+    } else {
+      setFeedHint('');
+    }
+  }, [loadBrokerRequests]);
 
   useEffect(() => {
     if (userInfo?.isDemo) { return; }
@@ -65,41 +115,83 @@ export default function BrokerRequestFeed({navigation}) {
     fetchBrokerRequests().catch(() => loadRequests(brokerId));
   }, [brokerId]);
 
-  // When in demo mode, use curated demo requests and map them to the expected shape
-  const mapDemoReq = (d) => {
-    const statusMap = {
-      open: REQUEST_STATUS.PENDING,
-      assigned: REQUEST_STATUS.ASSIGNED,
-      closed: REQUEST_STATUS.COMPLETED,
-    };
-    return {
-      id: d.id,
-      status: statusMap[d.status] || REQUEST_STATUS.PENDING,
-      job_type: (d.required_services && d.required_services[0]) || 'Domestic Worker',
-      arrangement: d.employment_type || '—',
-      salary_range: d.salary_budget ? `${d.salary_budget} ${d.salary_currency||'ETB'}` : '—',
-      region: d.location || 'Addis Ababa',
-      experience_level: d.experience_level || '—',
-      created_at: d.created_at || new Date().toISOString(),
-      household_name: d.household_name || d.requester_name || null,
-      agency_id: d.agency_id || null,
-    };
+  const loadCandidates = useCallback(async () => {
+    setCandidatesLoading(true);
+    try {
+      const res = await getMyCandidates();
+      if (res?.success) {
+        setCandidates(normalizeBrokerCandidates(res.data));
+      } else {
+        setCandidates([]);
+      }
+    } catch {
+      setCandidates([]);
+    } finally {
+      setCandidatesLoading(false);
+    }
+  }, [getMyCandidates]);
+
+  useEffect(() => {
+    if (view === 'match') loadCandidates();
+  }, [view, loadCandidates]);
+
+  // /available already returns claimable pending by default (Party API).
+  // Keep items even if status is missing after normalize.
+  const openReqs = availableRequests.filter(r => {
+    const s = String(r?.status || 'pending').toLowerCase();
+    return s === REQUEST_STATUS.PENDING || s === 'pending' || !r?.status;
+  });
+  const claimedReqs = claimedRequests.filter(
+    r =>
+      r.status === REQUEST_STATUS.ASSIGNED ||
+      (brokerId &&
+        String(r.agency_id) === String(brokerId) &&
+        r.status === REQUEST_STATUS.ASSIGNED),
+  );
+  // Prefer dedicated claimed list; dedupe by id
+  const claimedUnique = (() => {
+    const map = new Map();
+    [...claimedRequests, ...claimedReqs].forEach(r => {
+      const id = requestIdOf(r);
+      if (id) map.set(id, r);
+    });
+    return [...map.values()].filter(
+      r =>
+        r.status === REQUEST_STATUS.ASSIGNED ||
+        r.status === REQUEST_STATUS.PROPOSAL_SENT,
+    );
+  })();
+
+  const doneReqs = claimedRequests.filter(r =>
+    [
+      REQUEST_STATUS.PROPOSAL_SENT,
+      REQUEST_STATUS.MATCH_ACCEPTED,
+      REQUEST_STATUS.INTERVIEW_SCHEDULED,
+      REQUEST_STATUS.CONTRACT_PENDING,
+      REQUEST_STATUS.ACTIVE,
+      REQUEST_STATUS.COMPLETED,
+    ].includes(r.status),
+  );
+
+  const TABS = [
+    {key: 'open', label: `Open (${openReqs.length})`, data: openReqs},
+    {
+      key: 'claimed',
+      label: `Claimed (${claimedUnique.filter(r => r.status === REQUEST_STATUS.ASSIGNED).length})`,
+      data: claimedUnique.filter(r => r.status === REQUEST_STATUS.ASSIGNED),
+    },
+    {key: 'done', label: `Done (${doneReqs.length})`, data: doneReqs},
+  ];
+  const currentData = TABS.find(t => t.key === activeTab)?.data || [];
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refreshFeeds();
+    setRefreshing(false);
   };
 
   const dataSource = userInfo?.isDemo ? DEMO_WORKER_REQUESTS.map(mapDemoReq) : availableRequests;
-
-  const openReqs = dataSource.filter(r => r.status===REQUEST_STATUS.PENDING);
-  const claimedReqs = dataSource.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
-  const doneReqs = dataSource.filter(r => r.agency_id===brokerId &&
-    [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status));
   const awaitingReply = dataSource.filter(r => r.agency_id===brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status));
-
-  const TABS = [
-    {key:'open',    label:`Open Requests (${openReqs.length})`,   data:openReqs},
-    {key:'claimed', label:`My Claimed (${claimedReqs.length})`,   data:claimedReqs},
-    {key:'done',    label:`Completed (${doneReqs.length})`,       data:doneReqs},
-  ];
-  const currentData = TABS.find(t=>t.key===activeTab)?.data || [];
 
   const handleClaim = (req) => {
     Alert.alert('Claim Request',
@@ -214,10 +306,20 @@ export default function BrokerRequestFeed({navigation}) {
               <Text style={[textStyles.text_regular_gray,{textAlign:'center'}]}>
                 No verified candidates match "{selected.job_type}" in your roster.
               </Text>
-              <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('broker-add-candidate')}>
-                <AntDesign name="pluscircleo" size={16} color={color.primary}/>
-                <Text style={[textStyles.text_regular,{color:color.primary,marginLeft:6,fontSize:scale(13)}]}>
-                  Register a Domestic Worker
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={() => navigateBroker(navigation, 'broker-add-candidate')}>
+                <AntDesign name="pluscircleo" size={16} color={color.primary} />
+                <Text
+                  style={[
+                    textStyles.text_regular,
+                    {
+                      color: color.primary,
+                      marginLeft: 6,
+                      fontSize: scale(13),
+                    },
+                  ]}>
+                  Register a Candidate
                 </Text>
               </TouchableOpacity>
             </View>
@@ -308,10 +410,12 @@ export default function BrokerRequestFeed({navigation}) {
   // ── Request list ────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      <TransparentNav back title="Household Requests"/>
-      <ScrollView contentContainerStyle={styles.scroll}>
-
-        {/* Tabs */}
+      <TransparentNav back backLabel="home" title="Requests" />
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }>
         <View style={styles.tabBar}>
           {TABS.map(t=>(
             <TouchableOpacity key={t.key} style={[styles.tab,activeTab===t.key&&styles.tabActive]}
@@ -322,12 +426,57 @@ export default function BrokerRequestFeed({navigation}) {
           ))}
         </View>
 
-        {currentData.length===0 ? (
-          <View style={[styles.card,{alignItems:'center',padding:40}]}>
-            <MaterialCommunityIcons name="inbox-outline" size={48} color={color.outline}/>
-            <Text style={[textStyles.text_regular_gray,{marginTop:12,textAlign:'center',fontSize:scale(13)}]}>
-              {activeTab==='open' ? 'No open placement requests yet. Pull to refresh.' :
-               activeTab==='claimed' ? 'No requests claimed yet.' : 'No completed placements yet.'}
+        {(ctxLoading || isLoading) && currentData.length === 0 ? (
+          <ActivityIndicator color={color.primary} style={{marginTop: 40}} />
+        ) : currentData.length === 0 ? (
+          <View style={[styles.card, {alignItems: 'center', padding: 40}]}>
+            <MaterialCommunityIcons
+              name="inbox-outline"
+              size={48}
+              color={color.outline}
+            />
+            <Text
+              style={[
+                textStyles.text_regular_gray,
+                {
+                  marginTop: 12,
+                  textAlign: 'center',
+                  fontSize: scale(13),
+                },
+              ]}>
+              {activeTab === 'open'
+                ? 'No open household requests.'
+                : activeTab === 'claimed'
+                  ? 'No claimed requests.'
+                  : 'No completed requests.'}
+            </Text>
+            {activeTab === 'open' && !!feedHint && (
+              <Text
+                style={[
+                  textStyles.text_regular,
+                  {
+                    marginTop: 12,
+                    textAlign: 'center',
+                    fontSize: scale(11),
+                    color: '#B45309',
+                    lineHeight: scale(16),
+                  },
+                ]}>
+                {feedHint}
+              </Text>
+            )}
+            <Text
+              style={[
+                textStyles.text_regular_gray,
+                {
+                  marginTop: 10,
+                  textAlign: 'center',
+                  fontSize: scale(11),
+                },
+              ]}>
+              Broker feed needs Account role employee (or agency), or JWT
+              app_role=broker. Sign up as Broker (not Quick Demo), then pull to
+              refresh after a household submits a live request.
             </Text>
           </View>
         ) : (
@@ -407,34 +556,122 @@ export default function BrokerRequestFeed({navigation}) {
 }
 
 const styles = StyleSheet.create({
-  container:  {flex:1,backgroundColor:color.white},
-  scroll:     {padding:16,paddingBottom:40,backgroundColor:'#F4F6FB'},
-  tabBar:     {flexDirection:'row',backgroundColor:color.white,borderRadius:12,padding:4,marginBottom:14,elevation:1},
-  tab:        {flex:1,alignItems:'center',paddingVertical:8,borderRadius:10},
-  tabActive:  {backgroundColor:color.light_primary},
-  card:       {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2},
-  detailRow:  {flexDirection:'row',justifyContent:'space-between',paddingVertical:5,
-    borderBottomWidth:1,borderColor:'#F8F9FA'},
-  privacyNote:{flexDirection:'row',alignItems:'flex-start',backgroundColor:'#FFF3E0',
-    borderRadius:10,padding:10,marginBottom:14},
-  reqCard:    {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2},
-  reqTop:     {flexDirection:'row',alignItems:'flex-start'},
-  reqIcon:    {width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center'},
-  statusChip: {paddingHorizontal:8,paddingVertical:3,borderRadius:8},
-  reqFooter:  {flexDirection:'row',justifyContent:'space-between',alignItems:'center',
-    marginTop:10,paddingTop:8,borderTopWidth:1,borderColor:color.light_primary},
-  claimBtn:   {flexDirection:'row',alignItems:'center',backgroundColor:color.primary,
-    borderRadius:10,paddingHorizontal:12,paddingVertical:6},
-  candCard:   {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:10,
-    elevation:2,borderWidth:1.5,borderColor:color.outline},
-  candTop:    {flexDirection:'row',alignItems:'center',marginBottom:10},
-  candAvatar: {width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center'},
-  verBadges:  {flexDirection:'row',gap:6,flexWrap:'wrap'},
-  vChip:      {flexDirection:'row',alignItems:'center',paddingHorizontal:7,paddingVertical:3,borderRadius:8},
-  selectedRow:{flexDirection:'row',alignItems:'center',backgroundColor:color.white_primary,
-    borderRadius:8,padding:6,marginTop:8},
-  addBtn:     {flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:color.primary,
-    borderRadius:10,paddingHorizontal:14,paddingVertical:8,marginTop:12},
-  inputBox:   {borderWidth:1.5,borderColor:color.outline,borderRadius:10,
-    paddingHorizontal:10,paddingVertical:8,marginBottom:4},
+  container: {flex: 1, backgroundColor: color.white},
+  scroll: {padding: 16, paddingBottom: 40, backgroundColor: '#F5F7FA'},
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: color.white,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+    elevation: 1,
+  },
+  tab: {flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 10},
+  tabActive: {backgroundColor: color.light_primary},
+  card: {
+    backgroundColor: color.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    elevation: 2,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 5,
+    borderBottomWidth: 1,
+    borderColor: '#F8F9FA',
+  },
+  privacyNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#FFF3E0',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 14,
+  },
+  reqCard: {
+    backgroundColor: color.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    elevation: 2,
+  },
+  reqTop: {flexDirection: 'row', alignItems: 'flex-start'},
+  reqIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusChip: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8},
+  reqFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderColor: color.light_primary,
+  },
+  claimBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: color.primary,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  candCard: {
+    backgroundColor: color.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    elevation: 2,
+    borderWidth: 1.5,
+    borderColor: color.outline,
+  },
+  candTop: {flexDirection: 'row', alignItems: 'center', marginBottom: 10},
+  candAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verBadges: {flexDirection: 'row', gap: 6, flexWrap: 'wrap'},
+  vChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  selectedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: color.white_primary,
+    borderRadius: 8,
+    padding: 6,
+    marginTop: 8,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: color.primary,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 12,
+  },
+  inputBox: {
+    borderWidth: 1.5,
+    borderColor: color.outline,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 4,
+  },
 });

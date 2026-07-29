@@ -37,7 +37,8 @@ const ROLES = [
     icon: 'handshake-outline',
     color: '#9C27B0',
     appRole: 'broker',
-    accountApiRole: 'broker',
+    // Party /available accepts Account role employee|agency|admin (or app_role broker)
+    accountApiRole: 'employee',
     partyType: 2,
   },
   {
@@ -295,8 +296,8 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Who are you?</Text>
               <Text style={s.cardSub}>
-                Agency (role: agency) and Broker (role: broker) are separate
-                Account roles. Household hires through brokers.
+                Agency uses Account role agency; Broker uses employee
+                (Party /available JWT). Household uses user. Hires go through brokers.
               </Text>
               {ROLES.map((r, i) => (
                 <TouchableOpacity

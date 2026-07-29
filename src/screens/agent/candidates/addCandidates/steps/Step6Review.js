@@ -13,11 +13,13 @@ import TrustScoreBadge from '../../../../../components/TrustScore/TrustScoreBadg
 import {calculateTrustScore, getTrustTier} from '../../../../../Hooks/useContext/TrustScoreContext';
 
 export default function Step6Review({candidate}) {
-  // Calculate projected trust score
+  // Calculate projected trust score — use API-verified flag if available
   const scoreData = {
-    national_id_verified:   !!candidate.id_num && !!candidate.id_front_photo,
+    national_id_verified:
+      candidate.national_id_api_valid === true ||
+      (!!candidate.id_num && !!candidate.id_front_photo),
     biometric_matched:      !!candidate.id_front_photo && !!candidate.photo,
-    address_verified:       !!candidate.woreda,
+    address_verified:       !!candidate.woreda && !!candidate.kebele,
     criminal_record_clean:  candidate.criminal_record_clean,
     medical_cert_valid:     !!candidate.medical_cert_photo && candidate.health_status?.name==='Fit for Work',
     tb_test_negative:       candidate.tb_result?.name==='Negative',
@@ -85,7 +87,7 @@ export default function Step6Review({candidate}) {
           {label:'Experience',          val:candidate.experience_level?.name||'—'},
           {label:'Skills',              val:(candidate.domestic_skills||[]).join(', ')||'—'},
           {label:'Languages',           val:(candidate.languages||[]).join(', ')||'—'},
-          {label:'ID Verified',         val:scoreData.national_id_verified?'✅ Yes':'⏳ Pending'},
+          {label:'ID Verified',         val:scoreData.national_id_verified ? (candidate.national_id_api_valid ? '✅ API Verified' : '✅ Yes') : '⏳ Pending'},
           {label:'Health Verified',     val:scoreData.medical_cert_valid?'✅ Yes':'⏳ Pending'},
           {label:'TB Tested',           val:scoreData.tb_test_negative?'✅ Negative':'⏳ Pending'},
         ].map(({label,val},i)=>(

@@ -1,318 +1,338 @@
-import React, { useState } from "react";
-import { View , Button ,Image ,Modal,ScrollView,Pressable,TextInput,Dimensions,TouchableOpacity,Text,TouchableWithoutFeedback } from "react-native";
-const screenWidth = Dimensions.get('window').width
-const screenHeight = Dimensions.get('window').height
-// import { IndexPath, Layout, Select, SelectItem ,Radio, RadioGroup,Toggle} from '@ui-kitten/components';
-import Interview from "../jobs/Interview";
-import Input from "../../../components/Input/Input";
+/**
+ * PaymentPage — TeleBirr / Chapa payment gateway placeholder
+ * Used for broker commission payments and household salary transfers.
+ * Real payment integration connects to Chapa/TeleBirr APIs.
+ */
+import React, {useContext, useState} from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  TextInput, StatusBar, Alert, ActivityIndicator,
+} from 'react-native';
+import {scale} from 'react-native-size-matters';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import AntDesign from 'react-native-vector-icons/AntDesign';
+import {color} from '../../../styles/Styles';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 
-import { useNavigation } from '@react-navigation/native';
-export default function PaymentPage({navigation}){
-    const [checked, setChecked] = React.useState(false);
-    const [selectedIndex, setSelectedIndex] = useState(0);
-    const [showpop ,setShowPop] =useState(false)
-    const [showInteviewPop ,setShowInterviewPop] =useState(false)
-    const nav = useNavigation();
-//     <Image
-//     style={
-//       { width: 50, height: 50}
-//     }
-//     source={require("../../../assets/images/profile10.png")}
-//   />
-  const CardDetail = [
-    {
-         Name : "Tele Birr",
-  Image:require("../../../assets/images/t.png"),
+const METHODS = [
+  {id: 'telebirr', name: 'TeleBirr',      icon: 'cellphone',          color: '#EF4444', bg: '#FEF2F2',  desc: 'Ethio Telecom mobile money'},
+  {id: 'chapa',    name: 'Chapa',          icon: 'credit-card-outline', color: '#3680E1', bg: '#EEF4FF', desc: 'Bank cards & mobile wallets'},
+  {id: 'cbe',      name: 'CBE Birr',       icon: 'bank-outline',        color: '#0E9F6E', bg: '#E6F7F0',  desc: 'Commercial Bank of Ethiopia'},
+  {id: 'cash',     name: 'Cash',           icon: 'cash',                color: '#D97706', bg: '#FFF7E6',  desc: 'Direct cash payment'},
+];
 
-    },
-    {
-        Name : "Tele Birr",
- Image:require("../../../assets/images/t.png"),
+export default function PaymentPage({navigation, route}) {
+  const {amount: initAmount, description, type, onSuccess} = route?.params || {};
+  const {userInfo} = useContext(AuthContext);
 
-   },
-   {
-    Name : "Tele Birr",
-Image:require("../../../assets/images/t.png"),
+  const [amount,   setAmount]   = useState(initAmount ? String(initAmount) : '');
+  const [method,   setMethod]   = useState(null);
+  const [ref,      setRef]      = useState('');
+  const [loading,  setLoading]  = useState(false);
+  const [done,     setDone]     = useState(false);
+  const [payRef,   setPayRef]   = useState('');
 
-},
-{
-    Name : "Tele Birr",
-Image:require("../../../assets/images/t.png"),
+  const amountNum = Number(amount.replace(/[^\d.]/g, ''));
+  const fee       = method?.id === 'chapa' ? Math.round(amountNum * 0.01) : 0;
+  const total     = amountNum + fee;
 
-},
-{
-    Name : "Tele Birr",
-Image:require("../../../assets/images/t.png"),
+  const handlePay = async () => {
+    if (!amountNum || amountNum < 1) {
+      Alert.alert('Amount required', 'Please enter a valid payment amount.');
+      return;
+    }
+    if (!method) {
+      Alert.alert('Select method', 'Choose a payment method to continue.');
+      return;
+    }
+    setLoading(true);
+    // Simulate payment processing — replace with real TeleBirr/Chapa API call
+    await new Promise(r => setTimeout(r, 1800));
+    const reference = `PAY-${Date.now().toString(36).toUpperCase()}`;
+    setPayRef(reference);
+    setDone(true);
+    setLoading(false);
+    onSuccess?.({reference, amount: amountNum, method: method.id});
+  };
 
-},
-{
-    Name : "Tele Birr",
-Image:require("../../../assets/images/t.png"),
+  const goBack = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+  };
 
-},
-
-
-  ]
-
-const InterviewPopUp =()=>{
-
-  return(
-    <View>
-            <Modal
-              transparent={true}
-              onRequestClose={() => {
-               setShowInterviewPop(false)
-              }}
-            >
-              <Pressable
-              onPress={(event) => event.target == event.currentTarget && setShowInterviewPop(false)}
-           style={{
-           flex: 1,
-           justifyContent: "center",
-  
-           backgroundColor: "#30343F",
-           opacity: 0.9,}}
-              >
-         <View style={{width:281,height:289,alignSelf:"center",backgroundColor:"white",borderWidth:1,borderRadius:10,borderColor:"white"}}>
-<Text style={{alignSelf:"center",color:"#3680E1",marginTop:30,fontSize:14,fontWeight:"500"}}>Unlock premium to see all</Text>
-<Text style={{alignSelf:"center",color:"#3680E1",fontSize:14,fontWeight:"500"}}>candidates profile</Text>
-<Text style={{alignSelf:"center",marginTop:14,marginHorizontal:10}}>Upgrade to Premium to Unlock Full Access to Candidate Profiles.  Premium members enjoy enhanced candidate visibility and a suite of exclusive tools for successful placements. </Text>
-<View style={{alignSelf:"center",flexDirection:"row",marginTop:20}}>
-
-
-    <TouchableOpacity onPress={()=>{navigation.navigate('interview');setShowInterviewPop(false)}} style={{backgroundColor:"#3680E1",alignSelf:"center",marginLeft:20,width:103, height:42,marginTop:10,borderWidth:1,
-    borderColor:"#3680E1",borderRadius:10,marginBottom:20
-    
-    }}>
-        <Text style={{color:"white",textAlignVertical:"center",alignSelf:"center",flex:1,fontSize:14}}>Upgrade</Text>
-   
-    </TouchableOpacity>
-</View>
-         </View>
-            
-              </Pressable>
-            </Modal>
+  if (done) {
+    return (
+      <View style={s.root}>
+        <StatusBar backgroundColor="#fff" barStyle="dark-content" />
+        <View style={s.successScreen}>
+          <View style={s.successIcon}>
+            <MaterialCommunityIcons name="check-circle" size={72} color="#0E9F6E" />
           </View>
-  )
-}
-
-    const popUp = () => {
-       
-        return (
-          <View>
-            <Modal
-              transparent={true}
-              onRequestClose={() => {
-               setShowPop(false)
-              }}
-            >
-              <Pressable
-              onPress={(event) => event.target == event.currentTarget && setShowPop(false)}
-           style={{
-           flex: 1,
-        //    justifyContent: "center",
-        justifyContent:"flex-end",
-           backgroundColor: "#30343F",
-           opacity: 0.9,}}
-
-              >
-                <View style={{width:screenWidth,height:307,backgroundColor:'white',alignSelf:'center',borderWidth:1,borderTopEndRadius:60,borderTopStartRadius:60,borderColor:'white',elevation:2}}>
-               
-               <Text style={{fontSize:14,marginLeft:30,marginTop:40}}>Company</Text>
-                {/* <Select
-        selectedIndex={selectedIndex}
-        placeholder="Select"
-        
-        onSelect={index => setSelectedIndex(index)}
-        style={{width:331,marginTop:10,alignSelf:'center',marginBottom:5,backgroundColor:'white',
-    borderColor:"#CDDFF7",borderWidth:2
-    }}
-      >
-        <SelectItem title='Company 1' />
-        <SelectItem title='Company 2' />
-       
-      </Select> */}
-
-      <Text style={{fontSize:14,marginLeft:30,marginTop:10}}>Date</Text>
-      <Input
-            placeholder="Pick a date"
-      editable={false}
-            accessoryRight={renderIconRight}
-                style={{
-                    width:331,
-                  height:40,
-                  elevation: 5,
-                  marginTop:10,
-                  borderWidth:1,
-                  marginLeft:27,
-                  backgroundColor:'white',
-                  borderColor:"#CDDFF7",
-                  
-                }}
-
-              />
-
-<TouchableOpacity
-            onPress={()=>{setShowPop(false)}}
-            style={{height:37,width:191,backgroundColor:'#3680E1',marginTop:40,
-borderWidth:1,borderRadius:10,borderColor:'#3680E1',marginRight:10,alignSelf:'center',marginBottom:20}}><Text 
-style={{flex:1,textAlignVertical:'center',alignSelf:"center",color:'white'}}>Apply</Text></TouchableOpacity>
-
-                </View>
-            
-              </Pressable>
-            </Modal>
+          <Text style={s.successTitle}>Payment Successful</Text>
+          <Text style={s.successSub}>
+            {amountNum.toLocaleString()} ETB via {method?.name}
+          </Text>
+          <View style={s.refBox}>
+            <Text style={s.refLabel}>Reference number</Text>
+            <Text style={s.refValue}>{payRef}</Text>
           </View>
-        );
-      };
-    const renderIcon = (props)=> (
-        <TouchableWithoutFeedback >
-        <Image
-                  style={
-                    { width: 16, height: 16}
-                  }
-                  source={require("../../../assets/images/se.png")}
-                  
-                />
-        </TouchableWithoutFeedback>
-      )
-      const renderIconRight = (props)=> (
-        <TouchableOpacity onPress={()=>{setShowPop(true)}}>
-        <Image
-                  style={
-                    { width: 16, height: 16}
-                  }
-                  source={require("../../../assets/images/banknote.png")}
-                  
-                />
-        </TouchableOpacity>
-      )
-
-const topCont=()=>{
-
-    return(
-        <View>
-            <Text style={{color:"#1E2749"}}>
-            Congratulations on your new job! 
-            </Text>
-            <Text style={{color:"#868686"}}>
-            To ensure a seamless hiring process, please{'\n'}complete the payment for associated fees.Once{'\n'
-            }processed, you'll receive a confirmation or receipt.
-            {'\n'}Your payment is the final step to officially secure your{'\n'}
-            position.
-            </Text>
-            <Text style={{color:"#868686"}}>
-            If you don’t have any of  these payment method.{'\n'}Contact us here.
-            </Text>
-            <View style={{marginTop:27,marginBottom:30}}>
-                <Input
-                keyboardType="numeric"
-                accessoryLeft={renderIconRight}
-                placeholder="Amount"
-                style={{width:304}}
-                />
+          {!!description && (
+            <View style={s.refBox}>
+              <Text style={s.refLabel}>Payment for</Text>
+              <Text style={s.refValue}>{description}</Text>
             </View>
-            
-        </View>
-    )
-}
-
-      const card = () => {
-        const rows = [];
-        const cardsPerRow = 3;
-      
-        for (let i = 0; i < CardDetail.length; i += cardsPerRow) {
-          const row = (
-            <View style={{ flexDirection: 'row' }}>
-              {CardDetail.slice(i, i + cardsPerRow).map((j, index) => {
-                return (
-                  <TouchableOpacity
-                    key={index}
-                    onPress={() => {
-                      setShowInterviewPop(true);
-                    }}
-                    style={{
-                      width: 98,
-                      height: 106,
-                      backgroundColor: '#E9F1FB',
-                      borderWidth: 1,
-                      borderRadius: 10,
-                      borderColor: '#E9F1FB',
-                     
-                      marginTop: 10,
-                      marginRight: index < cardsPerRow - 1 ? 10 : 0,
-                    }}
-                  >
-                    <View style={{}}>
-                      <Image
-                        source={j.Image}
-                        style={{ width: 74, height: 40, marginTop: 15, marginLeft: 10 }}
-                      />
-                    </View>
-                    <View style={{width:22,height:22,borderWidth:4,borderRadius:50,borderColor:"#E6E6E6",alignSelf:"center",marginTop:10}}>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          );
-      
-          rows.push(row);
-        }
-      
-        return <View>{rows}</View>;
-      };
-
-
-    return(
-<ScrollView contentContainerStyle={{ flexGrow: 1 }} style={{backgroundColor:"white"}} >
-<View style={{flexDirection:'row',marginTop:42}}>
-<TouchableOpacity onPress={()=>{nav.goBack()}}>
-          <Image
-                  style={
-                    { width: 24, height: 24,marginLeft:20,marginTop:3}
-                  }
-                  source={require("../../../assets/images/arr.png")}
-                />
+          )}
+          <TouchableOpacity style={s.doneBtn} onPress={goBack}>
+            <Text style={s.doneBtnText}>Done</Text>
           </TouchableOpacity>
-          <Text style={{color:"#273469",fontSize:18,fontWeight:'500',marginLeft:10}}>
-  payment
-            </Text>
-          
-            </View>
-            <View style={{marginTop:12,backgroundColor:'#CDDFF7',height:2}}></View>
-            <View style={{ alignSelf:"center",marginTop:20}}>
-                {topCont()}
-                <Text style={{color:"#1E2749",fontWeight:'500'}}>
-                Choose payment options
-            </Text>
-            <View style={{}}>
-            {card()}
-            </View>
-           
-            </View>
+        </View>
+      </View>
+    );
+  }
 
-           
-<TouchableOpacity
-            // onPress={()=>{navigation.navigate('feedback')}}
-            style={{height:48,width:250,backgroundColor:'#3680E1',marginTop:40,
-borderWidth:1,borderRadius:10,borderColor:'#3680E1',marginRight:10,alignSelf:'center',marginBottom:20}}><Text 
-style={{flex:1,textAlignVertical:'center',alignSelf:"center",color:'white'}}>Pay</Text></TouchableOpacity>
-    
-      {/* {showpop && 
-      
-      <View style={{bottom:0,position:"absolute",}}>
-      {popUp()}
-     
-      </View>}
+  return (
+    <View style={s.root}>
+      <StatusBar backgroundColor="#fff" barStyle="dark-content" />
 
-      {showInteviewPop && 
-      
-      <View style={{alignSelf:"center"}}>
-      {InterviewPopUp()}
-     
-      </View>} */}
-      
-</ScrollView>
-    )
+      {/* Header */}
+      <View style={s.header}>
+        <TouchableOpacity style={s.backBtn} onPress={goBack} hitSlop={12}>
+          <AntDesign name="arrowleft" size={20} color="#111827" />
+        </TouchableOpacity>
+        <View style={{flex: 1}}>
+          <Text style={s.hTitle}>Make a payment</Text>
+          <Text style={s.hSub}>Besew · Secure payment gateway</Text>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+
+        {/* Amount card */}
+        <View style={s.amountCard}>
+          <Text style={s.amountLabel}>Amount (ETB)</Text>
+          <View style={s.amountRow}>
+            <Text style={s.currency}>ETB</Text>
+            <TextInput
+              style={s.amountInput}
+              value={amount}
+              onChangeText={v => setAmount(v.replace(/[^\d.]/g, ''))}
+              placeholder="0.00"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="decimal-pad"
+              editable={!initAmount}
+            />
+          </View>
+          {!!description && (
+            <Text style={s.amountFor}>For: {description}</Text>
+          )}
+          {!!fee && (
+            <Text style={s.feeNote}>
+              Processing fee: {fee.toLocaleString()} ETB · Total: {total.toLocaleString()} ETB
+            </Text>
+          )}
+        </View>
+
+        {/* Payment methods */}
+        <Text style={s.sectionTitle}>Payment method</Text>
+        <View style={s.methodGrid}>
+          {METHODS.map(m => {
+            const selected = method?.id === m.id;
+            return (
+              <TouchableOpacity
+                key={m.id}
+                style={[
+                  s.methodCard,
+                  {borderColor: selected ? m.color : '#E5E7EB'},
+                  selected && {backgroundColor: m.bg},
+                ]}
+                onPress={() => setMethod(m)}
+                activeOpacity={0.85}>
+                <View style={[s.methodIcon, {backgroundColor: m.bg}]}>
+                  <MaterialCommunityIcons name={m.icon} size={26} color={m.color} />
+                </View>
+                <Text style={[s.methodName, selected && {color: m.color}]}>{m.name}</Text>
+                <Text style={s.methodDesc}>{m.desc}</Text>
+                {selected && (
+                  <View style={[s.methodCheck, {backgroundColor: m.color}]}>
+                    <AntDesign name="check" size={10} color="#fff" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Reference number (optional) */}
+        {method && method.id !== 'cash' && (
+          <View style={s.refInputCard}>
+            <Text style={s.sectionTitle}>Transaction reference (optional)</Text>
+            <View style={s.refInput}>
+              <MaterialCommunityIcons name="pound" size={18} color="#9CA3AF" />
+              <TextInput
+                style={s.refInputText}
+                value={ref}
+                onChangeText={setRef}
+                placeholder="Enter reference from your app/bank"
+                placeholderTextColor="#9CA3AF"
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Security note */}
+        <View style={s.secNote}>
+          <MaterialCommunityIcons name="shield-check-outline" size={16} color={color.primary} />
+          <Text style={s.secText}>
+            Payments are processed securely. This is a sandbox environment —
+            connect TeleBirr/Chapa API keys in `.env` for production.
+          </Text>
+        </View>
+
+        {/* Summary */}
+        {!!amountNum && !!method && (
+          <View style={s.summaryCard}>
+            <Text style={s.sectionTitle}>Payment summary</Text>
+            {[
+              ['Amount',   `${amountNum.toLocaleString()} ETB`],
+              fee ? ['Processing fee', `${fee.toLocaleString()} ETB`] : null,
+              ['Total',    `${total.toLocaleString()} ETB`],
+              ['Method',   method.name],
+              ['Payer',    userInfo?.profile_name || userInfo?.agency_name || 'Account holder'],
+            ].filter(Boolean).map(([k, v], i) => (
+              <View key={i} style={s.summaryRow}>
+                <Text style={s.summaryKey}>{k}</Text>
+                <Text style={[s.summaryVal, k === 'Total' && {color: color.primary, fontFamily: 'Nunito-Bold'}]}>
+                  {v}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={{height: 20}} />
+      </ScrollView>
+
+      {/* Pay button */}
+      <View style={s.footer}>
+        <TouchableOpacity
+          style={[s.payBtn, (!amountNum || !method || loading) && {opacity: 0.5}]}
+          onPress={handlePay}
+          disabled={!amountNum || !method || loading}
+          activeOpacity={0.9}>
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <>
+              <MaterialCommunityIcons name="lock" size={18} color="#fff" />
+              <Text style={s.payBtnText}>
+                Pay {amountNum ? `${total.toLocaleString()} ETB` : ''} securely
+              </Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
+
+const s = StyleSheet.create({
+  root:   {flex: 1, backgroundColor: '#F9FAFB'},
+  header: {
+    backgroundColor: '#fff', paddingTop: 48, paddingBottom: 14,
+    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+  },
+  backBtn: {
+    width: 38, height: 38, borderRadius: 10,
+    backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center',
+  },
+  hTitle: {fontFamily: 'Nunito-Bold',   fontSize: scale(16), color: '#111827'},
+  hSub:   {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#6B7280', marginTop: 1},
+  scroll: {padding: 16, paddingBottom: 120},
+
+  amountCard: {
+    backgroundColor: '#fff', borderRadius: 18, padding: 20,
+    marginBottom: 20, elevation: 2,
+    shadowColor: '#0B1F3A', shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.07, shadowRadius: 12,
+  },
+  amountLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280', marginBottom: 8},
+  amountRow:   {flexDirection: 'row', alignItems: 'center', gap: 8},
+  currency:    {fontFamily: 'Nunito-Bold', fontSize: scale(22), color: '#6B7280'},
+  amountInput: {
+    flex: 1, fontFamily: 'JosefinSans-Bold', fontSize: scale(36), color: '#111827',
+  },
+  amountFor: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280', marginTop: 8},
+  feeNote:   {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#D97706', marginTop: 6},
+
+  sectionTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827', marginBottom: 12},
+
+  methodGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20,
+  },
+  methodCard: {
+    width: '47.5%', backgroundColor: '#fff', borderRadius: 16, padding: 14,
+    borderWidth: 2, position: 'relative', elevation: 1,
+  },
+  methodIcon: {
+    width: 48, height: 48, borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 8,
+  },
+  methodName: {fontFamily: 'Nunito-Bold',   fontSize: scale(13), color: '#111827'},
+  methodDesc: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: '#6B7280', marginTop: 2},
+  methodCheck: {
+    position: 'absolute', top: 10, right: 10,
+    width: 20, height: 20, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  refInputCard: {backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 16, elevation: 1},
+  refInput: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+  refInputText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(13), color: '#111827'},
+
+  secNote: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+    backgroundColor: '#EEF4FF', borderRadius: 12, padding: 12, marginBottom: 16,
+  },
+  secText: {flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#374151', lineHeight: scale(16)},
+
+  summaryCard: {backgroundColor: '#fff', borderRadius: 14, padding: 14, elevation: 1},
+  summaryRow:  {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F8F9FA'},
+  summaryKey:  {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280'},
+  summaryVal:  {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#111827'},
+
+  footer: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: '#fff', padding: 16,
+    borderTopWidth: 1, borderTopColor: '#F3F4F6',
+    shadowColor: '#000', shadowOffset: {width: 0, height: -4},
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 8,
+  },
+  payBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: color.primary, borderRadius: 16, paddingVertical: 16,
+    shadowColor: color.primary, shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.3, shadowRadius: 10, elevation: 6,
+  },
+  payBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#fff'},
+
+  // Success screen
+  successScreen: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32},
+  successIcon:   {marginBottom: 20},
+  successTitle:  {fontFamily: 'Nunito-Bold',   fontSize: scale(24), color: '#111827', marginBottom: 6},
+  successSub:    {fontFamily: 'Kanit-Regular', fontSize: scale(14), color: '#6B7280', marginBottom: 24},
+  refBox: {
+    width: '100%', backgroundColor: '#F9FAFB', borderRadius: 12,
+    padding: 14, marginBottom: 10,
+  },
+  refLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#6B7280'},
+  refValue: {fontFamily: 'Nunito-Bold',   fontSize: scale(14), color: '#111827', marginTop: 3},
+  doneBtn: {
+    marginTop: 24, backgroundColor: color.primary, borderRadius: 14,
+    paddingHorizontal: 48, paddingVertical: 14,
+  },
+  doneBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#fff'},
+});
