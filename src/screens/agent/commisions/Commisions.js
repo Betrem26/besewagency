@@ -1,7 +1,7 @@
 /**
- * Commissions screen — broker views their earned commissions
+ * Commissions screen — broker views their earned commissions + requests payment
  * Pulls from commission-service GET /commission/stats and GET /commission/orders/search
- * Falls back to empty state on error (service may not be running locally).
+ * Payment via AddisPayment (TeleBirr/CBE Birr)
  */
 import React, {useState, useCallback, useContext, useEffect} from 'react';
 import {
@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
+  Linking,
+  Alert,
 } from 'react-native';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
 import {color, textStyles} from '../../../styles/Styles';
@@ -23,6 +25,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {COMMISSION_URL} from '../../../config/api';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
+import {initiateCommissionPayment} from '../../../services/BrokerApiService';
 
 const SORT_OPTIONS = [
   {id: 1, name: 'sort_by_date'},
@@ -40,6 +43,7 @@ export default function Commisions({navigation}) {
   const [commissionFilter, setCommissionFilter] = useState(SORT_OPTIONS[0]);
   const [selected, setSelected]             = useState(null);
   const [showDetail, setShowDetail]         = useState(false);
+  const [requesting, setRequesting]         = useState(false);
 
   const token = userInfo?.token || userInfo?.access_token;
 
@@ -107,10 +111,48 @@ export default function Commisions({navigation}) {
 
   const totalAmount = commissions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
   const totalEarned = stats?.total_earned ?? totalAmount;
+  const pendingAmount = commissions
+    .filter(c => c.status === 'credit' || c.status === 'pending')
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+  const handleRequestPayment = async () => {
+    if (pendingAmount <= 0) {
+      Alert.alert('No Pending Amount', 'You have no pending commissions to collect.');
+      return;
+    }
+    setRequesting(true);
+    try {
+      const result = await initiateCommissionPayment({
+        amount:        pendingAmount,
+        currency:      'ETB',
+        description:   `Broker commission payout — ${userInfo?.profile_name || userInfo?.name || 'Broker'}`,
+        customerName:  userInfo?.profile_name || userInfo?.name || 'Broker',
+        customerEmail: userInfo?.email || '',
+        customerPhone: userInfo?.phone_number || userInfo?.phonenumber || '',
+        paymentType:   'commission',
+        customerPartyId: userInfo?.party_id || userInfo?._id,
+      });
+      if (result?.paymentUrl || result?.checkoutUrl) {
+        const url = result.checkoutUrl || result.paymentUrl;
+        const supported = await Linking.canOpenURL(url);
+        if (supported) {
+          await Linking.openURL(url);
+        } else {
+          Alert.alert('Payment', `Open this URL to complete payment:\n${url}`);
+        }
+      } else {
+        Alert.alert('Payment Initiated', 'Payment request submitted. You will receive your commission via TeleBirr/CBE Birr.');
+      }
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'Could not initiate payment. Try again.');
+    } finally {
+      setRequesting(false);
+    }
+  };
 
   return (
     <View style={{flex: 1}}>
-      <TransparentNav title="commissions" />
+      <TransparentNav title="Commissions" />
       <View style={{backgroundColor: color.white, flex: 1}}>
 
         {/* Total earnings banner */}
@@ -125,6 +167,11 @@ export default function Commisions({navigation}) {
             <Text style={[textStyles.text_Bold, {fontSize: scale(22), color: color.primary}]}>
               {totalEarned.toLocaleString()} ETB
             </Text>
+            {pendingAmount > 0 && (
+              <Text style={[textStyles.text_regular_gray, {fontSize: scale(11), color: '#FF9800'}]}>
+                {pendingAmount.toLocaleString()} ETB pending
+              </Text>
+            )}
           </View>
           {stats && (
             <View style={{alignItems: 'flex-end'}}>
@@ -137,6 +184,20 @@ export default function Commisions({navigation}) {
             </View>
           )}
         </View>
+
+        {/* Request Payment button — visible when there's pending commission */}
+        {pendingAmount > 0 && (
+          <TouchableOpacity
+            style={styles.paymentBtn}
+            onPress={handleRequestPayment}
+            disabled={requesting}>
+            <MaterialCommunityIcons name="bank-transfer-out" size={18} color="#fff"/>
+            <Text style={styles.paymentBtnText}>
+              {requesting ? 'Processing...' : `Collect ${pendingAmount.toLocaleString()} ETB`}
+            </Text>
+            <MaterialCommunityIcons name="cellphone" size={16} color="#fff"/>
+          </TouchableOpacity>
+        )}
 
         {/* Sort control */}
         <View style={styles.sortRow}>
@@ -247,6 +308,23 @@ const styles = {
     alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 4,
+  },
+  paymentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: color.green,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: 12,
+    paddingVertical: 13,
+    elevation: 3,
+  },
+  paymentBtnText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: '#fff',
   },
   empty: {
     flex: 1,

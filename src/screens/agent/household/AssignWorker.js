@@ -13,12 +13,9 @@ import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 
 // The broker selects a registered worker and sends the household an anonymized proposal.
-// Workers are fetched from the broker's registered roster.
+// Workers are fetched from the broker's registered roster via BrokerApiService.
 
-
-import {PARTY_URL} from '../../../config/api';
-
-import {DEMO_AVAILABLE_WORKERS} from '../../../services/demoData';
+import {getBrokerWorkers} from '../../../services/BrokerApiService';
 
 const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', probation: color.outline};
 
@@ -36,50 +33,22 @@ export default function AssignWorker({route, navigation}) {
   const [isAssigning, setIsAssigning] = useState(false);
   const [modal, setModal] = useState({visibility: false, message: '', fail: false, title: ''});
 
-  const token = userInfo?.token || userInfo?.access_token;
-
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    ...(token ? {Authorization: `Bearer ${token}`} : {}),
-  };
-
   useEffect(() => {
-    if (userInfo?.isDemo) {
-      setWorkers(DEMO_AVAILABLE_WORKERS);
-      setIsLoading(false);
-      return;
-    }
     fetchAvailableWorkers();
-  }, [userInfo, token]);
+  }, []);
 
-  const fetchAvailableWorkers = () => {
+  const fetchAvailableWorkers = async () => {
     setIsLoading(true);
-    const requestHeaders = {
-      ...headers,
-      ...(token ? {Authorization: `Bearer ${token}`} : {}),
-    };
-
-    fetch(`${PARTY_URL}/employer/employees`, {headers: requestHeaders})
-      .then(async (r) => {
-        const text = await r.text();
-        let data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
-        if (!r.ok) {
-          throw new Error(data?.message || 'Unable to load workers');
-        }
-        return data;
-      })
-      .then(data => {
-        const all = Array.isArray(data) ? data : data?.employees || data?.data || [];
-        const normalized = Array.isArray(all) ? all : [];
-        setWorkers(normalized.filter(w => !w.availability_status || w.availability_status === 'available'));
-        setIsLoading(false);
-      })
-      .catch(() => {
-        setWorkers([]);
-        setIsLoading(false);
-      });
+    try {
+      const data = await getBrokerWorkers();
+      const all = Array.isArray(data) ? data : data?.workers || data?.data || [];
+      // Only show available workers
+      setWorkers(all.filter(w => !w.availability_status || w.availability_status === 'available'));
+    } catch (_) {
+      setWorkers([]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const sendWorkerProposal = async () => {
@@ -98,16 +67,6 @@ export default function AssignWorker({route, navigation}) {
     const workerPartyId = selectedWorker.party_id || selectedWorker._id || selectedWorker.id;
     if (!requestId || !workerPartyId) {
       setModal({visibility: true, message: 'Request or worker details are unavailable', title: 'error', fail: true});
-      return;
-    }
-
-    if (userInfo?.isDemo) {
-      setModal({
-        visibility: true,
-        message: `An anonymized proposal for ${selectedWorker.full_name || 'the selected worker'} is ready to send. (Demo mode)`,
-        title: 'Proposal Sent',
-        fail: false,
-      });
       return;
     }
 

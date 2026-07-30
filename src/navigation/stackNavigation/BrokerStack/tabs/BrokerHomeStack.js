@@ -12,6 +12,7 @@ import MyWorkers              from '../../../../screens/agent/household/MyWorker
 import AssignWorker           from '../../../../screens/agent/household/AssignWorker';
 import RegisterDomesticWorker from '../../../../screens/agent/household/RegisterDomesticWorker';
 import WorkerProfile         from '../../../../screens/agent/household/WorkerProfile';
+import EditWorkerScreen      from '../../../../screens/agent/household/EditWorkerScreen';
 
 // Incoming requests (teammate's screen — full proposal flow)
 import IncomingJobRequests    from '../../../../screens/agent/requests/IncomingJobRequests';
@@ -61,6 +62,7 @@ export default function BrokerHomeStack() {
       {/* ── Your household marketplace screens ── */}
       <Stack.Screen name="my-domestic-workers"        component={MyWorkers}/>
       <Stack.Screen name="worker-profile"             component={WorkerProfile}/>
+      <Stack.Screen name="edit-worker"               component={EditWorkerScreen}/>
       <Stack.Screen name="assign-worker"              component={AssignWorker}/>
       <Stack.Screen name="register-domestic-worker"   component={RegisterDomesticWorker}/>
 

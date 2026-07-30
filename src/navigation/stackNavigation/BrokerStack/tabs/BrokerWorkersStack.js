@@ -1,32 +1,72 @@
+/**
+ * BrokerWorkersStack — "My Workers" tab
+ *
+ * Broker workflow for building a worker roster:
+ *  Step 1: Register worker        → RegisterDomesticWorker
+ *  Step 2: View worker profile    → WorkerProfile (hub for all worker actions)
+ *  Step 3: Verify identity        → WorkerVerification (ID tab)
+ *  Step 3: Verify health          → WorkerVerification (Health tab)
+ *  Step 4: Add references         → ReferenceSystem (4 layers)
+ *  Step 5: Complete training      → TrainingScreen
+ *  Step 6: View trust score       → TrustScoreDashboard
+ *  Step 7: Assign to household    → navigate to HH Requests tab
+ */
 import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 
-import MyWorkers from '../../../../screens/agent/household/MyWorkers';
+import MyWorkers              from '../../../../screens/agent/household/MyWorkers';
 import RegisterDomesticWorker from '../../../../screens/agent/household/RegisterDomesticWorker';
-import WorkerProfile from '../../../../screens/agent/household/WorkerProfile';
-import AssignWorker from '../../../../screens/agent/household/AssignWorker';
-import HouseholdRequests from '../../../../screens/agent/household/HouseholdRequests';
-import TrustScoreDashboard from '../../../../screens/agent/trustScore/TrustScoreDashboard';
-import WorkerVerification from '../../../../screens/agent/verification/WorkerVerification';
-import ReferenceSystem from '../../../../screens/agent/references/ReferenceSystem';
-import TrainingScreen from '../../../../screens/agent/training/TrainingScreen';
-import DisputeScreen from '../../../../screens/agent/disputes/DisputeScreen';
+import WorkerProfile          from '../../../../screens/agent/household/WorkerProfile';
+import EditWorkerScreen       from '../../../../screens/agent/household/EditWorkerScreen';
+import WorkerVerification     from '../../../../screens/agent/verification/WorkerVerification';
+import ReferenceSystem        from '../../../../screens/agent/references/ReferenceSystem';
+import TrainingScreen         from '../../../../screens/agent/training/TrainingScreen';
+import TrustScoreDashboard    from '../../../../screens/agent/trustScore/TrustScoreDashboard';
+import FeedbackHistoryScreen  from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
+import HouseholdRatingScreen  from '../../../../screens/agent/feedback/HouseholdRatingScreen';
+import DisputeScreen          from '../../../../screens/agent/disputes/DisputeScreen';
+import ContractDetailScreen   from '../../../../screens/agent/contracts/ContractDetailScreen';
+import CreateContractScreen   from '../../../../screens/agent/contracts/CreateContractScreen';
 
 const Stack = createNativeStackNavigator();
 
 export default function BrokerWorkersStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
-      <Stack.Screen name="my-domestic-workers" component={MyWorkers} />
-      <Stack.Screen name="worker-profile" component={WorkerProfile} />
+
+      {/* ── Root: Broker's worker roster ── */}
+      <Stack.Screen name="my-domestic-workers"      component={MyWorkers} />
+
+      {/* ── Step 1: Register a new domestic worker ── */}
       <Stack.Screen name="register-domestic-worker" component={RegisterDomesticWorker} />
-      <Stack.Screen name="assign-worker" component={AssignWorker} />
-      <Stack.Screen name="household-requests-broker" component={HouseholdRequests} />
-      <Stack.Screen name="trust-score" component={TrustScoreDashboard} />
-      <Stack.Screen name="worker-verification" component={WorkerVerification} />
-      <Stack.Screen name="references" component={ReferenceSystem} />
-      <Stack.Screen name="training" component={TrainingScreen} />
-      <Stack.Screen name="dispute" component={DisputeScreen} />
+
+      {/* ── Step 2: Worker hub (profile + all actions) ── */}
+      <Stack.Screen name="worker-profile"           component={WorkerProfile} />
+
+      {/* ── Edit worker placement info ── */}
+      <Stack.Screen name="edit-worker"              component={EditWorkerScreen} />
+
+      {/* ── Step 3: ID & Health Verification ── */}
+      <Stack.Screen name="worker-verification"      component={WorkerVerification} />
+      <Stack.Screen name="health-verification"      component={WorkerVerification} />
+
+      {/* ── Step 4: References (family, employer, community, peer) ── */}
+      <Stack.Screen name="references"               component={ReferenceSystem} />
+
+      {/* ── Step 5: Training & Certification ── */}
+      <Stack.Screen name="training"                 component={TrainingScreen} />
+
+      {/* ── Step 6: Trust Score Dashboard ── */}
+      <Stack.Screen name="trust-score"              component={TrustScoreDashboard} />
+
+      {/* ── Post-assignment: Feedback, Ratings, Dispute, Contract ── */}
+      <Stack.Screen name="feedback-history"         component={FeedbackHistoryScreen} />
+      <Stack.Screen name="household-rating"         component={HouseholdRatingScreen} />
+      <Stack.Screen name="worker-rating"            component={HouseholdRatingScreen} />
+      <Stack.Screen name="dispute"                  component={DisputeScreen} />
+      <Stack.Screen name="contract-detail"          component={ContractDetailScreen} />
+      <Stack.Screen name="create-contract"          component={CreateContractScreen} />
+
     </Stack.Navigator>
   );
 }

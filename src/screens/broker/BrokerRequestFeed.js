@@ -14,7 +14,7 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
-import {getBrokerWorkers} from '../../services/BrokerApiService';
+import {getBrokerWorkers, calculateCommission, createCommissionOrder} from '../../services/BrokerApiService';
 
 const TIER_COLORS = {Gold:'#FFD700',Silver:'#A8A9AD',Bronze:'#CD7F32'};
 
@@ -152,6 +152,40 @@ export default function BrokerRequestFeed({navigation, route}) {
       });
       if (!proposalResult?.success) {
         throw new Error(proposalResult?.message || 'The proposal was not sent.');
+      }
+
+      // Auto-create commission order so it appears in Commissions screen.
+      // This is a best-effort call — failure should NOT block the proposal success.
+      try {
+        // First calculate the commission amount from the commission-service
+        const calcResult = await calculateCommission({
+          salary_amount:   salary,
+          currency:        'ETB',
+          commission_rate: 0.10,
+          placement_type:  'domestic_worker',
+        }).catch(() => null);
+
+        const commissionAmount = calcResult?.commission_amount
+          ?? calcResult?.amount
+          ?? commission; // fallback to local calculation
+
+        await createCommissionOrder({
+          amount:          commissionAmount,
+          currency:        'ETB',
+          description:     `Broker commission — ${candidate.party_id || 'Worker'} → ${selected.household_name || 'Household'}`,
+          order_type:      'commission',
+          worker_party_id: workerPartyId,
+          broker_party_id: brokerId,
+          request_id:      selected.id,
+          status:          'pending', // pending until household pays
+          customer_info: {
+            name:  selected.household_name || 'Household',
+            phone: selected.household_phone || '',
+          },
+          payment_details: {payment_method: 'telebirr'},
+        });
+      } catch (_) {
+        // Commission order creation failed — not critical, broker can still collect later
       }
 
       setModal({visible:true,fail:false,
@@ -390,11 +424,29 @@ export default function BrokerRequestFeed({navigation, route}) {
                     </TouchableOpacity>
                   )}
                   {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (
-                    <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
-                      <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
-                      <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                        Proposal sent
-                      </Text>
+                    <View style={{flexDirection:'row', gap:6}}>
+                      <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
+                        <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
+                        <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
+                          Proposal sent
+                        </Text>
+                      </View>
+                      {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
+                        <TouchableOpacity
+                          style={[styles.claimBtn,{backgroundColor:'#673AB7'}]}
+                          onPress={()=>navigation.navigate('create-contract',{
+                            workerId: req.worker_party_id || '',
+                            workerName: req.worker_name || 'Worker',
+                            householdId: req.household_id || '',
+                            householdName: req.household_name || 'Household',
+                            requestId: req.id,
+                          })}>
+                          <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
+                          <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
+                            Create Contract
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
                   {isMine && req.status===REQUEST_STATUS.ACTIVE && (

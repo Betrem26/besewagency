@@ -280,6 +280,8 @@ export default function WorkerProfile({navigation, route}) {
           <Text style={s.sectionTitle}>Actions</Text>
           <View style={s.actionsGrid}>
             {[
+              {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
+               onPress: () => navigation.navigate('edit-worker', {worker})},
               {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
                onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
               {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',

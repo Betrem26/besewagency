@@ -35,10 +35,15 @@ const saveWorkerLocally = async (worker) => {
   } catch (_) {}
 };
 
-const getLocalWorkers = async () => {
+const getLocalWorkers = async (brokerPartyId) => {
   try {
     const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const all = raw ? JSON.parse(raw) : [];
+    // If brokerPartyId supplied, filter to only this broker's workers
+    if (brokerPartyId) {
+      return all.filter(w => w.broker_party_id === brokerPartyId || w._brokerId === brokerPartyId);
+    }
+    return all;
   } catch (_) { return []; }
 };
 
@@ -298,17 +303,34 @@ export const deleteAssignment = async (id) => {
 
 /**
  * Broker: get their available domestic-worker roster.
- * Tries local party-service first, falls back to AsyncStorage.
+ * Tries staging party-service first (JWT-scoped — server returns only this broker's workers).
+ * Falls back to AsyncStorage local cache filtered by broker_party_id.
  */
 export const getBrokerWorkers = async () => {
   const h = await headers();
+  // Get broker's party_id to scope local fallback
+  const token = await getToken();
+  let brokerPartyId = null;
+  if (token) {
+    try {
+      // Decode JWT payload to get sub (party_id) without a library
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      brokerPartyId = payload.sub || payload.party_id || payload.id;
+    } catch (_) {}
+  }
+
   try {
     // /domestic-workers/search filters by authenticated broker's JWT — only returns own workers
     const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers/search`, {headers: h});
-    if (res.ok) return parseResponse(res);
+    if (res.ok) {
+      const data = await parseResponse(res);
+      const list = Array.isArray(data) ? data : data?.data || data?.workers || [];
+      return list;
+    }
   } catch (_) {}
-  // Fallback: locally stored workers
-  return getLocalWorkers();
+
+  // Fallback: locally stored workers — scoped to this broker's party_id
+  return getLocalWorkers(brokerPartyId);
 };
 
 /**
@@ -461,6 +483,54 @@ export const calculateCommission = async (dto) => {
   return parseResponse(res);
 };
 
+/**
+ * Create a commission order after successful placement
+ * POST /commission/orders
+ * Called when household accepts broker's proposal
+ *
+ * @param {object} dto
+ *   amount          — commission amount in ETB
+ *   currency        — 'ETB'
+ *   description     — e.g. "Broker commission for Tigist Bekele placement"
+ *   order_type      — 'commission'
+ *   customer_info   — {name, email, phone} of the household
+ *   payment_details — {payment_method: 'telebirr'|'cbe_birr'|'bank_transfer'}
+ */
+export const createCommissionOrder = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/orders`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Initiate payment for commission (household pays broker)
+ * POST /payments/initiate
+ * Returns {paymentId, paymentUrl, checkoutUrl} — open checkoutUrl in browser
+ */
+export const initiateCommissionPayment = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/payments/initiate`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get payment status
+ * GET /payments/:paymentId/status
+ */
+export const getPaymentStatus = async (paymentId) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/payments/${encodeURIComponent(paymentId)}/status`, {headers: h});
+  return parseResponse(res);
+};
+
 // ── Service health checks ─────────────────────────────────────────────────────
 
 /**
@@ -503,24 +573,15 @@ export const searchBrokers = async (city = '') => {
     const data = await res.json().catch(() => ({}));
     const list = Array.isArray(data) ? data : data?.data || data?.profiles || [];
 
-    // Filter to only broker accounts (app_role === broker or account_type === 2)
-    const brokers = list.filter(p =>
-      p.app_role === 'broker' ||
-      p.account_type === 2 ||
-      p.account_type === '2' ||
-      p.role === 'broker' ||
-      (p.agency_name || p.liscence_number || p.tin_number) // has broker fields
-    );
-
-    const pool = brokers.length > 0 ? brokers : list;
+    // Return all agency profiles without filtering by app_role
+    // party profiles don't store app_role — all agency types show as brokers to household
+    const pool = list;
 
     // Filter by city/location if provided — return all if no match found
     if (city) {
       const filtered = pool.filter(b => matchesLocation(city, b));
-      // If no city match — still return all brokers (household should always see results)
       return filtered.length > 0 ? filtered : pool;
     }
-    // No city filter — return all brokers
     return pool;
   } catch (e) {
     throw new Error('Could not load brokers. ' + (e?.message || ''));

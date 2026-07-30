@@ -16,11 +16,9 @@ import {getCommissionStats, checkServiceHealth} from '../../services/BrokerApiSe
 import {COMMISSION_URL, JOB_URL} from '../../config/api';
 
 const QUICK_ACTIONS = [
-  {label:'Feedback & Ratings',    icon:'star-circle-outline',       color:'#4CAF50', bg:'#E8F5E9', route:'feedback-history'},
-  {label:'Employment Contract',   icon:'file-document-outline',     color:'#673AB7', bg:'#EDE7F6', route:'create-contract'},
-  {label:'Salary Tracker',        icon:'cash-multiple',             color:'#00897B', bg:'#E0F2F1', route:'salary-tracker'},
-  {label:'Dispute Resolution',    icon:'alert-circle-outline',      color:'#F44336', bg:'#FFEBEE', route:'dispute'},
-  {label:'Worker Training',       icon:'school-outline',            color:'#FF7043', bg:'#FBE9E7', route:'training'},
+  {label:'My Workers',     icon:'account-group-outline',    color:'#3680E1', bg:'#E3F2FD', route:'my-domestic-workers', note:'Roster & verification'},
+  {label:'Salary Tracker', icon:'cash-multiple',            color:'#00897B', bg:'#E0F2F1', route:'salary-tracker',      note:'Track payments'},
+  {label:'Commissions',    icon:'cash-check',               color:'#4CAF50', bg:'#E8F5E9', route:'broker-commissions',  note:'Your earnings'},
 ];
 
 export default function BrokerDashboard({navigation}) {
@@ -102,26 +100,41 @@ export default function BrokerDashboard({navigation}) {
             onPress={() => navigation.navigate('broker-requests')}>
             <MaterialCommunityIcons name="bell-ring" size={22} color={color.white}/>
             <Text style={[textStyles.text_Bold,{color:color.white,fontSize:scale(14),flex:1,marginLeft:10}]}>
-              {myOpenReqs} new household placement request{myOpenReqs>1?'s':''} waiting!
+              {myOpenReqs} open household request{myOpenReqs>1?'s':''} — tap to claim
             </Text>
             <AntDesign name="arrowright" size={18} color={color.white}/>
           </TouchableOpacity>
         )}
 
-        {/* Stats */}
-        <View style={styles.statsRow}>
-          {[
-            {label:'Open Requests',      val:myOpenReqs,     color:'#3680E1', icon:'home-search-outline'},
-            {label:'Claimed Requests',   val:claimedReqs,    color:'#9C27B0', icon:'briefcase-check-outline'},
-            {label:'Active Placements',  val:activePlacements, color:color.green, icon:'check-circle-outline'},
-            {label:'Pending Proposals',  val:pendingProposals, color:'#FF9800', icon:'clock-outline'},
-          ].map((s,i)=>(
-            <View key={i} style={[styles.statBox,{borderTopColor:s.color}]}>
-              <MaterialCommunityIcons name={s.icon} size={18} color={s.color}/>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(18),color:s.color,marginTop:3}]}>{s.val}</Text>
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(8),textAlign:'center'}]}>{s.label}</Text>
-            </View>
-          ))}
+        {/* Pipeline summary — replace 4 cards with a flow view */}
+        <View style={styles.pipelineCard}>
+          <View style={styles.pipelineHeader}>
+            <Text style={[textStyles.text_Bold,{fontSize:scale(14),color:'#111827'}]}>Active Pipeline</Text>
+            <TouchableOpacity onPress={()=>navigation.navigate('broker-requests')}>
+              <Text style={{fontSize:scale(11),color:color.primary,fontFamily:'Nunito-Bold'}}>View All →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.pipelineFlow}>
+            {[
+              {label:'Open',     val:myOpenReqs,       color:'#9E9E9E', bg:'#F5F5F5',     icon:'clock-outline'},
+              {label:'Claimed',  val:claimedReqs,      color:'#FF9800', bg:'#FFF3E0',     icon:'briefcase-check-outline'},
+              {label:'Proposal', val:pendingProposals, color:'#3680E1', bg:'#E3F2FD',     icon:'send-check-outline'},
+              {label:'Active',   val:activePlacements, color:color.green, bg:color.light_green, icon:'check-circle-outline'},
+            ].map((stage, i, arr) => (
+              <React.Fragment key={stage.label}>
+                <TouchableOpacity
+                  style={[styles.pipelineStage, {backgroundColor: stage.bg}]}
+                  onPress={() => navigation.navigate('broker-requests')}>
+                  <MaterialCommunityIcons name={stage.icon} size={18} color={stage.color}/>
+                  <Text style={[textStyles.text_Bold,{fontSize:scale(16),color:stage.color}]}>{stage.val}</Text>
+                  <Text style={{fontSize:scale(9),color:stage.color+'CC',fontFamily:'Kanit-Regular',textAlign:'center'}}>{stage.label}</Text>
+                </TouchableOpacity>
+                {i < arr.length - 1 && (
+                  <MaterialCommunityIcons name="chevron-right" size={16} color="#D1D5DB" style={{alignSelf:'center'}}/>
+                )}
+              </React.Fragment>
+            ))}
+          </View>
         </View>
 
         {/* Service status — only show if a service is down */}
@@ -163,9 +176,45 @@ export default function BrokerDashboard({navigation}) {
               activeOpacity={0.8}>
               <MaterialCommunityIcons name={a.icon} size={26} color={a.color}/>
               <Text style={[{fontSize:scale(10),color:a.color,
-                fontFamily:'Kanit-Regular',marginTop:5,textAlign:'center'}]}>
+                fontFamily:'Nunito-Bold',marginTop:5,textAlign:'center'}]}>
                 {a.label}
               </Text>
+              <Text style={[{fontSize:scale(9),color:a.color+'99',
+                fontFamily:'Kanit-Regular',textAlign:'center'}]}>
+                {a.note}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.hintBox}>
+          <MaterialCommunityIcons name="information-outline" size={14} color={color.textGray}/>
+          <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),marginLeft:6,flex:1}]}>
+            Contract, training, dispute and feedback are accessed from each worker's profile.
+          </Text>
+        </View>
+
+        {/* How it works — clear broker workflow */}
+        <View style={styles.workflowCard}>
+          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:12}]}>Your Workflow</Text>
+          {[
+            {step:'1', icon:'account-plus-outline',   color:'#3680E1', title:'Register Workers',   desc:'Add domestic workers to your roster with ID & health verification',  route:'my-domestic-workers'},
+            {step:'2', icon:'home-search-outline',    color:'#9C27B0', title:'Claim Requests',     desc:'Browse open household requests and claim ones that match your workers', route:'broker-requests'},
+            {step:'3', icon:'send-check-outline',     color:'#FF9800', title:'Send Proposal',      desc:'Match a verified worker and send anonymized proposal to household',     route:'broker-requests'},
+            {step:'4', icon:'file-sign',              color:'#4CAF50', title:'Create Contract',    desc:'After household accepts, create a digital employment contract',         route:'broker-requests'},
+          ].map((w,i)=>(
+            <TouchableOpacity key={i} style={styles.workflowRow} onPress={()=>navigation.navigate(w.route)}>
+              <View style={[styles.workflowStep,{backgroundColor:w.color}]}>
+                <Text style={{color:'#fff',fontFamily:'Nunito-Bold',fontSize:scale(12)}}>{w.step}</Text>
+              </View>
+              <View style={[styles.workflowIcon,{backgroundColor:w.color+'15'}]}>
+                <MaterialCommunityIcons name={w.icon} size={20} color={w.color}/>
+              </View>
+              <View style={{flex:1,marginLeft:10}}>
+                <Text style={[textStyles.text_Bold,{fontSize:scale(12),color:'#111827'}]}>{w.title}</Text>
+                <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),lineHeight:14}]}>{w.desc}</Text>
+              </View>
+              <AntDesign name="arrowright" size={14} color={color.textGray}/>
             </TouchableOpacity>
           ))}
         </View>
@@ -209,19 +258,24 @@ const styles = StyleSheet.create({
     borderRadius:10,padding:10,marginBottom:10},
   alertBanner: {flexDirection:'row',alignItems:'center',backgroundColor:color.primary,
     borderRadius:14,padding:14,marginBottom:12,elevation:3},
-  statsRow:   {flexDirection:'row',gap:8,marginBottom:14},
-  statBox: {flex:1,backgroundColor:color.white,borderRadius:12,padding:8,
-    alignItems:'center',elevation:2,borderTopWidth:3},
+  pipelineCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2,marginBottom:14},
+  pipelineHeader: {flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:12},
+  pipelineFlow: {flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  pipelineStage: {flex:1,alignItems:'center',paddingVertical:12,borderRadius:12,gap:4},
   commCard: {flexDirection:'row',alignItems:'center',backgroundColor:color.white,
     borderRadius:14,padding:14,marginBottom:14,elevation:2,
     borderLeftWidth:4,borderLeftColor:color.green},
-  actionsGrid: {flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:16},
+  actionsGrid: {flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:8},
   actionTile: {width:'30%',alignItems:'center',paddingVertical:14,
     borderRadius:12,borderWidth:1,borderColor:'rgba(0,0,0,0.06)'},
-  pipelineCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2,marginBottom:14},
-  pipelineRow: {flexDirection:'row',marginTop:10,gap:8},
-  pipelineItem: {flex:1,backgroundColor:'#F4F6FB',borderRadius:10,padding:10,alignItems:'center'},
+  hintBox: {flexDirection:'row',alignItems:'flex-start',
+    backgroundColor:'#F8F9FA',borderRadius:10,padding:10,marginBottom:16},
   valueCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2},
   valueRow:  {flexDirection:'row',alignItems:'center',marginBottom:10},
   valueIcon: {width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center'},
+  workflowCard: {backgroundColor:color.white,borderRadius:14,padding:14,elevation:2,marginBottom:14},
+  workflowRow: {flexDirection:'row',alignItems:'center',marginBottom:12,paddingBottom:12,
+    borderBottomWidth:1,borderColor:'#F3F4F6'},
+  workflowStep: {width:24,height:24,borderRadius:12,alignItems:'center',justifyContent:'center',marginRight:8},
+  workflowIcon: {width:38,height:38,borderRadius:10,alignItems:'center',justifyContent:'center'},
 });

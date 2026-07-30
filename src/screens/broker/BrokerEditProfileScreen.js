@@ -3,6 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Alert, ActivityIndicator, Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {color, textStyles} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -33,7 +34,7 @@ function Field({label, value, onChange, placeholder, keyboardType, autoCapitaliz
 }
 
 export default function BrokerEditProfileScreen({navigation}) {
-  const {userInfo, userToken, updateAccountProfile, syncLocalAvatar} = useContext(AuthContext);
+  const {userInfo, userToken, updateAccountProfile, syncLocalAvatar, setUserInfo} = useContext(AuthContext);
   const {
     partyProfile, companyProfile,
     getMyPartyProfile, getMyCompany,
@@ -123,18 +124,35 @@ export default function BrokerEditProfileScreen({navigation}) {
         photoUri ? {photo: photoUri} : {},
       ).catch(() => {});
 
-      // 3. Update account profile (best effort — don't block save on failure)
+      // 3. Update account profile and persist to userInfo
       const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
-      await updateAccountProfile({
-        account_id:   accountId,
-        profile_name: form.name.trim(),
-        phonenumber:  form.phone.trim(),
-        email:        form.email.trim(),
-        agency_name:  form.agency_name.trim() || form.name.trim(),
+      const accountRes = await updateAccountProfile({
+        account_id:      accountId,
+        profile_name:    form.name.trim(),
+        phonenumber:     form.phone.trim(),
+        email:           form.email.trim(),
         liscence_number: form.license_number.trim() || undefined,
-        tin_number:   form.tin_number.trim() || undefined,
+        tin_number:      form.tin_number.trim() || undefined,
         commission_rate: Number(form.commission_rate) || 10,
-      }).catch(() => {});
+      }).catch(() => ({success: false}));
+
+      // Persist broker-specific fields that updateAccountProfile doesn't handle
+      // (license_number, tin_number, commission_rate) into local userInfo so they
+      // appear immediately after save without needing a re-login.
+      const brokerFields = {
+        liscence_number:  form.license_number.trim() || userInfo?.liscence_number,
+        license_number:   form.license_number.trim() || userInfo?.license_number,
+        tin_number:       form.tin_number.trim() || userInfo?.tin_number,
+        commission_rate:  Number(form.commission_rate) || userInfo?.commission_rate || 10,
+        city:             form.city.trim() || userInfo?.city,
+        region:           form.region.trim() || userInfo?.region,
+        email:            form.email.trim() || userInfo?.email,
+      };
+      const mergedInfo = {...(userInfo || {}), ...brokerFields};
+      setUserInfo(mergedInfo);
+      try {
+        await AsyncStorage.setItem('userInfo', JSON.stringify(mergedInfo));
+      } catch (_) {}
 
       if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
 
