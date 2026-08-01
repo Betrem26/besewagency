@@ -236,10 +236,17 @@ export default function BrokerRequestFeed({navigation, route}) {
       return Math.max(hits, jobHit);
     };
 
-    // Sort: service match first, then trust score
+    // Sort: service match is MANDATORY gate — workers with 0 service match go to bottom
+    // Within matched group: employment type → location → schedule → trust score
     const displayWorkers = [...myWorkers].sort((a, b) => {
-      const scoreA = workerMatchScore(a) * 100 + (a.trust_score || 0);
-      const scoreB = workerMatchScore(b) * 100 + (b.trust_score || 0);
+      const sA = workerMatchScore(a);
+      const sB = workerMatchScore(b);
+      // Hard gate: service match always beats no match
+      if (sA > 0 && sB === 0) return -1;
+      if (sB > 0 && sA === 0) return 1;
+      // Both match or both don't — sort by full score
+      const scoreA = sA * 1000 + (a.trust_score || 0);
+      const scoreB = sB * 1000 + (b.trust_score || 0);
       return scoreB - scoreA;
     });
 

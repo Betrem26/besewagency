@@ -51,39 +51,31 @@ export default function AssignWorker({route, navigation}) {
       const reqSubcity   = (request?.subcity || '').toLowerCase();
       const reqEmpType   = request?.employment_type || request?.arrangement || '';
 
+      // Normalize job_type labels → service enum keys
+      const JOB_TO_SERVICE = {
+        'driver': 'driving', 'driving': 'driving',
+        'cook': 'cooking', 'cooking': 'cooking',
+        'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
+        'nanny': 'childcare', 'childcare': 'childcare',
+        'elderly care': 'eldercare', 'eldercare': 'eldercare',
+        'gardener': 'gardening', 'gardening': 'gardening',
+        'security guard': 'security', 'security': 'security',
+        'laundry': 'laundry',
+      };
+      const jobTypeNorm    = (request?.job_type || '').toLowerCase().trim();
+      const mappedJobType  = JOB_TO_SERVICE[jobTypeNorm] || jobTypeNorm;
+      const reqServicesNorm = reqServices.map(sv => sv.toLowerCase().trim());
+
       const score = (w) => {
         let s = 0;
+        const wServicesNorm = (w.offered_services||[]).map(sv => sv.toLowerCase().trim());
 
         // 1. Service match — most important (0–30 pts)
-        // Normalize both sides: "Driver" → "driver", "Cooking" → "cooking"
-        const reqServicesNorm = reqServices.map(sv => sv.toLowerCase().trim());
-        const wServicesNorm   = (w.offered_services||[]).map(sv => sv.toLowerCase().trim());
-
-        // Also match job_type against services (household may send "Driver" not "driving")
-        const jobTypeNorm = (request?.job_type || '').toLowerCase().trim();
-        // Map job_type labels to service keys
-        const JOB_TO_SERVICE = {
-          'driver': 'driving', 'driving': 'driving',
-          'cook': 'cooking', 'cooking': 'cooking',
-          'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
-          'nanny': 'childcare', 'childcare': 'childcare',
-          'elderly care': 'eldercare', 'eldercare': 'eldercare',
-          'gardener': 'gardening', 'gardening': 'gardening',
-          'security guard': 'security', 'security': 'security',
-          'laundry': 'laundry',
-        };
-        const mappedJobType = JOB_TO_SERVICE[jobTypeNorm] || jobTypeNorm;
-
-        // Count service hits (normalized + job_type mapping)
         let serviceHits = reqServicesNorm.filter(sv => {
           const mapped = JOB_TO_SERVICE[sv] || sv;
           return wServicesNorm.includes(mapped) || wServicesNorm.includes(sv);
         }).length;
-
-        // Also check if job_type matches any worker service
-        if (serviceHits === 0 && mappedJobType && wServicesNorm.includes(mappedJobType)) {
-          serviceHits = 1;
-        }
+        if (serviceHits === 0 && mappedJobType && wServicesNorm.includes(mappedJobType)) serviceHits = 1;
         s += serviceHits * 10;
 
         // 2. Employment type match (0 or 15 pts)
@@ -106,8 +98,27 @@ export default function AssignWorker({route, navigation}) {
         return s;
       };
 
+      // Sort: service match is MANDATORY gate
+      // Workers with 0 service hits always go below workers with any service match
+      const getServiceHits = (w) => {
+        const wServ = (w.offered_services||[]).map(s=>s.toLowerCase());
+        const hits = reqServicesNorm.filter(sv => {
+          const mapped = JOB_TO_SERVICE[sv] || sv;
+          return wServ.includes(mapped) || wServ.includes(sv);
+        }).length;
+        return hits + (wServ.includes(mappedJobType) ? 1 : 0);
+      };
+
       const sorted = [...all.filter(w => !w.availability_status || w.availability_status === 'available')]
-        .sort((a, b) => score(b) - score(a));
+        .sort((a, b) => {
+          const aHits = getServiceHits(a);
+          const bHits = getServiceHits(b);
+          // Hard gate: service match beats no match regardless of other scores
+          if (aHits > 0 && bHits === 0) return -1;
+          if (bHits > 0 && aHits === 0) return 1;
+          // Both matched or both didn't — use full score
+          return score(b) - score(a);
+        });
 
       setWorkers(sorted);
     } catch (_) { setWorkers([]); }
