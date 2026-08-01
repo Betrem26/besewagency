@@ -249,11 +249,11 @@ export const AuthProvider = ({children}) => {
       getRoleFromAccountType(storedAppRole) ||
       null;
 
-    // Only allow broker/agent/household — block unknown roles
-    if (!role || !['agent', 'broker', 'household'].includes(role)) {
+    // Only broker and agent allowed — block everything else
+    if (!role || !['agent', 'broker'].includes(role)) {
       return {
         success: false,
-        message: 'This account type is not supported in this app.',
+        message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
       };
     }
 
@@ -382,11 +382,11 @@ export const AuthProvider = ({children}) => {
       // Clear storedAppRole after use — prevents leaking between accounts on same device
       await AsyncStorage.removeItem('appRole').catch(() => {});
 
-      // If still unresolved, block login with clear message
-      if (!appRole || !['agent', 'broker', 'household'].includes(appRole)) {
+      // If still unresolved, block — this app is broker/agency only
+      if (!appRole || !['agent', 'broker'].includes(appRole)) {
         return {
           success: false,
-          message: 'This app is for licensed brokers and agencies only.\n\nIf you are a household user, please visit besewonline.com to manage your requests.',
+          message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
         };
       }
 
