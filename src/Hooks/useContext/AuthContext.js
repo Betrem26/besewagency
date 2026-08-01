@@ -239,12 +239,11 @@ export const AuthProvider = ({children}) => {
   };
 // GetAccounts()
   const login = async (data) => {
-    // appRole passed explicitly from loginWithAPI is the most reliable source.
-    // data.role is the account-service role ('user'/'agency') — NOT the app role.
-    // We must NOT use data.role to derive app navigation role because
-    // brokers register with account role 'user', same as household.
+    // explicitAppRole is passed directly from loginWithAPI after server resolution.
+    // storedAppRole is only a fallback for fresh devices with no server role.
     const explicitAppRole = data.appRole || data.app_role;
     const storedAppRole   = await AsyncStorage.getItem('appRole');
+
     const role =
       getRoleFromAccountType(explicitAppRole) ||
       getRoleFromAccountType(storedAppRole) ||
@@ -365,13 +364,23 @@ export const AuthProvider = ({children}) => {
         accountInfo.role,
       ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
       const storedAppRole = await AsyncStorage.getItem('appRole');
-      // storedAppRole is set at signup and is the most reliable source for
-      // broker/agent accounts. The account-service returns role:'user' for
-      // all non-agency accounts — so we must NOT derive role from server 'role' field.
-      // Priority: stored signup choice > explicit server app_role > nothing
-      let appRole =
-        getRoleFromAccountType(storedAppRole) ||           // signup choice (most reliable)
-        getRoleFromAccountType(explicitServerRole);        // explicit server app_role only
+
+      // Server role takes priority if it's an explicit non-user role.
+      // 'user' is ambiguous (both broker and household use it on account-service)
+      // so for 'user' we fall back to storedAppRole.
+      // For 'broker' / 'agency' the server is authoritative.
+      const serverRoleIsTrusted =
+        explicitServerRole && ['broker', 'agency', 'agent'].includes(
+          String(explicitServerRole).toLowerCase(),
+        );
+
+      let appRole = serverRoleIsTrusted
+        ? getRoleFromAccountType(explicitServerRole)          // server is authoritative
+        : getRoleFromAccountType(storedAppRole) ||            // stored signup choice
+          getRoleFromAccountType(explicitServerRole);         // fallback
+
+      // Clear storedAppRole after use — prevents leaking between accounts on same device
+      await AsyncStorage.removeItem('appRole').catch(() => {});
 
       // If still unresolved, block login with clear message
       if (!appRole || !['agent', 'broker', 'household'].includes(appRole)) {
