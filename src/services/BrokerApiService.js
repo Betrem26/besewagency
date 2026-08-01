@@ -262,6 +262,8 @@ export const getBrokerWorkers = async () => {
 export const registerDomesticWorker = async (dto) => {
   const h = await headers();
 
+  // Only send fields the server's CreateDomesticWorkerProfileDto accepts
+  // Extra fields (working_days, available_days, full_name etc.) are stored locally only
   const servicePayload = {
     party_id:            dto.party_id,
     offered_services:    dto.offered_services,
@@ -272,10 +274,7 @@ export const registerDomesticWorker = async (dto) => {
     salary_expectation:  dto.salary_expectation,
     salary_currency:     dto.salary_currency || 'ETB',
     accepts_live_in:     dto.accepts_live_in,
-    working_days:        dto.working_days,
-    available_hours:     dto.available_hours,
-    schedule:            dto.schedule,
-    broker_party_id:     dto.broker_party_id,
+    special_skills:      dto.special_skills || [],
   };
   Object.keys(servicePayload).forEach(k => {
     if (servicePayload[k] === undefined) delete servicePayload[k];
@@ -341,8 +340,15 @@ export const getDomesticWorkerProfile = async (partyId) => {
  */
 export const updateDomesticWorkerProfile = async (partyId, dto) => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
-    method: 'PUT', headers: h, body: JSON.stringify(dto),
+  // Only send fields the UpdateDomesticWorkerProfileDto accepts
+  const allowed = ['offered_services','employment_type','availability_status',
+    'preferred_location','experience_years','salary_expectation','salary_currency',
+    'accepts_live_in','special_skills','trust_score','trust_tier',
+    'id_verified','health_verified','background_checked'];
+  const clean = {};
+  allowed.forEach(k => { if (dto[k] !== undefined) clean[k] = dto[k]; });
+  const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
+    method: 'PUT', headers: h, body: JSON.stringify(clean),
   });
   return parseResponse(res);
 };
