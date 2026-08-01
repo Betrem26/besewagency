@@ -78,33 +78,6 @@ export default function MyWorkers({navigation}) {
     <View style={{flex: 1, backgroundColor: color.white}}>
       <TransparentNav back={false} title="My Workers" />
 
-      {/* Workflow steps banner */}
-      <View style={styles.workflowBanner}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {[
-            {n:'1', label:'Register',   icon:'account-plus-outline',   color:'#3680E1'},
-            {n:'2', label:'References', icon:'account-multiple-check', color:'#9C27B0'},
-            {n:'3', label:'Training',   icon:'school-outline',         color:'#FF7043'},
-            {n:'4', label:'Trust Score',icon:'shield-star-outline',    color:'#FF9800'},
-            {n:'5', label:'Assign',     icon:'home-search-outline',    color:'#4CAF50'},
-          ].map((step, i, arr) => (
-            <View key={i} style={{flexDirection:'row', alignItems:'center'}}>
-              <TouchableOpacity
-                style={styles.stepItem}
-                onPress={() => {
-                  if (step.n === '1') navigation.navigate('register-domestic-worker');
-                }}>
-                <View style={[styles.stepDot, {backgroundColor: step.color}]}>
-                  <MaterialCommunityIcons name={step.icon} size={14} color="#fff"/>
-                </View>
-                <Text style={styles.stepLabel}>{step.label}</Text>
-              </TouchableOpacity>
-              {i < arr.length - 1 && <View style={styles.stepLine}/>}
-            </View>
-          ))}
-        </ScrollView>
-      </View>
-
       {/* Tab toggle */}
       <View style={styles.tabRow}>
         {[
@@ -176,7 +149,7 @@ export default function MyWorkers({navigation}) {
                     candidateId: w.party_id || w._id,
                     candidateName: displayName,
                   })}
-                  onAssign={() => navigation.navigate('assign-worker', {worker: w})}
+                  onAssign={() => navigation.navigate('broker-requests')}
                 />
               );
             })}
@@ -195,23 +168,42 @@ export default function MyWorkers({navigation}) {
   );
 }
 
+const getCalculatedScore = (w = {}) => {
+  if (typeof w.trust_score === 'number' && w.trust_score > 0) return w.trust_score;
+  let score = 0;
+  if (w.id_verified || w.national_id_verified) score += 10;
+  if (w.health_verified || w.medical_cert_valid) score += 10;
+  if (w.background_checked || w.criminal_record_clean) score += 5;
+  if (w.employer_refs_positive) score += 10;
+  if (w.training_completed) score += 3;
+  return score;
+};
+
+const getTierInfo = (score) => {
+  if (score >= 85) return {label: 'Gold', color: '#D97706', bg: '#FEF3C7', border: '#F59E0B'};
+  if (score >= 70) return {label: 'Silver', color: '#4B5563', bg: '#F3F4F6', border: '#9CA3AF'};
+  if (score >= 55) return {label: 'Bronze', color: '#B45309', bg: '#FFEDD5', border: '#D97706'};
+  return {label: 'Probation', color: '#DC2626', bg: '#FEE2E2', border: '#EF4444'};
+};
+
 function WorkerCard({worker: w, onPress, onTrustScore, onReferences, onAssign}) {
-  const tier = (w.trust_tier || 'probation').toLowerCase();
-  const tierColor = TIER_COLORS[tier] || color.outline;
-  const tierBg    = TIER_BG[tier]    || '#F5F5F5';
+  const score = getCalculatedScore(w);
+  const tier = getTierInfo(score);
+
+  const idDone = w.id_verified || w.national_id_verified;
+  const healthDone = w.health_verified || w.medical_cert_valid;
+  const bgDone = w.background_checked || w.criminal_record_clean;
 
   return (
     <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={styles.card}>
       {/* Header row */}
       <View style={styles.cardHeader}>
         <View style={styles.avatar}>
-          <MaterialCommunityIcons name="account-circle" size={scale(46)} color={color.primary} />
-          {w.trust_tier && (
-            <View style={[styles.tierDot, {backgroundColor: tierColor}]} />
-          )}
+          <MaterialCommunityIcons name="account-circle" size={scale(44)} color={color.primary} />
+          <View style={[styles.tierDot, {backgroundColor: tier.color}]} />
         </View>
 
-        <View style={{flex: 1, marginLeft: 10}}>
+        <View style={{flex: 1, marginLeft: 12}}>
           <Text style={styles.workerName}>
             {getDisplayName(w)}
           </Text>
@@ -219,18 +211,24 @@ function WorkerCard({worker: w, onPress, onTrustScore, onReferences, onAssign}) 
             📍 {w.preferred_location || w.region || 'Location not set'}
           </Text>
           <View style={styles.ratingRow}>
-            <MaterialCommunityIcons name="star" size={13} color="#FFC107" />
+            <MaterialCommunityIcons
+              name="star"
+              size={13}
+              color={w.average_rating && w.completed_assignments > 0 ? '#FFC107' : color.outline}
+            />
             <Text style={styles.ratingText}>
-              {w.average_rating?.toFixed(1) ?? '0.0'} · {w.completed_assignments ?? 0} jobs
+              {w.completed_assignments > 0 && w.average_rating
+                ? `${w.average_rating.toFixed(1)} · ${w.completed_assignments} job${w.completed_assignments > 1 ? 's' : ''}`
+                : 'New Candidate · 0 jobs'}
             </Text>
           </View>
         </View>
 
         {/* Trust score badge */}
-        <View style={[styles.scoreBadge, {backgroundColor: tierBg, borderColor: tierColor}]}>
-          <Text style={[styles.scoreNum, {color: tierColor}]}>{w.trust_score ?? 0}</Text>
-          <Text style={[styles.scoreTier, {color: tierColor}]}>
-            {w.trust_tier ? w.trust_tier.charAt(0).toUpperCase() + w.trust_tier.slice(1) : 'New'}
+        <View style={[styles.scoreBadge, {backgroundColor: tier.bg, borderColor: tier.border}]}>
+          <Text style={[styles.scoreNum, {color: tier.color}]}>{score}</Text>
+          <Text style={[styles.scoreTier, {color: tier.color}]}>
+            {tier.label}
           </Text>
         </View>
       </View>
@@ -251,24 +249,24 @@ function WorkerCard({worker: w, onPress, onTrustScore, onReferences, onAssign}) 
         <VerifyBadge
           icon="card-account-details-outline"
           label="ID"
-          done={w.id_verified}
+          done={idDone}
         />
         <VerifyBadge
           icon="heart-pulse"
           label="Health"
-          done={w.health_verified}
+          done={healthDone}
         />
         <VerifyBadge
           icon="shield-check-outline"
           label="Background"
-          done={w.background_checked}
+          done={bgDone}
         />
       </View>
 
-      {/* Actions — no separate Verify button; verification happens at registration */}
+      {/* Actions */}
       <View style={styles.actionRow}>
         <TouchableOpacity style={styles.actionBtn} onPress={onTrustScore}>
-          <MaterialCommunityIcons name="star-circle-outline" size={14} color="#FF9800" />
+          <MaterialCommunityIcons name="shield-star-outline" size={14} color="#FF9800" />
           <Text style={[styles.actionText, {color: '#FF9800'}]}>Trust Score</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={onReferences}>
@@ -286,13 +284,13 @@ function WorkerCard({worker: w, onPress, onTrustScore, onReferences, onAssign}) 
 
 function VerifyBadge({icon, label, done}) {
   return (
-    <View style={[styles.verifyBadge, {backgroundColor: done ? color.light_green : '#F5F5F5'}]}>
+    <View style={[styles.verifyBadge, {backgroundColor: done ? '#E8F5E9' : '#F3F4F6'}]}>
       <MaterialCommunityIcons
         name={icon}
-        size={12}
-        color={done ? color.green : color.outline}
+        size={13}
+        color={done ? '#2E7D32' : color.textGray}
       />
-      <Text style={[styles.verifyText, {color: done ? color.green : color.textGray}]}>
+      <Text style={[styles.verifyText, {color: done ? '#2E7D32' : color.textGray}]}>
         {label} {done ? '✓' : '✗'}
       </Text>
     </View>

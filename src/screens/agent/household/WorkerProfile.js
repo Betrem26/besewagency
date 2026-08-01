@@ -147,7 +147,7 @@ export default function WorkerProfile({navigation, route}) {
     {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
      onPress: () => navigation.navigate('edit-worker', {worker})},
     {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
-     onPress: () => navigation.navigate('assign-worker', {worker})},
+     onPress: () => navigation.navigate('broker-requests')},
     {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
      onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
     // Rate Worker: only visible to household users
@@ -217,7 +217,7 @@ export default function WorkerProfile({navigation, route}) {
           {isAvailable && (
             <TouchableOpacity
               style={s.assignNowBtn}
-              onPress={() => navigation.navigate('assign-worker', {worker})}>
+              onPress={() => navigation.navigate('broker-requests')}>
               <Text style={s.assignNowText}>Assign Now</Text>
             </TouchableOpacity>
           )}

@@ -205,8 +205,19 @@ export default function AssignWorker({route, navigation}) {
 
   if (!request) {
     return (
-      <View style={{flex:1, alignItems:'center', justifyContent:'center'}}>
-        <Text style={textStyles.text_regular_gray}>Request not found</Text>
+      <View style={{flex:1, alignItems:'center', justifyContent:'center', padding:32}}>
+        <MaterialCommunityIcons name="home-search-outline" size={56} color={color.outline}/>
+        <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#111827', marginTop:16, textAlign:'center'}}>
+          Select a request first
+        </Text>
+        <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:color.textGray, textAlign:'center', marginTop:8, marginBottom:24}}>
+          Go to HH Requests tab, claim a request, then select a worker to send a proposal.
+        </Text>
+        <TouchableOpacity
+          style={{backgroundColor:color.primary, borderRadius:12, paddingVertical:13, paddingHorizontal:24}}
+          onPress={() => navigation.navigate('broker-requests')}>
+          <Text style={{color:'#fff', fontFamily:'Nunito-Bold', fontSize:scale(14)}}>Go to HH Requests</Text>
+        </TouchableOpacity>
       </View>
     );
   }
