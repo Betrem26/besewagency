@@ -28,7 +28,7 @@ import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile} fr
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
 const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','gardening','driving','security'];
-const EMPLOY_TYPES  = ['full-time','part-time','live-in','live-out'];
+const EMPLOY_TYPES  = ['full-time','live-in','live-out'];
 const ID_TYPES      = ['National ID','Kebele ID','Passport','Driving Licence'];
 const REGIONS       = ['Addis Ababa','Amhara','Oromia','Tigray','SNNPR','Somali','Dire Dawa','Afar'];
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
@@ -473,12 +473,7 @@ export default function RegisterDomesticWorker({navigation}) {
       if (services.length === 0) {
         Alert.alert('Required', 'Select at least one service'); return false;
       }
-      if (employType === 'part-time' && availableDays.length === 0) {
-        Alert.alert('Required', 'Select available days for part-time worker'); return false;
-      }
-      if (employType === 'part-time' && availableSlots.length === 0) {
-        Alert.alert('Required', 'Select working hours for part-time worker'); return false;
-      }
+      // Part-time removed — brokers only register full-time/live-in/live-out workers
     }
     if (step === 2) {
       if (!idType)   { Alert.alert('Required', 'Select ID type'); return false; }
@@ -585,10 +580,6 @@ export default function RegisterDomesticWorker({navigation}) {
         gender:              gender || 'not_specified',
         age:                 age ? Number(age) : undefined,
         languages:           languages.split(',').map(l => l.trim()).filter(Boolean),
-        // Part-time schedule
-        available_days:      employType === 'part-time' ? availableDays : undefined,
-        available_slots:     employType === 'part-time' ? availableSlots : undefined,
-        multi_household:     employType === 'part-time',  // can serve multiple households
         id_type:             idType,
         id_number:           idNumber,
         date_of_birth:       idDob,
@@ -792,15 +783,6 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="Amharic, English" />
                 <SimpleDropdown label="Preferred Employment Type *" options={EMPLOY_TYPES}
                   value={employType} onSelect={setEmployType} placeholder="Select type" />
-                {/* Part-time schedule — only shown when part-time selected */}
-                {employType === 'part-time' && (
-                  <SchedulePicker
-                    availableDays={availableDays}
-                    availableSlots={availableSlots}
-                    onDaysChange={setAvailableDays}
-                    onSlotsChange={setAvailableSlots}
-                  />
-                )}
                 <Field label="Salary Expectation (ETB/month)" value={salaryExpect}
                   onChange={setSalaryExpect} placeholder="e.g. 3500" keyboardType="number-pad" />
               </>
@@ -864,11 +846,6 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Experience',         `${experience || 0} years`],
                   ['Languages',          languages],
                   ['Employment Type',    employType || '—'],
-                  ...(employType === 'part-time' ? [
-                    ['Available Days',   availableDays.length ? availableDays.join(', ') : '—'],
-                    ['Working Hours',    availableSlots.length ? availableSlots.map(s => TIME_SLOTS.find(t=>t.id===s)?.label||s).join(', ') : '—'],
-                    ['Multi-household',  'Yes — can work for multiple households'],
-                  ] : []),
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
                   ['ID Type',            idType || '—'],
                   ['ID Number',          idNumber || '—'],

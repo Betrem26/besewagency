@@ -44,7 +44,7 @@ const ALL_SERVICES = [
   'laundry', 'gardening', 'driving', 'security',
 ];
 
-const EMPLOYMENT_TYPES = ['full-time', 'part-time', 'live-in', 'live-out'];
+const EMPLOYMENT_TYPES = ['full-time', 'live-in', 'live-out'];
 const LANGUAGES = ['Amharic', 'Oromiffa', 'Tigrinya', 'Somali', 'English', 'Arabic'];
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const TIME_SLOTS = [
@@ -108,10 +108,6 @@ export default function EditWorkerScreen({navigation, route}) {
         languages:           form.languages.length   ? form.languages : undefined,
         accepts_live_in:     form.accepts_live_in,
         availability_status: form.availability_status,
-        // Part-time schedule
-        available_days:      form.employment_type === 'part-time' && form.available_days.length ? form.available_days : undefined,
-        available_slots:     form.employment_type === 'part-time' && form.available_slots.length ? form.available_slots : undefined,
-        multi_household:     form.employment_type === 'part-time',
       };
       // Remove undefined keys
       Object.keys(dto).forEach(k => dto[k] === undefined && delete dto[k]);
@@ -189,56 +185,6 @@ export default function EditWorkerScreen({navigation, route}) {
               </TouchableOpacity>
             ))}
           </View>
-
-          {/* Part-time schedule — only shown when part-time */}
-          {form.employment_type === 'part-time' && (
-            <>
-              <SectionHeader icon="calendar-clock" color="#3730A3" label="Part-Time Schedule" />
-
-              <Text style={styles.scheduleLabel}>Available Days</Text>
-              <View style={[styles.chipRow, {marginBottom:12}]}>
-                {DAYS_OF_WEEK.map(d => {
-                  const on = form.available_days.includes(d);
-                  return (
-                    <TouchableOpacity
-                      key={d}
-                      style={[styles.dayChip, on && styles.dayChipOn]}
-                      onPress={() => set('available_days',
-                        on ? form.available_days.filter(x=>x!==d) : [...form.available_days, d])}>
-                      <Text style={{fontSize:scale(11),fontFamily:'Nunito-Bold',color:on?'#fff':'#374151'}}>{d}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.scheduleLabel}>Working Hours</Text>
-              {TIME_SLOTS.map(slot => {
-                const on = form.available_slots.includes(slot.id);
-                return (
-                  <TouchableOpacity
-                    key={slot.id}
-                    style={[styles.slotRow, on && styles.slotRowOn]}
-                    onPress={() => set('available_slots',
-                      on ? form.available_slots.filter(x=>x!==slot.id) : [...form.available_slots, slot.id])}>
-                    <View style={{flex:1}}>
-                      <Text style={{fontSize:scale(13),fontFamily:'Nunito-Bold',color:on?'#fff':'#111827'}}>{slot.label}</Text>
-                      <Text style={{fontSize:scale(11),fontFamily:'Kanit-Regular',color:on?'rgba(255,255,255,0.8)':'#6B7280'}}>{slot.sub}</Text>
-                    </View>
-                    <View style={[styles.slotCheck, on && styles.slotCheckOn]}>
-                      {on && <AntDesign name="check" size={12} color="#fff"/>}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-
-              <View style={styles.partTimeNote}>
-                <MaterialCommunityIcons name="information-outline" size={14} color="#3730A3"/>
-                <Text style={{fontSize:scale(10),color:'#3730A3',fontFamily:'Kanit-Regular',flex:1,marginLeft:6}}>
-                  Part-time workers can serve multiple households. Broker must ensure no schedule overlap when assigning.
-                </Text>
-              </View>
-            </>
-          )}
 
           {/* Accepts Live-in */}
           <View style={styles.switchRow}>

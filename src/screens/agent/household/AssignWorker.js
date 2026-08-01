@@ -86,13 +86,7 @@ export default function AssignWorker({route, navigation}) {
         if (reqSubcity && wLoc.includes(reqSubcity)) s += 10;
         else if (reqRegion && wLoc.includes(reqRegion.split(' ')[0])) s += 5;
 
-        // 4. Schedule match for part-time (0–10 pts)
-        if (reqDays.length > 0 && Array.isArray(w.available_days)) {
-          const overlap = w.available_days.filter(d => reqDays.includes(d)).length;
-          s += Math.min(overlap * 3, 10);
-        }
-
-        // 5. Trust score tiebreaker (0–10 pts)
+        // 4. Trust score tiebreaker (0–10 pts)
         s += Math.round((w.trust_score || 0) / 10);
 
         return s;
@@ -364,17 +358,6 @@ export default function AssignWorker({route, navigation}) {
                     <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
                       📍 {w.preferred_location||'Location not set'} · ⭐ {w.average_rating?.toFixed(1)??'0.0'}
                     </Text>
-                    {/* Part-time schedule badge */}
-                    {w.employment_type === 'part-time' && w.available_days?.length > 0 && (
-                      <View style={{flexDirection:'row',flexWrap:'wrap',gap:4,marginTop:4}}>
-                        <MaterialCommunityIcons name="clock-outline" size={12} color="#3730A3"/>
-                        <Text style={{fontSize:scale(10),color:'#3730A3',fontFamily:'Kanit-Regular'}}>
-                          {w.available_days.join(', ')}
-                          {w.available_slots?.length > 0 ? ` · ${w.available_slots.map(s => ({morning:'AM',afternoon:'PM',evening:'Eve',full_day:'Full'})[s]||s).join('/')}` : ''}
-                          {' · can serve multiple households'}
-                        </Text>
-                      </View>
-                    )}
                     <View style={{flexDirection:'row',flexWrap:'wrap',gap:4,marginTop:4}}>
                       {(w.offered_services||[]).map((sv,j) => {
                         const needed = (request.required_services||[]).includes(sv);
