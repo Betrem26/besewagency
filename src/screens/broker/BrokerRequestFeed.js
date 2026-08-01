@@ -147,8 +147,10 @@ export default function BrokerRequestFeed({navigation, route}) {
         tb_tested:              candidate.health_verified || false,
         background_checked:     candidate.background_checked || false,
         languages:              Array.isArray(candidate.languages)
-                                  ? candidate.languages.join(', ')
-                                  : (candidate.languages || 'Amharic'),
+                                  ? candidate.languages
+                                  : typeof candidate.languages === 'string'
+                                    ? candidate.languages.split(/[,|/]/).map(s => s.trim()).filter(Boolean)
+                                    : ['Amharic'],
         proposed_salary:        `${salary.toLocaleString()} ETB/month`,
         proposed_salary_amount: salary,
         proposed_start_date:    'Within 7 days',
@@ -208,17 +210,42 @@ export default function BrokerRequestFeed({navigation, route}) {
   };
 
   if (view==='match' && selected) {
-    // Filter real registered workers by matching service
-    const matched = myWorkers.filter(w =>
-      !selected.job_type ||
-      (w.offered_services || []).some(s =>
-        s.toLowerCase().includes((selected.job_type||'').toLowerCase()) ||
-        (selected.job_type||'').toLowerCase().includes(s.toLowerCase())
-      )
-    );
+    // Normalize job_type → service key mapping
+    const JOB_TO_SERVICE = {
+      'driver': 'driving', 'driving': 'driving',
+      'cook': 'cooking', 'cooking': 'cooking',
+      'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
+      'nanny': 'childcare', 'childcare': 'childcare',
+      'elderly care': 'eldercare', 'eldercare': 'eldercare',
+      'gardener': 'gardening', 'gardening': 'gardening',
+      'security guard': 'security', 'security': 'security',
+      'laundry': 'laundry',
+    };
+
+    const reqJobNorm = (selected.job_type || '').toLowerCase().trim();
+    const mappedReqJob = JOB_TO_SERVICE[reqJobNorm] || reqJobNorm;
+    const reqServicesNorm = (selected.required_services || [reqJobNorm])
+      .map(s => JOB_TO_SERVICE[s.toLowerCase()] || s.toLowerCase());
+
+    const workerMatchScore = (w) => {
+      const wServNorm = (w.offered_services || []).map(s => s.toLowerCase());
+      // Direct service match
+      const hits = reqServicesNorm.filter(sv => wServNorm.includes(sv)).length;
+      // job_type → service key match
+      const jobHit = wServNorm.includes(mappedReqJob) ? 1 : 0;
+      return Math.max(hits, jobHit);
+    };
+
+    // Sort: service match first, then trust score
+    const displayWorkers = [...myWorkers].sort((a, b) => {
+      const scoreA = workerMatchScore(a) * 100 + (a.trust_score || 0);
+      const scoreB = workerMatchScore(b) * 100 + (b.trust_score || 0);
+      return scoreB - scoreA;
+    });
+
     return (
       <View style={{flex:1,backgroundColor:color.white}}>
-        <TransparentNav back backLabel="requests" title="Select Domestic Worker"/>
+        <TransparentNav back backLabel="requests" title="Select Domestic Worker" onBack={()=>setView('list')}/>
         <ScrollView contentContainerStyle={styles.scroll}>
           {/* Request summary — full detail from household */}
           <View style={[styles.card,{borderLeftWidth:4,borderLeftColor:color.primary}]}>
@@ -256,12 +283,14 @@ export default function BrokerRequestFeed({navigation, route}) {
             </Text>
           </View>
 
-          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Your Verified Domestic Workers</Text>
-          {matched.length===0 && (
+          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>
+            Your Verified Domestic Workers ({displayWorkers.length})
+          </Text>
+          {myWorkers.length===0 && (
             <View style={[styles.card,{alignItems:'center',padding:30}]}>
               <MaterialCommunityIcons name="account-search-outline" size={40} color={color.outline}/>
               <Text style={[textStyles.text_regular_gray,{textAlign:'center',marginTop:8}]}>
-                No verified workers match "{selected.job_type}" in your roster.
+                No verified workers found in your roster.
               </Text>
               <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('register-domestic-worker')}>
                 <AntDesign name="pluscircleo" size={16} color={color.primary}/>
@@ -271,15 +300,46 @@ export default function BrokerRequestFeed({navigation, route}) {
               </TouchableOpacity>
             </View>
           )}
-          {matched.map((w,i)=>{
+          {displayWorkers.map((w,i)=>{
+            const isMatch = isExactMatch(w);
+            const computedScore = (w.trust_score && w.trust_score > 0) ? w.trust_score : (
+              (w.id_verified || w.national_id_verified ? 10 : 0) +
+              (w.health_verified || w.medical_cert_valid ? 10 : 0) +
+              (w.background_checked || w.criminal_record_clean ? 5 : 0) +
+              (w.employer_refs_positive ? 10 : 0) +
+              (w.training_completed ? 3 : 0)
+            );
             const tier = (w.trust_tier||'probation');
             const tierLabel = tier.charAt(0).toUpperCase()+tier.slice(1);
             const tc = TIER_COLORS[tierLabel]||color.outline;
-            const isSelected = candidate?.party_id===w.party_id || candidate?._id===w._id;
+            const wId = w.party_id || w._id || w.id || `worker_${i}`;
+            const candId = candidate ? (candidate.party_id || candidate._id || candidate.id) : null;
+            const isSelected = !!candId && candId === wId;
             return (
-              <TouchableOpacity key={i}
+              <TouchableOpacity key={wId}
                 style={[styles.candCard, isSelected&&{borderColor:color.primary,borderWidth:2}]}
-                onPress={()=>setCandidate(w)}>
+                onPress={()=>{
+                  setCandidate(w);
+                  const sal = w.salary_expectation || w.expected_salary || w.salary || selected?.offered_salary || selected?.salary_budget || '';
+                  if (sal) setSalary(String(sal));
+                }}>
+                <View style={{flexDirection:'row', alignItems:'center', marginBottom:6}}>
+                  {isMatch ? (
+                    <View style={{flexDirection:'row', alignItems:'center', backgroundColor:'#E8F5E9', paddingHorizontal:8, paddingVertical:3, borderRadius:6}}>
+                      <AntDesign name="star" size={11} color="#2E7D32" />
+                      <Text style={{fontSize:scale(10), color:'#2E7D32', fontFamily:'Nunito-Bold', marginLeft:4}}>
+                        ★ Recommended Match
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{flexDirection:'row', alignItems:'center', backgroundColor:'#F5F5F5', paddingHorizontal:8, paddingVertical:3, borderRadius:6}}>
+                      <MaterialCommunityIcons name="account-outline" size={11} color={color.textGray} />
+                      <Text style={{fontSize:scale(10), color:color.textGray, fontFamily:'Kanit-Regular', marginLeft:4}}>
+                        Roster Candidate
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 <View style={styles.candTop}>
                   <View style={[styles.candAvatar,{backgroundColor:tc+'20'}]}>
                     <MaterialCommunityIcons name="account-outline" size={26} color={tc}/>
@@ -295,12 +355,12 @@ export default function BrokerRequestFeed({navigation, route}) {
                       {Array.isArray(w.languages) ? w.languages.join(', ') : (w.languages||'Amharic')}
                     </Text>
                   </View>
-                  <TrustScoreBadge score={w.trust_score||0} size="sm"/>
+                  <TrustScoreBadge score={computedScore} size="sm"/>
                 </View>
                 <View style={styles.verBadges}>
-                  {[{icon:'card-account-details-outline',label:'ID',done:w.id_verified},
-                    {icon:'heart-pulse',label:'Health',done:w.health_verified},
-                    {icon:'shield-check-outline',label:'Background',done:w.background_checked}].map((b,j)=>(
+                  {[{icon:'card-account-details-outline',label:'ID',done:w.id_verified || w.national_id_verified},
+                    {icon:'heart-pulse',label:'Health',done:w.health_verified || w.medical_cert_valid},
+                    {icon:'shield-check-outline',label:'Background',done:w.background_checked || w.criminal_record_clean}].map((b,j)=>(
                     <View key={j} style={[styles.vChip,{backgroundColor:b.done?color.light_green:'#F5F5F5'}]}>
                       <MaterialCommunityIcons name={b.icon} size={11} color={b.done?color.green:color.outline}/>
                       <Text style={[{fontSize:scale(9),marginLeft:2,fontFamily:'Kanit-Regular',
@@ -316,87 +376,90 @@ export default function BrokerRequestFeed({navigation, route}) {
                     </Text>
                   </View>
                 )}
+
+                {/* Inline Proposal Details for Selected Candidate */}
+                {isSelected && (
+                  <View style={[styles.card, {marginTop: 12, borderColor: color.primary, borderWidth: 1.5, backgroundColor: '#FAFAFA'}]}>
+                    <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10,color:color.primary}]}>
+                      Proposal Details
+                    </Text>
+
+                    {/* Salary benchmarks */}
+                    <View style={{backgroundColor:'#F0FDF4',borderRadius:8,padding:8,marginBottom:10}}>
+                      <Text style={{fontSize:scale(10),color:color.green,fontFamily:'Nunito-Bold',marginBottom:3}}>
+                        Average salaries in Addis Ababa:
+                      </Text>
+                      <Text style={{fontSize:scale(10),color:color.textGray,fontFamily:'Kanit-Regular',lineHeight:15}}>
+                        Housemaid 2,500–4,000 · Nanny 3,000–4,500 · Cook 3,000–5,000{'\n'}
+                        Driver 4,000–7,000 · Elderly Care 3,500–5,000 ETB/mo
+                      </Text>
+                      <Text style={{fontSize:scale(10),color:'#D97706',fontFamily:'Kanit-Regular',marginTop:3}}>
+                        Min. 2,000 ETB per Labour Law
+                      </Text>
+                    </View>
+
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,textTransform:'capitalize'}]}>
+                      Proposed salary (ETB/month) *
+                    </Text>
+                    <View style={styles.inputBox}>
+                      <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13)}]}
+                        placeholder="e.g. 3500" placeholderTextColor={color.outline}
+                        value={proposedSalary} onChangeText={setSalary} keyboardType="numeric"/>
+                    </View>
+
+                    {/* Fee breakdown when salary is entered */}
+                    {proposedSalary && !isNaN(Number(proposedSalary)) && Number(proposedSalary) > 0 && (() => {
+                      const sal = Number(proposedSalary);
+                      const brokerComm = Math.round(sal * 0.10);
+                      const platformFee = Math.round(sal * 0.05);
+                      return (
+                        <View style={{backgroundColor:'#EEF2FF',borderRadius:8,padding:10,marginBottom:8,marginTop:8}}>
+                          <Text style={{fontSize:scale(11),fontFamily:'Nunito-Bold',color:color.primary,marginBottom:6}}>
+                            Cost breakdown for household:
+                          </Text>
+                          {[
+                            ['Worker salary',       `${sal.toLocaleString()} ETB/mo`,     color.textBlack],
+                            ['Platform fee (5%)',   `${platformFee.toLocaleString()} ETB/mo`, '#DC2626'],
+                            ['Your commission (10%)', `${brokerComm.toLocaleString()} ETB`, '#16A34A'],
+                          ].map(([l,v,c],i) => (
+                            <View key={i} style={{flexDirection:'row',justifyContent:'space-between',marginBottom:3}}>
+                              <Text style={{fontSize:scale(11),color:color.textGray,fontFamily:'Kanit-Regular'}}>{l}</Text>
+                              <Text style={{fontSize:scale(11),color:c,fontFamily:'Nunito-Bold'}}>{v}</Text>
+                            </View>
+                          ))}
+                          <View style={{borderTopWidth:1,borderColor:'#C7D2FE',marginTop:4,paddingTop:4}}>
+                            <View style={{flexDirection:'row',justifyContent:'space-between'}}>
+                              <Text style={{fontSize:scale(11),color:color.textBlack,fontFamily:'Nunito-Bold'}}>Household pays/mo</Text>
+                              <Text style={{fontSize:scale(11),color:color.primary,fontFamily:'Nunito-Bold'}}>
+                                {(sal + platformFee).toLocaleString()} ETB
+                              </Text>
+                            </View>
+                            <Text style={{fontSize:scale(9),color:color.textGray,fontFamily:'Kanit-Regular',marginTop:2}}>
+                              Your commission is paid once (first month only), not monthly
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })()}
+
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,marginTop:4,textTransform:'capitalize'}]}>
+                      Note to household (optional)
+                    </Text>
+                    <View style={[styles.inputBox,{minHeight:70}]}>
+                      <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13),textAlignVertical:'top'}]}
+                        placeholder="Brief note about suitability..." placeholderTextColor={color.outline}
+                        value={note} onChangeText={v=>v.length<=300&&setNote(v)} multiline/>
+                    </View>
+                    <View style={{marginTop:10}}>
+                      <Button theme="primary"
+                        label={isLoading?'Sending...':'Send Worker Proposal to Household'}
+                        onPress={handleSendProposal} disabled={isLoading}/>
+                    </View>
+                  </View>
+                )}
               </TouchableOpacity>
             );
           })}
-
-          {candidate && (
-            <View style={styles.card}>
-              <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Proposal Details</Text>
-
-              {/* Salary benchmarks — from household web */}
-              <View style={{backgroundColor:'#F0FDF4',borderRadius:8,padding:8,marginBottom:10}}>
-                <Text style={{fontSize:scale(10),color:color.green,fontFamily:'Nunito-Bold',marginBottom:3}}>
-                  Average salaries in Addis Ababa:
-                </Text>
-                <Text style={{fontSize:scale(10),color:color.textGray,fontFamily:'Kanit-Regular',lineHeight:15}}>
-                  Housemaid 2,500–4,000 · Nanny 3,000–4,500 · Cook 3,000–5,000{'\n'}
-                  Driver 4,000–7,000 · Elderly Care 3,500–5,000 ETB/mo
-                </Text>
-                <Text style={{fontSize:scale(10),color:'#D97706',fontFamily:'Kanit-Regular',marginTop:3}}>
-                  Min. 2,000 ETB per Labour Law
-                </Text>
-              </View>
-
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,textTransform:'capitalize'}]}>
-                Proposed salary (ETB/month) *
-              </Text>
-              <View style={styles.inputBox}>
-                <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13)}]}
-                  placeholder="e.g. 3500" placeholderTextColor={color.outline}
-                  value={proposedSalary} onChangeText={setSalary} keyboardType="numeric"/>
-              </View>
-
-              {/* Fee breakdown when salary is entered */}
-              {proposedSalary && !isNaN(Number(proposedSalary)) && Number(proposedSalary) > 0 && (() => {
-                const sal = Number(proposedSalary);
-                const brokerComm = Math.round(sal * 0.10);
-                const platformFee = Math.round(sal * 0.05);
-                return (
-                  <View style={{backgroundColor:'#EEF2FF',borderRadius:8,padding:10,marginBottom:8}}>
-                    <Text style={{fontSize:scale(11),fontFamily:'Nunito-Bold',color:color.primary,marginBottom:6}}>
-                      Cost breakdown for household:
-                    </Text>
-                    {[
-                      ['Worker salary',       `${sal.toLocaleString()} ETB/mo`,     color.textBlack],
-                      ['Platform fee (5%)',   `${platformFee.toLocaleString()} ETB/mo`, '#DC2626'],
-                      ['Your commission (10%)', `${brokerComm.toLocaleString()} ETB`, '#16A34A'],
-                    ].map(([l,v,c],i) => (
-                      <View key={i} style={{flexDirection:'row',justifyContent:'space-between',marginBottom:3}}>
-                        <Text style={{fontSize:scale(11),color:color.textGray,fontFamily:'Kanit-Regular'}}>{l}</Text>
-                        <Text style={{fontSize:scale(11),color:c,fontFamily:'Nunito-Bold'}}>{v}</Text>
-                      </View>
-                    ))}
-                    <View style={{borderTopWidth:1,borderColor:'#C7D2FE',marginTop:4,paddingTop:4}}>
-                      <View style={{flexDirection:'row',justifyContent:'space-between'}}>
-                        <Text style={{fontSize:scale(11),color:color.textBlack,fontFamily:'Nunito-Bold'}}>Household pays/mo</Text>
-                        <Text style={{fontSize:scale(11),color:color.primary,fontFamily:'Nunito-Bold'}}>
-                          {(sal + platformFee).toLocaleString()} ETB
-                        </Text>
-                      </View>
-                      <Text style={{fontSize:scale(9),color:color.textGray,fontFamily:'Kanit-Regular',marginTop:2}}>
-                        Your commission is paid once (first month only), not monthly
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })()}
-
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,marginTop:4,textTransform:'capitalize'}]}>
-                Note to household (optional)
-              </Text>
-              <View style={[styles.inputBox,{minHeight:70}]}>
-                <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13),textAlignVertical:'top'}]}
-                  placeholder="Brief note about suitability..." placeholderTextColor={color.outline}
-                  value={note} onChangeText={v=>v.length<=300&&setNote(v)} multiline/>
-              </View>
-              <View style={{marginTop:10}}>
-                <Button theme="primary"
-                  label={isLoading?'Sending...':'Send Worker Proposal to Household'}
-                  onPress={handleSendProposal} disabled={isLoading}/>
-              </View>
-            </View>
-          )}
           <View style={{height:30}}/>
         </ScrollView>
         <SuccessFailModal
@@ -475,9 +538,13 @@ export default function BrokerRequestFeed({navigation, route}) {
                       </Text>
                     )}
                   </View>
-                  <View style={[styles.statusChip,{backgroundColor:meta.bg}]}>
-                    <Text style={[{color:meta.color,fontSize:scale(9),fontFamily:'Kanit-Regular'}]}>{String(meta.label || req.status || '—')}</Text>
-                  </View>
+                  {activeTab !== 'claimed' && req.status !== REQUEST_STATUS.ASSIGNED && req.status !== 'claimed' && (
+                    <View style={[styles.statusChip,{backgroundColor:meta.bg}]}>
+                      <Text style={[{color:meta.color,fontSize:scale(9),fontFamily:'Kanit-Regular'}]}>
+                        {String(meta.label || req.status || '—')}
+                      </Text>
+                    </View>
+                  )}
                 </View>
                 <View style={styles.reqFooter}>
                   <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>

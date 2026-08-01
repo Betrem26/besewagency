@@ -54,17 +54,27 @@ export default function WorkerProfile({navigation, route}) {
   const load = useCallback(async () => {
     if (!workerPartyId) return;
 
-    // Sync trust score flags from the worker object into TrustScoreContext
-    updateScoreData(workerPartyId, {
-      national_id_verified:  worker.id_verified       || false,
-      medical_cert_valid:    worker.health_verified    || false,
-      tb_test_negative:      worker.tb_result === 'Negative' || false,
-      criminal_record_clean: worker.background_checked || false,
-      avg_rating:            worker.average_rating     || 0,
-      completion_rate:       worker.completed_assignments > 0 ? 80 : 0,
-    });
+    // Step 1: Read existing score data directly from AsyncStorage (not state — avoids timing issues)
+    let savedData = {};
+    try {
+      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+      const raw = await AsyncStorage.getItem(`trustScore_${workerPartyId}`);
+      if (raw) savedData = JSON.parse(raw);
+    } catch (_) {}
 
-    loadScoreData(workerPartyId);
+    // Step 2: Merge worker verification flags — never downgrade a flag already set to true
+    const merged = {
+      ...savedData,
+      national_id_verified:  worker.id_verified       || savedData.national_id_verified  || false,
+      medical_cert_valid:    worker.health_verified    || savedData.medical_cert_valid    || false,
+      tb_test_negative:      (worker.tb_result === 'Negative') || savedData.tb_test_negative || false,
+      criminal_record_clean: worker.background_checked || savedData.criminal_record_clean || false,
+      avg_rating:            worker.average_rating > 0 ? worker.average_rating : (savedData.avg_rating || 0),
+      completion_rate:       worker.completed_assignments > 0 ? 80 : (savedData.completion_rate || 0),
+    };
+
+    // Step 3: Save merged data back into context (triggers re-render with correct score)
+    updateScoreData(workerPartyId, merged);
 
     setLoadingAssign(true);
     try {
@@ -116,13 +126,13 @@ export default function WorkerProfile({navigation, route}) {
   const isAvailable = !worker.availability_status || worker.availability_status === 'available';
   const activeAssignment = assignments.find(a => a.status === 'active');
 
-  // Verification checklist items
+  // Verification checklist items — all items route to their verification screens
   const checks = [
-    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: null, icon: 'card-account-details-outline',  color: '#3680E1'},
-    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: null, icon: 'heart-pulse',                   color: '#E91E63'},
-    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: null, icon: 'shield-check-outline',         color: '#4CAF50'},
-    {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', icon: 'account-multiple-check',  color: '#9C27B0'},
-    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   icon: 'school-outline',           color: '#FF7043'},
+    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'card-account-details-outline', color: '#3680E1'},
+    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: 'worker-verification', routeParams: {initialTab: 1}, icon: 'heart-pulse',                   color: '#E91E63'},
+    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'shield-check-outline',         color: '#4CAF50'},
+    {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', routeParams: {}, icon: 'account-multiple-check',  color: '#9C27B0'},
+    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   routeParams: {}, icon: 'school-outline',           color: '#FF7043'},
   ];
 
   const completedChecks = checks.filter(c => c.done).length;
@@ -130,26 +140,22 @@ export default function WorkerProfile({navigation, route}) {
   const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
   const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
 
-    // Actions — include 'Rate Worker' only for households (household users should rate workers)
-    const ACTIONS = [
-     {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
-      onPress: () => navigation.navigate('edit-worker', {worker})},
-     {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
-      onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
-     {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',
-      onPress: () => navigation.navigate('references', {candidateId: workerPartyId, candidateName: workerName})},
-     {label: 'Training',     icon: 'school-outline',               color: '#FF7043', bg: '#FBE9E7',
-      onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
-     {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
-      onPress: () => navigation.navigate('assign-worker', {worker})},
-     {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
-      onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
-     // Rate Worker: only visible to household users
-     ...(userInfo?.appRole === 'household' ? [{label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
-       onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})}] : []),
-     {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
-      onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
-    ];
+  // Primary Actions — clean & non-redundant
+  const ACTIONS = [
+    {label: 'Trust Score',  icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
+     onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
+    {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
+     onPress: () => navigation.navigate('edit-worker', {worker})},
+    {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
+     onPress: () => navigation.navigate('assign-worker', {worker})},
+    {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
+     onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
+    // Rate Worker: only visible to household users
+    ...(userInfo?.appRole === 'household' ? [{label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
+      onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})}] : []),
+    {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
+     onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
+  ];
 
   return (
     <View style={s.root}>
@@ -251,6 +257,7 @@ export default function WorkerProfile({navigation, route}) {
               onPress={() => chk.route && navigation.navigate(chk.route, {
                 candidateId: workerPartyId,
                 candidateName: workerName,
+                ...(chk.routeParams || {}),
               })}
               activeOpacity={chk.route ? 0.7 : 1}>
               <View style={[s.checkIcon, {backgroundColor: chk.done ? chk.color + '18' : '#F5F5F5'}]}>

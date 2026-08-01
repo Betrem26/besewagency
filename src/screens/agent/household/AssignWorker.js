@@ -53,8 +53,37 @@ export default function AssignWorker({route, navigation}) {
 
       const score = (w) => {
         let s = 0;
+
         // 1. Service match — most important (0–30 pts)
-        const serviceHits = reqServices.filter(sv => (w.offered_services||[]).includes(sv)).length;
+        // Normalize both sides: "Driver" → "driver", "Cooking" → "cooking"
+        const reqServicesNorm = reqServices.map(sv => sv.toLowerCase().trim());
+        const wServicesNorm   = (w.offered_services||[]).map(sv => sv.toLowerCase().trim());
+
+        // Also match job_type against services (household may send "Driver" not "driving")
+        const jobTypeNorm = (request?.job_type || '').toLowerCase().trim();
+        // Map job_type labels to service keys
+        const JOB_TO_SERVICE = {
+          'driver': 'driving', 'driving': 'driving',
+          'cook': 'cooking', 'cooking': 'cooking',
+          'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
+          'nanny': 'childcare', 'childcare': 'childcare',
+          'elderly care': 'eldercare', 'eldercare': 'eldercare',
+          'gardener': 'gardening', 'gardening': 'gardening',
+          'security guard': 'security', 'security': 'security',
+          'laundry': 'laundry',
+        };
+        const mappedJobType = JOB_TO_SERVICE[jobTypeNorm] || jobTypeNorm;
+
+        // Count service hits (normalized + job_type mapping)
+        let serviceHits = reqServicesNorm.filter(sv => {
+          const mapped = JOB_TO_SERVICE[sv] || sv;
+          return wServicesNorm.includes(mapped) || wServicesNorm.includes(sv);
+        }).length;
+
+        // Also check if job_type matches any worker service
+        if (serviceHits === 0 && mappedJobType && wServicesNorm.includes(mappedJobType)) {
+          serviceHits = 1;
+        }
         s += serviceHits * 10;
 
         // 2. Employment type match (0 or 15 pts)
@@ -273,9 +302,16 @@ export default function AssignWorker({route, navigation}) {
           ) : (
             filteredWorkers.map((w, i) => {
               const selected = isSelected(w);
-              const matchCount = (request.required_services||[]).filter(s=>(w.offered_services||[]).includes(s)).length;
-              const totalNeeded = (request.required_services||[]).length;
-              const isFullMatch = matchCount === totalNeeded && totalNeeded > 0;
+              const reqServNorm = (request.required_services||[]).map(s=>s.toLowerCase());
+              const wServNorm   = (w.offered_services||[]).map(s=>s.toLowerCase());
+              const jobTypeKey  = (request?.job_type||'').toLowerCase();
+              const JOB_MAP = {'driver':'driving','cook':'cooking','housemaid':'cleaning',
+                'nanny':'childcare','elderly care':'eldercare','gardener':'gardening',
+                'security guard':'security','cleaner':'cleaning'};
+              const allReqNorm = [...reqServNorm, JOB_MAP[jobTypeKey]||jobTypeKey].filter(Boolean);
+              const matchCount = allReqNorm.filter(sv => wServNorm.includes(JOB_MAP[sv]||sv)).length;
+              const totalNeeded = Math.max(allReqNorm.length, 1);
+              const isFullMatch = matchCount >= totalNeeded;
               const tier = (w.trust_tier || 'probation').toLowerCase();
 
             return (
