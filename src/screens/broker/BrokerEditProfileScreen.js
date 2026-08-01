@@ -45,10 +45,10 @@ export default function BrokerEditProfileScreen({navigation}) {
     name:             '',
     phone:            '',
     email:            '',
-    city:             '',
     region:           '',
+    subcity:          '',
+    woreda:           '',
     country:          'Ethiopia',
-    agency_name:      '',
     license_number:   '',
     tin_number:       '',
     commission_rate:  '10',
@@ -60,21 +60,22 @@ export default function BrokerEditProfileScreen({navigation}) {
   useEffect(() => {
     const hydrate = async () => {
       setLoading(true);
+      // Try server data first, fall back to userInfo from AsyncStorage
       const [partyResult, companyResult] = await Promise.allSettled([
         getMyPartyProfile(),
         getMyCompany(),
       ]);
-      const party   = partyResult.status === 'fulfilled'   && partyResult.value?.success   ? partyResult.value.data   : partyProfile;
+      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : partyProfile;
       const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : companyProfile;
 
       setForm({
         name:           party?.name || company?.name || userInfo?.profile_name || userInfo?.agency_name || '',
         phone:          party?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '',
         email:          party?.email || company?.email || userInfo?.email || '',
-        city:           party?.city  || company?.city  || userInfo?.city  || '',
-        region:         party?.region || company?.region || userInfo?.region || '',
+        region:         party?.region  || company?.region  || userInfo?.region  || '',
+        subcity:        party?.subcity || company?.subcity || userInfo?.subcity  || '',
+        woreda:         party?.woreda  || company?.woreda  || userInfo?.woreda   || '',
         country:        party?.country || 'Ethiopia',
-        agency_name:    company?.name  || userInfo?.agency_name  || party?.name || '',
         license_number: company?.liscence_number || userInfo?.liscence_number || userInfo?.license_number || '',
         tin_number:     company?.tin_number  || userInfo?.tin_number  || '',
         commission_rate: String(userInfo?.commission_rate || company?.commission_rate || '10'),
@@ -82,7 +83,7 @@ export default function BrokerEditProfileScreen({navigation}) {
       setLoading(false);
     };
     hydrate();
-  }, [getMyCompany, getMyPartyProfile]);
+  }, []); // run once on mount — don't re-run on every context change
 
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;
@@ -99,60 +100,69 @@ export default function BrokerEditProfileScreen({navigation}) {
     }
     setSaving(true);
     try {
-      // 1. Create party profile if doesn't exist
-      if (!partyProfile?.party_id && !userInfo?.party_id) {
-        await simpleRegister({
-          name:         form.name.trim(),
-          email:        form.email.trim() || undefined,
-          phone_number: form.phone.trim() || undefined,
-          party_type:   {id: 2, name: 'Agency'},
-          country:      form.country || 'Ethiopia',
-          created_by:   '_self',
+      // 1. Update account-service (name, phone, email)
+      const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
+      await updateAccountProfile({
+        account_id:   accountId,
+        profile_name: form.name.trim(),
+        phonenumber:  form.phone.trim(),
+        email:        form.email.trim(),
+      }).catch(() => {});
+
+      // 2. Try to update party profile (best-effort — may fail if party_id format mismatch)
+      if (partyProfile?.party_id || userInfo?.party_id) {
+        updatePartyProfile(
+          {
+            name:         form.name.trim(),
+            phone_number: form.phone.trim() || undefined,
+            country:      form.country || 'Ethiopia',
+            region:       form.region.trim()  || undefined,
+            subcity:      form.subcity.trim() || undefined,
+            woreda:       form.woreda.trim()  || undefined,
+            party_id:     partyProfile?.party_id || userInfo?.party_id,
+          },
+          photoUri ? {photo: photoUri} : {},
+        ).catch(() => {}); // non-blocking
+      } else {
+        // No party profile yet — create one with correct broker type (id:3)
+        const {registerBrokerProfile} = require('../../services/BrokerApiService');
+        registerBrokerProfile({
+          name:            form.name.trim(),
+          phone_number:    form.phone.trim() || undefined,
+          email:           form.email.trim() || undefined,
+          region:          form.region.trim()  || undefined,
+          subcity:         form.subcity.trim() || undefined,
+          woreda:          form.woreda.trim()  || undefined,
+          commission_rate: Number(form.commission_rate) || 10,
+          license_number:  form.license_number.trim() || undefined,
+        }).then(result => {
+          if (result?.party_id) {
+            const updated = {...(mergedInfo || {}), party_id: result.party_id};
+            setUserInfo(updated);
+            AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
+          }
         }).catch(() => {});
       }
 
-      // 2. Update party profile — falls back to simple-registration if trust score too low
-      await updatePartyProfile(
-        {
-          name:         form.name.trim(),
-          phone_number: form.phone.trim() || undefined,
-          country:      form.country || 'Ethiopia',
-          city:         form.city.trim() || undefined,
-          region:       form.region.trim() || undefined,
-          party_id:     partyProfile?.party_id || userInfo?.party_id,
-        },
-        photoUri ? {photo: photoUri} : {},
-      ).catch(() => {});
-
-      // 3. Update account profile and persist to userInfo
-      const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
-      const accountRes = await updateAccountProfile({
-        account_id:      accountId,
-        profile_name:    form.name.trim(),
-        phonenumber:     form.phone.trim(),
-        email:           form.email.trim(),
-        liscence_number: form.license_number.trim() || undefined,
-        tin_number:      form.tin_number.trim() || undefined,
-        commission_rate: Number(form.commission_rate) || 10,
-      }).catch(() => ({success: false}));
-
-      // Persist broker-specific fields that updateAccountProfile doesn't handle
-      // (license_number, tin_number, commission_rate) into local userInfo so they
-      // appear immediately after save without needing a re-login.
-      const brokerFields = {
-        liscence_number:  form.license_number.trim() || userInfo?.liscence_number,
-        license_number:   form.license_number.trim() || userInfo?.license_number,
-        tin_number:       form.tin_number.trim() || userInfo?.tin_number,
-        commission_rate:  Number(form.commission_rate) || userInfo?.commission_rate || 10,
-        city:             form.city.trim() || userInfo?.city,
-        region:           form.region.trim() || userInfo?.region,
-        email:            form.email.trim() || userInfo?.email,
+      // 3. Persist ALL fields to local userInfo immediately
+      //    This is the source of truth for the profile screen
+      const merged = {
+        ...(userInfo || {}),
+        profile_name:     form.name.trim(),
+        agency_name:      form.name.trim(),
+        phonenumber:      form.phone.trim(),
+        phone_number:     form.phone.trim(),
+        email:            form.email.trim(),
+        region:           form.region.trim(),
+        subcity:          form.subcity.trim(),
+        woreda:           form.woreda.trim(),
+        liscence_number:  form.license_number.trim(),
+        license_number:   form.license_number.trim(),
+        tin_number:       form.tin_number.trim(),
+        commission_rate:  Number(form.commission_rate) || 10,
       };
-      const mergedInfo = {...(userInfo || {}), ...brokerFields};
-      setUserInfo(mergedInfo);
-      try {
-        await AsyncStorage.setItem('userInfo', JSON.stringify(mergedInfo));
-      } catch (_) {}
+      setUserInfo(merged);
+      await AsyncStorage.setItem('userInfo', JSON.stringify(merged));
 
       if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
 
@@ -188,11 +198,15 @@ export default function BrokerEditProfileScreen({navigation}) {
 
             {/* Section: Personal */}
             <SectionHeader icon="account-outline" color="#3680E1" label="Personal Info" />
-            <Field label="Full Name *"  value={form.name}          onChange={v => set('name', v)}          placeholder="Your name" />
-            <Field label="Phone"        value={form.phone}         onChange={v => set('phone', v)}         placeholder="+251XXXXXXXXX" keyboardType="phone-pad" autoCapitalize="none" />
-            <Field label="Email"        value={form.email}         onChange={v => set('email', v)}         placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" />
-            <Field label="City"         value={form.city}          onChange={v => set('city', v)}          placeholder="e.g. Addis Ababa" />
-            <Field label="Region"       value={form.region}        onChange={v => set('region', v)}        placeholder="e.g. Amhara, Addis Ababa" />
+            <Field label="Full Name *"  value={form.name}  onChange={v => set('name', v)}  placeholder="Your name" />
+            <Field label="Phone"        value={form.phone} onChange={v => set('phone', v)} placeholder="+251XXXXXXXXX" keyboardType="phone-pad" autoCapitalize="none" />
+            <Field label="Email"        value={form.email} onChange={v => set('email', v)} placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" />
+
+            {/* Section: Location — critical for household matching */}
+            <SectionHeader icon="map-marker-outline" color="#3680E1" label="Service Location" />
+            <Field label="Region *"   value={form.region}  onChange={v => set('region', v)}  placeholder="e.g. Addis Ababa, Amhara" />
+            <Field label="Subcity"    value={form.subcity} onChange={v => set('subcity', v)} placeholder="e.g. Bole, Kirkos, Yeka" />
+            <Field label="Woreda"     value={form.woreda}  onChange={v => set('woreda', v)}  placeholder="e.g. 03, 05" keyboardType="numeric" autoCapitalize="none" />
 
             {/* Section: Broker Info */}
             <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Broker Info" />

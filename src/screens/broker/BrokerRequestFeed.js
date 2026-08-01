@@ -33,8 +33,7 @@ export default function BrokerRequestFeed({navigation, route}) {
   const [note, setNote]             = useState('');
   const [isLoading, setLoading]     = useState(false);
   const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
-  const [activeTab, setActiveTab]   = useState(route?.params?.initialTab || 'open');
-  const [myWorkers, setMyWorkers]   = useState([]);
+  const [activeTab, setActiveTab]   = useState(route?.params?.initialTab || 'open');  const [myWorkers, setMyWorkers]   = useState([]);
 
   useEffect(() => {
     if (route?.params?.initialTab && route.params.initialTab !== activeTab) {
@@ -62,14 +61,26 @@ export default function BrokerRequestFeed({navigation, route}) {
   const generalReqs  = openReqs.filter(r => !r.agency_id || r.agency_id !== brokerId);
   const orderedOpen  = [...targetedReqs, ...generalReqs];
 
-  const claimedReqs = dataSource.filter(r => r.agency_id===brokerId && r.status===REQUEST_STATUS.ASSIGNED);
-  const doneReqs = dataSource.filter(r => r.agency_id===brokerId &&
-    [REQUEST_STATUS.PROPOSAL_SENT,REQUEST_STATUS.MATCH_ACCEPTED,REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status));
+  // Claimed = assigned to this broker. agency_id may be string or object — normalise.
+  const isMineReq = (r) => String(r.agency_id ?? '') === String(brokerId) && brokerId !== '';
+  const claimedReqs = dataSource.filter(r =>
+    isMineReq(r) &&
+    [REQUEST_STATUS.ASSIGNED, 'claimed', 'assigned_to_agency'].includes(r.status),
+  );
+  const acceptedReqs = dataSource.filter(r =>
+    isMineReq(r) && r.status === REQUEST_STATUS.MATCH_ACCEPTED,
+  );
+  const acceptedCount = acceptedReqs.length;
+  const doneReqs = dataSource.filter(r =>
+    isMineReq(r) &&
+    [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status),
+  );
 
   const TABS = [
-    {key:'open',    label:`Open (${openReqs.length})`, targeted: targetedReqs.length, data: orderedOpen},
-    {key:'claimed', label:`My Claimed (${claimedReqs.length})`, targeted: 0, data:claimedReqs},
-    {key:'done',    label:`Completed (${doneReqs.length})`, targeted: 0, data:doneReqs},
+    {key:'open',    label:`Open (${openReqs.length})`,          data: orderedOpen},
+    {key:'claimed', label:`My Claimed (${claimedReqs.length})`, data: claimedReqs},
+    {key:'accepted',label:`Accepted (${acceptedCount})`,        data: acceptedReqs},
+    {key:'done',    label:`Active (${doneReqs.length})`,        data: doneReqs},
   ];
   const currentData = TABS.find(t=>t.key===activeTab)?.data || [];
 
@@ -209,18 +220,33 @@ export default function BrokerRequestFeed({navigation, route}) {
       <View style={{flex:1,backgroundColor:color.white}}>
         <TransparentNav back backLabel="requests" title="Select Domestic Worker"/>
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Request summary */}
+          {/* Request summary — full detail from household */}
           <View style={[styles.card,{borderLeftWidth:4,borderLeftColor:color.primary}]}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:8}]}>Household Request</Text>
-            {[['Job Type',selected.job_type],['Arrangement',selected.arrangement],
-              ['Salary Range',selected.salary_range],['Region',selected.region],
-              ['Experience Needed',selected.experience_level]
-            ].map(([l,v],i)=>(
+            <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:8}]}>Household Request Details</Text>
+            {[
+              ['Job Type',         selected.job_type],
+              ['Arrangement',      selected.arrangement || selected.employment_type],
+              ['Salary Budget',    selected.salary_range || (selected.salary_budget ? `${selected.salary_budget} ${selected.salary_currency||'ETB'}/mo` : null)],
+              ['Region',           selected.region],
+              ['Woreda / Area',    selected.woreda || selected.location_summary],
+              ['Working Days',     selected.schedule],
+              ['Experience',       selected.experience_level],
+              ['Language',         selected.preferred_language],
+              ['Accommodation',    selected.accommodation_provided ? 'Provided' : null],
+              ['Meals',            selected.meals_provided ? 'Provided' : null],
+            ].filter(([,v]) => v).map(([l,v],i)=>(
               <View key={i} style={styles.detailRow}>
-                <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),flex:1}]}>{l}</Text>
-                <Text style={[textStyles.text_Bold,{fontSize:scale(12)}]}>{v||'—'}</Text>
+                <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),flex:1}]}>{l}</Text>
+                <Text style={[textStyles.text_Bold,{fontSize:scale(11),flex:2,textAlign:'right'}]}>{v}</Text>
               </View>
             ))}
+            {/* Special instructions from household */}
+            {selected.notes && (
+              <View style={{marginTop:8,backgroundColor:color.light_primary,borderRadius:8,padding:8}}>
+                <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),marginBottom:2}]}>Special instructions:</Text>
+                <Text style={[textStyles.text_regular,{fontSize:scale(11),color:color.textBlack}]}>{selected.notes}</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.privacyNote}>
@@ -260,7 +286,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                   </View>
                   <View style={{flex:1,marginLeft:10}}>
                     <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>
-                      {w.party_id || w._id || 'Worker'}
+                      {w.full_name || w.name || w.party_id || 'Worker'}
                     </Text>
                     <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
                       {w.experience_years || 0} yrs · {(w.offered_services||[]).join(', ')||'—'}
@@ -297,6 +323,21 @@ export default function BrokerRequestFeed({navigation, route}) {
           {candidate && (
             <View style={styles.card}>
               <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>Proposal Details</Text>
+
+              {/* Salary benchmarks — from household web */}
+              <View style={{backgroundColor:'#F0FDF4',borderRadius:8,padding:8,marginBottom:10}}>
+                <Text style={{fontSize:scale(10),color:color.green,fontFamily:'Nunito-Bold',marginBottom:3}}>
+                  Average salaries in Addis Ababa:
+                </Text>
+                <Text style={{fontSize:scale(10),color:color.textGray,fontFamily:'Kanit-Regular',lineHeight:15}}>
+                  Housemaid 2,500–4,000 · Nanny 3,000–4,500 · Cook 3,000–5,000{'\n'}
+                  Driver 4,000–7,000 · Elderly Care 3,500–5,000 ETB/mo
+                </Text>
+                <Text style={{fontSize:scale(10),color:'#D97706',fontFamily:'Kanit-Regular',marginTop:3}}>
+                  Min. 2,000 ETB per Labour Law
+                </Text>
+              </View>
+
               <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,textTransform:'capitalize'}]}>
                 Proposed salary (ETB/month) *
               </Text>
@@ -305,11 +346,42 @@ export default function BrokerRequestFeed({navigation, route}) {
                   placeholder="e.g. 3500" placeholderTextColor={color.outline}
                   value={proposedSalary} onChangeText={setSalary} keyboardType="numeric"/>
               </View>
-              {proposedSalary && !isNaN(Number(proposedSalary)) && (
-                <Text style={[textStyles.text_Bold,{color:color.green,fontSize:scale(12),marginBottom:8}]}>
-                  Your commission: {Math.round(Number(proposedSalary)*0.10).toLocaleString()} ETB (10% first month)
-                </Text>
-              )}
+
+              {/* Fee breakdown when salary is entered */}
+              {proposedSalary && !isNaN(Number(proposedSalary)) && Number(proposedSalary) > 0 && (() => {
+                const sal = Number(proposedSalary);
+                const brokerComm = Math.round(sal * 0.10);
+                const platformFee = Math.round(sal * 0.05);
+                return (
+                  <View style={{backgroundColor:'#EEF2FF',borderRadius:8,padding:10,marginBottom:8}}>
+                    <Text style={{fontSize:scale(11),fontFamily:'Nunito-Bold',color:color.primary,marginBottom:6}}>
+                      Cost breakdown for household:
+                    </Text>
+                    {[
+                      ['Worker salary',       `${sal.toLocaleString()} ETB/mo`,     color.textBlack],
+                      ['Platform fee (5%)',   `${platformFee.toLocaleString()} ETB/mo`, '#DC2626'],
+                      ['Your commission (10%)', `${brokerComm.toLocaleString()} ETB`, '#16A34A'],
+                    ].map(([l,v,c],i) => (
+                      <View key={i} style={{flexDirection:'row',justifyContent:'space-between',marginBottom:3}}>
+                        <Text style={{fontSize:scale(11),color:color.textGray,fontFamily:'Kanit-Regular'}}>{l}</Text>
+                        <Text style={{fontSize:scale(11),color:c,fontFamily:'Nunito-Bold'}}>{v}</Text>
+                      </View>
+                    ))}
+                    <View style={{borderTopWidth:1,borderColor:'#C7D2FE',marginTop:4,paddingTop:4}}>
+                      <View style={{flexDirection:'row',justifyContent:'space-between'}}>
+                        <Text style={{fontSize:scale(11),color:color.textBlack,fontFamily:'Nunito-Bold'}}>Household pays/mo</Text>
+                        <Text style={{fontSize:scale(11),color:color.primary,fontFamily:'Nunito-Bold'}}>
+                          {(sal + platformFee).toLocaleString()} ETB
+                        </Text>
+                      </View>
+                      <Text style={{fontSize:scale(9),color:color.textGray,fontFamily:'Kanit-Regular',marginTop:2}}>
+                        Your commission is paid once (first month only), not monthly
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })()}
+
               <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,marginTop:4,textTransform:'capitalize'}]}>
                 Note to household (optional)
               </Text>
@@ -358,10 +430,12 @@ export default function BrokerRequestFeed({navigation, route}) {
             <MaterialCommunityIcons name="inbox-outline" size={48} color={color.outline}/>
             <Text style={[textStyles.text_regular_gray,{marginTop:12,textAlign:'center',fontSize:scale(13)}]}>
               {activeTab==='open'
-                ? 'No open household requests in your area yet.\n\nHouseholds post requests from the app. You will see them here and can claim them to match a worker.'
+                ? 'No open household requests in your area yet.\n\nHouseholds post requests from the web. You will see them here and can claim them to match a worker.'
                 : activeTab==='claimed'
                   ? 'No requests claimed yet. Go to Open Requests and tap "Claim & Find Worker" to start matching.'
-                  : 'No completed placements yet.'}
+                  : activeTab==='accepted'
+                    ? 'No accepted proposals yet.\n\nWhen a household accepts your proposal, it appears here. You can then create the contract.'
+                    : 'No active placements yet.'}
             </Text>
           </View>
         ) : (
@@ -371,7 +445,7 @@ export default function BrokerRequestFeed({navigation, route}) {
               color: color.textGray,
               bg: '#F5F5F5',
             };
-            const isMine=req.agency_id===brokerId;
+            const isMine = isMineReq(req);
             return (
               <View key={i} style={styles.reqCard}>
                 {/* Targeted badge — household chose this broker specifically */}
@@ -393,8 +467,13 @@ export default function BrokerRequestFeed({navigation, route}) {
                       {String(req.arrangement || '—')} · {String(req.salary_range || '—')}
                     </Text>
                     <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
-                      {String(req.region || '—')} · {String(req.experience_level || '—')}
+                      📍 {String(req.region || '—')}{req.woreda ? ` · ${req.woreda}` : ''} · {String(req.experience_level || '—')}
                     </Text>
+                    {req.schedule && (
+                      <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
+                        📅 {String(req.schedule)}
+                      </Text>
+                    )}
                   </View>
                   <View style={[styles.statusChip,{backgroundColor:meta.bg}]}>
                     <Text style={[{color:meta.color,fontSize:scale(9),fontFamily:'Kanit-Regular'}]}>{String(meta.label || req.status || '—')}</Text>

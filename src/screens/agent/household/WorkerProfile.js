@@ -130,6 +130,27 @@ export default function WorkerProfile({navigation, route}) {
   const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
   const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
 
+    // Actions — include 'Rate Worker' only for households (household users should rate workers)
+    const ACTIONS = [
+     {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
+      onPress: () => navigation.navigate('edit-worker', {worker})},
+     {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
+      onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
+     {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',
+      onPress: () => navigation.navigate('references', {candidateId: workerPartyId, candidateName: workerName})},
+     {label: 'Training',     icon: 'school-outline',               color: '#FF7043', bg: '#FBE9E7',
+      onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
+     {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
+      onPress: () => navigation.navigate('assign-worker', {worker})},
+     {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
+      onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
+     // Rate Worker: only visible to household users
+     ...(userInfo?.appRole === 'household' ? [{label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
+       onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})}] : []),
+     {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
+      onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
+    ];
+
   return (
     <View style={s.root}>
       <StatusBar backgroundColor={color.primary} barStyle="light-content" />
@@ -158,6 +179,11 @@ export default function WorkerProfile({navigation, route}) {
           <View style={{flex: 1, marginLeft: 14}}>
             <Text style={s.heroName}>{workerName}</Text>
             <Text style={s.heroSub}>📍 {worker.preferred_location || worker.region || 'Location not set'}</Text>
+            {(worker.working_days?.length || worker.available_hours || worker.employment_type) && (
+              <Text style={s.heroSub}>
+                🕒 {worker.working_days?.length ? worker.working_days.join(', ') : worker.employment_type}{worker.available_hours ? ` · ${worker.available_hours}` : ''}
+              </Text>
+            )}
             <Text style={s.heroSub}>
               ⭐ {worker.average_rating?.toFixed(1) ?? '0.0'} · {worker.completed_assignments ?? assignments.filter(a => a.status === 'completed').length} jobs completed
             </Text>
@@ -185,7 +211,7 @@ export default function WorkerProfile({navigation, route}) {
           {isAvailable && (
             <TouchableOpacity
               style={s.assignNowBtn}
-              onPress={() => navigation.navigate('household-requests-broker')}>
+              onPress={() => navigation.navigate('assign-worker', {worker})}>
               <Text style={s.assignNowText}>Assign Now</Text>
             </TouchableOpacity>
           )}
@@ -279,24 +305,7 @@ export default function WorkerProfile({navigation, route}) {
         <View style={s.section}>
           <Text style={s.sectionTitle}>Actions</Text>
           <View style={s.actionsGrid}>
-            {[
-              {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
-               onPress: () => navigation.navigate('edit-worker', {worker})},
-              {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
-               onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',
-               onPress: () => navigation.navigate('references', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Training',     icon: 'school-outline',               color: '#FF7043', bg: '#FBE9E7',
-               onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
-               onPress: () => navigation.navigate('household-requests-broker')},
-              {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
-               onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
-              {label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
-               onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
-               onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
-            ].map((a, i) => (
+            {ACTIONS.map((a, i) => (
               <TouchableOpacity key={i} style={[s.actionTile, {backgroundColor: a.bg}]} onPress={a.onPress}>
                 <MaterialCommunityIcons name={a.icon} size={24} color={a.color} />
                 <Text style={[s.actionLabel, {color: a.color}]}>{a.label}</Text>

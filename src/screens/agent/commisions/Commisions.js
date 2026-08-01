@@ -120,34 +120,19 @@ export default function Commisions({navigation}) {
       Alert.alert('No Pending Amount', 'You have no pending commissions to collect.');
       return;
     }
-    setRequesting(true);
-    try {
-      const result = await initiateCommissionPayment({
-        amount:        pendingAmount,
-        currency:      'ETB',
-        description:   `Broker commission payout — ${userInfo?.profile_name || userInfo?.name || 'Broker'}`,
-        customerName:  userInfo?.profile_name || userInfo?.name || 'Broker',
-        customerEmail: userInfo?.email || '',
-        customerPhone: userInfo?.phone_number || userInfo?.phonenumber || '',
-        paymentType:   'commission',
-        customerPartyId: userInfo?.party_id || userInfo?._id,
-      });
-      if (result?.paymentUrl || result?.checkoutUrl) {
-        const url = result.checkoutUrl || result.paymentUrl;
-        const supported = await Linking.canOpenURL(url);
-        if (supported) {
-          await Linking.openURL(url);
-        } else {
-          Alert.alert('Payment', `Open this URL to complete payment:\n${url}`);
-        }
-      } else {
-        Alert.alert('Payment Initiated', 'Payment request submitted. You will receive your commission via TeleBirr/CBE Birr.');
-      }
-    } catch (e) {
-      Alert.alert('Error', e?.message || 'Could not initiate payment. Try again.');
-    } finally {
-      setRequesting(false);
-    }
+
+    // Show payout info — platform transfers to broker's registered phone/bank
+    Alert.alert(
+      `Collect ${pendingAmount.toLocaleString()} ETB`,
+      `Your commission of ${pendingAmount.toLocaleString()} ETB is pending.\n\nHow you receive it:\n• Household pays the platform (Besew)\n• Platform transfers your 10% commission to your registered TeleBirr or bank account\n• You will receive an SMS notification when transferred\n\nMake sure your TeleBirr number or bank account is registered in your broker profile.`,
+      [
+        {text: 'OK'},
+        {
+          text: 'Contact Support',
+          onPress: () => Linking.openURL('https://besewonline.com/support').catch(() => {}),
+        },
+      ],
+    );
   };
 
   return (
@@ -189,13 +174,12 @@ export default function Commisions({navigation}) {
         {pendingAmount > 0 && (
           <TouchableOpacity
             style={styles.paymentBtn}
-            onPress={handleRequestPayment}
-            disabled={requesting}>
-            <MaterialCommunityIcons name="bank-transfer-out" size={18} color="#fff"/>
+            onPress={handleRequestPayment}>
+            <MaterialCommunityIcons name="cash-check" size={18} color="#fff"/>
             <Text style={styles.paymentBtnText}>
-              {requesting ? 'Processing...' : `Collect ${pendingAmount.toLocaleString()} ETB`}
+              {pendingAmount.toLocaleString()} ETB pending — How to collect?
             </Text>
-            <MaterialCommunityIcons name="cellphone" size={16} color="#fff"/>
+            <MaterialCommunityIcons name="information-outline" size={16} color="#fff"/>
           </TouchableOpacity>
         )}
 

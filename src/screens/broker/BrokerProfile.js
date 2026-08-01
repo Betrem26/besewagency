@@ -51,15 +51,21 @@ export default function BrokerProfile({navigation}) {
   ]);
 
   // Resolve display values from real data
-  const name = partyProfile?.name || userInfo?.agency_name || userInfo?.profile_name || 'Broker';
-  const email = partyProfile?.email || userInfo?.email || '—';
-  const phone = partyProfile?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '—';
-  const companyName = companyProfile?.company_name || companyProfile?.name || '—';
-  const licenseNumber = companyProfile?.license_number || '—';
-  const city = partyProfile?.city || companyProfile?.city || '—';
-  const region = partyProfile?.region || companyProfile?.region || '—';
+  const name = partyProfile?.name || companyProfile?.name || userInfo?.agency_name || userInfo?.profile_name || 'Broker';
+  const email = partyProfile?.email || companyProfile?.email || userInfo?.email || '—';
+  const phone = partyProfile?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || companyProfile?.phone_number || '—';
+  const companyName = companyProfile?.company_name || companyProfile?.name || partyProfile?.name || userInfo?.agency_name || userInfo?.profile_name || '—';
+  const licenseNumber =
+    companyProfile?.license_number || companyProfile?.liscence_number ||
+    partyProfile?.license_number || partyProfile?.liscence_number ||
+    userInfo?.license_number || userInfo?.liscence_number ||
+    '—';
+  const commissionRate =
+    partyProfile?.commission_rate || companyProfile?.commission_rate || userInfo?.commission_rate || 10;
+  const city = partyProfile?.city || companyProfile?.city || userInfo?.city || '—';
+  const region = partyProfile?.region || companyProfile?.region || userInfo?.region || '—';
   const status = accountStatus?.status || userInfo?.status || 'active';
-  const photoUri = !imgFailed ? resolvePartyPhotoUrl(partyProfile?.photo) : null;
+  const photoUri = !imgFailed ? resolvePartyPhotoUrl(partyProfile?.photo || companyProfile?.photo) : null;
 
   const isActive = status === 'active';
 
@@ -127,7 +133,7 @@ export default function BrokerProfile({navigation}) {
             ['Region',         region],
             ['Company',        companyName],
             ['License No.',    licenseNumber],
-            ['Commission',     '10% per first-month placement'],
+            ['Commission',     `${commissionRate}% per first-month placement`],
           ].map(([l, v]) => (
             <View key={l} style={s.row}>
               <Text style={[textStyles.text_regular_gray, {fontSize: scale(12), flex: 1}]}>{l}</Text>

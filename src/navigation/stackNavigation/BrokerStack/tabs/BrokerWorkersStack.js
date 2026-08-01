@@ -23,7 +23,6 @@ import ReferenceSystem        from '../../../../screens/agent/references/Referen
 import TrainingScreen         from '../../../../screens/agent/training/TrainingScreen';
 import TrustScoreDashboard    from '../../../../screens/agent/trustScore/TrustScoreDashboard';
 import FeedbackHistoryScreen  from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
-import HouseholdRatingScreen  from '../../../../screens/agent/feedback/HouseholdRatingScreen';
 import DisputeScreen          from '../../../../screens/agent/disputes/DisputeScreen';
 import ContractDetailScreen   from '../../../../screens/agent/contracts/ContractDetailScreen';
 import CreateContractScreen   from '../../../../screens/agent/contracts/CreateContractScreen';
@@ -61,8 +60,7 @@ export default function BrokerWorkersStack() {
 
       {/* ── Post-assignment: Feedback, Ratings, Dispute, Contract ── */}
       <Stack.Screen name="feedback-history"         component={FeedbackHistoryScreen} />
-      <Stack.Screen name="household-rating"         component={HouseholdRatingScreen} />
-      <Stack.Screen name="worker-rating"            component={HouseholdRatingScreen} />
+      {/* household-rating & worker-rating are household/worker tasks — not exposed here */}
       <Stack.Screen name="dispute"                  component={DisputeScreen} />
       <Stack.Screen name="contract-detail"          component={ContractDetailScreen} />
       <Stack.Screen name="create-contract"          component={CreateContractScreen} />

@@ -24,19 +24,20 @@ import {hh, hhShadow} from '../../styles/householdTheme';
 import {color} from '../../styles/Styles';
 import {searchBrokers} from '../../services/BrokerApiService';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {ADDIS_SUBCITIES} from '../../Hooks/useContext/JobRequestContext';
+import CustomDropDown from '../../components/Input/CustomDropDown';
 
 const CITIES = [
-  // All Ethiopian regions
-  'Addis Ababa', 'Amhara', 'Oromia', 'Tigray', 'SNNPR',
-  'Somali', 'Afar', 'Benishangul-Gumuz', 'Gambela', 'Harari',
-  'Dire Dawa', 'Sidama', 'South West Ethiopia',
-  // Major cities
-  'Bahir Dar', 'Gondar', 'Dessie', 'Debre Markos', 'Woldia',
-  'Hawassa', 'Arba Minch', 'Sodo', 'Hosaena', 'Dilla',
-  'Adama', 'Jimma', 'Nekemte', 'Shashemene', 'Bishoftu',
-  'Mekelle', 'Axum', 'Shire',
-  'Jijiga', 'Harar', 'Asosa', 'Semera',
-  'Debre Berhan', 'Bule Hora', 'Wolkite',
+  {name: 'Addis Ababa'},
+  {name: 'Dire Dawa'},
+  {name: 'Bahir Dar'},
+  {name: 'Hawassa'},
+  {name: 'Mekelle'},
+  {name: 'Adama'},
+  {name: 'Gondar'},
+  {name: 'Jimma'},
+  {name: 'Dessie'},
+  {name: 'Jijiga'},
 ];
 
 const TIER_COLORS = {
@@ -48,7 +49,7 @@ const TIER_COLORS = {
 
 export default function FindBrokerScreen({navigation, route}) {
   const {userInfo} = useContext(AuthContext);
-  const defaultCity = userInfo?.city || userInfo?.region || userInfo?.location || 'Addis Ababa';
+  const defaultCity = userInfo?.city || userInfo?.region || 'Addis Ababa';
 
   const [city, setCity]           = useState(defaultCity);
   const [search, setSearch]       = useState('');
@@ -56,27 +57,19 @@ export default function FindBrokerScreen({navigation, route}) {
   const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]         = useState('');
-  const [showCityPicker, setShowCityPicker] = useState(false);
 
   const load = useCallback(async (selectedCity = city) => {
     setIsLoading(true);
     setError('');
     try {
       const data = await searchBrokers(selectedCity);
+      // Normalize: account-service returns array or {data:[]}
       const list = Array.isArray(data) ? data : data?.data || data?.companies || [];
       setBrokers(list);
-      if (list.length === 0) setError('No licensed brokers found. Try a different city or check back later.');
+      if (list.length === 0) setError(`No licensed brokers found in ${selectedCity}. Try another city.`);
     } catch (e) {
-      // If auth error — try without city filter
-      try {
-        const data = await searchBrokers('');
-        const list = Array.isArray(data) ? data : [];
-        setBrokers(list);
-        if (list.length === 0) setError('No brokers registered yet.');
-      } catch {
-        setError('Could not load brokers. Check your connection.');
-        setBrokers([]);
-      }
+      setError('Could not load brokers. Check your connection.');
+      setBrokers([]);
     } finally {
       setIsLoading(false);
     }
@@ -99,9 +92,7 @@ export default function FindBrokerScreen({navigation, route}) {
   const filtered = brokers.filter(b => {
     if (!search) return true;
     const name = (b.agency_name || b.profile_name || b.name || '').toLowerCase();
-    const cityName = (b.city || b.region || b.location || '').toLowerCase();
-    const term = search.trim().toLowerCase();
-    return name.includes(term) || cityName.includes(term);
+    return name.includes(search.toLowerCase());
   });
 
   const handleSelect = (broker) => {
@@ -141,18 +132,25 @@ export default function FindBrokerScreen({navigation, route}) {
 
       {/* City selector */}
       <View style={s.cityRow}>
-        <TouchableOpacity style={s.cityBtn} onPress={() => setShowCityPicker(p => !p)}>
+        <View style={s.cityBtn}>
           <MaterialCommunityIcons name="map-marker-outline" size={18} color={hh.primary} />
-          <Text style={s.cityText}>{city}</Text>
-          <AntDesign name={showCityPicker ? 'up' : 'down'} size={13} color={hh.primary} />
-        </TouchableOpacity>
+          <CustomDropDown
+            data={CITIES}
+            currentSelected={{name: city}}
+            setSelected={item => selectCity(item.name)}
+            PlaceHolders="Select city"
+            small
+            noIcon={false}
+            borderColor={hh.primary}
+          />
+        </View>
 
         {/* Search */}
         <View style={s.searchBox}>
           <MaterialCommunityIcons name="magnify" size={18} color={color.textGray} />
           <TextInput
             style={s.searchInput}
-            placeholder="Search broker or city..."
+            placeholder="Search broker name..."
             placeholderTextColor="#9CA3AF"
             value={search}
             onChangeText={setSearch}
@@ -164,25 +162,6 @@ export default function FindBrokerScreen({navigation, route}) {
           ) : null}
         </View>
       </View>
-
-      {/* City picker dropdown */}
-      {showCityPicker && (
-        <View style={s.cityDropdown}>
-          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-            {CITIES.map(c => (
-              <TouchableOpacity
-                key={c}
-                style={[s.cityOption, c === city && {backgroundColor: hh.primarySoft}]}
-                onPress={() => selectCity(c)}>
-                <Text style={[s.cityOptionText, c === city && {color: hh.primary, fontFamily: 'Nunito-Bold'}]}>
-                  {c}
-                </Text>
-                {c === city && <AntDesign name="check" size={14} color={hh.primary} />}
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
 
       {/* Info banner */}
       <View style={s.infoBanner}>
@@ -223,8 +202,7 @@ export default function FindBrokerScreen({navigation, route}) {
           ) : (
             <>
               <Text style={s.countText}>
-                {filtered.length} licensed broker{filtered.length !== 1 ? 's' : ''} found
-                {search ? ` matching "${search}"` : ` · showing all available`}
+                {filtered.length} licensed broker{filtered.length !== 1 ? 's' : ''} in {city}
               </Text>
               {filtered.map((broker, i) => (
                 <BrokerCard
@@ -353,7 +331,7 @@ const s = StyleSheet.create({
 
   cityDropdown: {
     backgroundColor: hh.card, marginHorizontal: 14, borderRadius: 14,
-    borderWidth: 1, borderColor: hh.line, maxHeight: 320,
+    borderWidth: 1, borderColor: hh.line, maxHeight: 200,
     elevation: 6, zIndex: 99,
   },
   cityOption: {

@@ -15,7 +15,14 @@ import {scale} from 'react-native-size-matters';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {getBrokerWorkers, registerWorker} from '../../../services/BrokerApiService';
+import {getBrokerWorkers} from '../../../services/BrokerApiService';
+
+const getDisplayName = (w = {}) => {
+  const firstLast = [w.first_name, w.last_name].filter(Boolean).join(' ').trim();
+  return (
+    w.full_name || w.profile_name || w.profileName || w.name || firstLast || w.party_id || 'Worker'
+  );
+};
 
 const TIER_COLORS = {
   gold:      '#FFD700',
@@ -69,7 +76,34 @@ export default function MyWorkers({navigation}) {
 
   return (
     <View style={{flex: 1, backgroundColor: color.white}}>
-      <TransparentNav back backLabel="My Workers" />
+      <TransparentNav back={false} title="My Workers" />
+
+      {/* Workflow steps banner */}
+      <View style={styles.workflowBanner}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {[
+            {n:'1', label:'Register',   icon:'account-plus-outline',   color:'#3680E1'},
+            {n:'2', label:'References', icon:'account-multiple-check', color:'#9C27B0'},
+            {n:'3', label:'Training',   icon:'school-outline',         color:'#FF7043'},
+            {n:'4', label:'Trust Score',icon:'shield-star-outline',    color:'#FF9800'},
+            {n:'5', label:'Assign',     icon:'home-search-outline',    color:'#4CAF50'},
+          ].map((step, i, arr) => (
+            <View key={i} style={{flexDirection:'row', alignItems:'center'}}>
+              <TouchableOpacity
+                style={styles.stepItem}
+                onPress={() => {
+                  if (step.n === '1') navigation.navigate('register-domestic-worker');
+                }}>
+                <View style={[styles.stepDot, {backgroundColor: step.color}]}>
+                  <MaterialCommunityIcons name={step.icon} size={14} color="#fff"/>
+                </View>
+                <Text style={styles.stepLabel}>{step.label}</Text>
+              </TouchableOpacity>
+              {i < arr.length - 1 && <View style={styles.stepLine}/>}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
 
       {/* Tab toggle */}
       <View style={styles.tabRow}>
@@ -123,40 +157,45 @@ export default function MyWorkers({navigation}) {
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{padding: scale(14), gap: 12}}
+            contentContainerStyle={{padding: scale(14), gap: 12, paddingBottom: 80}}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]} />
             }>
-            {currentList.map((w, i) => (
-              <WorkerCard
-                key={w._id || w.party_id || i}
-                worker={w}
-                onPress={() => navigation.navigate('worker-profile', {
-                  worker: w,
-                })}
-                onVerify={() => navigation.navigate('worker-verification', {
-                  candidateId: w.party_id || w._id,
-                  candidateName: w.full_name,
-                })}
-                onTrustScore={() => navigation.navigate('trust-score', {
-                  candidateId: w.party_id || w._id,
-                  candidateName: w.full_name,
-                })}
-                onReferences={() => navigation.navigate('references', {
-                  candidateId: w.party_id || w._id,
-                  candidateName: w.full_name,
-                })}
-                onAssign={() => navigation.navigate('household-requests-broker')}
-              />
-            ))}
+            {currentList.map((w, i) => {
+              const displayName = getDisplayName(w);
+              return (
+                <WorkerCard
+                  key={w._id || w.party_id || i}
+                  worker={w}
+                  onPress={() => navigation.navigate('worker-profile', {worker: w})}
+                  onTrustScore={() => navigation.navigate('trust-score', {
+                    candidateId: w.party_id || w._id,
+                    candidateName: displayName,
+                  })}
+                  onReferences={() => navigation.navigate('references', {
+                    candidateId: w.party_id || w._id,
+                    candidateName: displayName,
+                  })}
+                  onAssign={() => navigation.navigate('assign-worker', {worker: w})}
+                />
+              );
+            })}
             <View style={{height: 20}} />
           </ScrollView>
         )}
+
+      {/* FAB — always visible to register new worker */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => navigation.navigate('register-domestic-worker')}>
+        <MaterialCommunityIcons name="plus" size={24} color="#fff"/>
+        <Text style={styles.fabText}>Register Worker</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
-function WorkerCard({worker: w, onPress, onVerify, onTrustScore, onReferences, onAssign}) {
+function WorkerCard({worker: w, onPress, onTrustScore, onReferences, onAssign}) {
   const tier = (w.trust_tier || 'probation').toLowerCase();
   const tierColor = TIER_COLORS[tier] || color.outline;
   const tierBg    = TIER_BG[tier]    || '#F5F5F5';
@@ -174,7 +213,7 @@ function WorkerCard({worker: w, onPress, onVerify, onTrustScore, onReferences, o
 
         <View style={{flex: 1, marginLeft: 10}}>
           <Text style={styles.workerName}>
-            {w.full_name || w.name || 'Domestic Worker'}
+            {getDisplayName(w)}
           </Text>
           <Text style={styles.workerSub}>
             📍 {w.preferred_location || w.region || 'Location not set'}
@@ -226,15 +265,11 @@ function WorkerCard({worker: w, onPress, onVerify, onTrustScore, onReferences, o
         />
       </View>
 
-      {/* Actions */}
+      {/* Actions — no separate Verify button; verification happens at registration */}
       <View style={styles.actionRow}>
-        <TouchableOpacity style={styles.actionBtn} onPress={onVerify}>
-          <MaterialCommunityIcons name="shield-check-outline" size={14} color={color.primary} />
-          <Text style={styles.actionText}>Verify</Text>
-        </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={onTrustScore}>
           <MaterialCommunityIcons name="star-circle-outline" size={14} color="#FF9800" />
-          <Text style={[styles.actionText, {color: '#FF9800'}]}>Trust</Text>
+          <Text style={[styles.actionText, {color: '#FF9800'}]}>Trust Score</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={onReferences}>
           <MaterialCommunityIcons name="account-multiple-check" size={14} color="#9C27B0" />
@@ -273,6 +308,31 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: color.light_primary,
   },
+  workflowBanner: {
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderColor: color.light_primary,
+  },
+  stepItem: {alignItems: 'center', width: 60},
+  stepDot: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 3,
+  },
+  stepLabel: {
+    fontSize: scale(8), fontFamily: 'Kanit-Regular',
+    color: color.textGray, textAlign: 'center',
+  },
+  stepLine: {width: 14, height: 2, backgroundColor: color.outline, marginBottom: 14, marginHorizontal: 2},
+  fab: {
+    position: 'absolute', bottom: 16, right: 16,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: color.primary, borderRadius: 28,
+    paddingHorizontal: 18, paddingVertical: 13,
+    elevation: 6, gap: 6,
+  },
+  fabText: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(13)},
   tabBtn: {
     flex: 1,
     flexDirection: 'row',

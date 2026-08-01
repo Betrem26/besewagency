@@ -45,9 +45,11 @@ const TopNavigationBar = ({
     }
   };
 
-  const bgColor     = Background ?? (employee ? '#FFFFFF' : color.primary);
-  const iconColor   = employee ? color.primary : '#FFFFFF';
-  const textColor   = employee ? color.textBlack : '#FFFFFF';
+  // Use darker navy header for brokers to match household web UI
+  const isBroker = accountType === 'broker';
+  const bgColor     = Background ?? (employee ? '#FFFFFF' : (isBroker ? color.blue_black : color.primary));
+  const iconColor   = employee ? color.primary : (isBroker ? '#FFFFFF' : '#FFFFFF');
+  const textColor   = employee ? color.textBlack : (isBroker ? '#FFFFFF' : '#FFFFFF');
 
   // Display name: prefer profile_name, then agency_name
   const displayName =

@@ -14,7 +14,6 @@ import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobReque
 import {PartyContext} from '../../Hooks/useContext/PartyContext';
 import {getCommissionStats, checkServiceHealth} from '../../services/BrokerApiService';
 import {COMMISSION_URL, JOB_URL} from '../../config/api';
-
 const QUICK_ACTIONS = [
   {label:'My Workers',     icon:'account-group-outline',    color:'#3680E1', bg:'#E3F2FD', route:'my-domestic-workers', note:'Roster & verification'},
   {label:'Salary Tracker', icon:'cash-multiple',            color:'#00897B', bg:'#E0F2F1', route:'salary-tracker',      note:'Track payments'},
@@ -32,13 +31,15 @@ export default function BrokerDashboard({navigation}) {
   const brokerId = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || 'broker_demo';
   const brokerName = partyProfile?.name || partyProfile?.agencyName ||
                      userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || 'Broker';
-  const openReqs        = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
-  const myOpenReqs      = availableRequests.filter(r =>
+  const isMine = (r) => String(r.agency_id ?? '') === String(brokerId) && brokerId !== '';
+  const openReqs         = availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING).length;
+  const myOpenReqs       = availableRequests.filter(r =>
     r.status === REQUEST_STATUS.PENDING && (!r.agency_id || r.agency_id === brokerId)
   ).length;
-  const claimedReqs     = availableRequests.filter(r => r.agency_id === brokerId && r.status === REQUEST_STATUS.ASSIGNED).length;
-  const pendingProposals= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status)).length;
-  const activePlacements= availableRequests.filter(r => r.agency_id === brokerId && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
+  const claimedReqs      = availableRequests.filter(r => isMine(r) && r.status === REQUEST_STATUS.ASSIGNED).length;
+  const pendingProposals = availableRequests.filter(r => isMine(r) && r.status === REQUEST_STATUS.PROPOSAL_SENT).length;
+  const acceptedProposals= availableRequests.filter(r => isMine(r) && r.status === REQUEST_STATUS.MATCH_ACCEPTED).length;
+  const activePlacements = availableRequests.filter(r => isMine(r) && [REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.ACTIVE].includes(r.status)).length;
 
   const loadData = async () => {
     // 1. Real requests from job-service
@@ -80,21 +81,33 @@ export default function BrokerDashboard({navigation}) {
         {/* Welcome */}
         <View style={styles.banner}>
           <View style={{flex:1}}>
-            <Text style={[textStyles.text_regular_gray,{fontSize:scale(12)}]}>Welcome,</Text>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(20),color:color.primary}]}>{brokerName}</Text>
+            <Text style={[textStyles.text_regular,{fontSize:scale(12),color:color.textGray}]}>Welcome,</Text>
+            <Text style={[textStyles.text_Bold,{fontSize:scale(20),color:color.textBlack}]}>{brokerName}</Text>
             <View style={styles.licBadge}>
               <MaterialCommunityIcons name="shield-check-outline" size={13} color={color.green}/>
-              <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),marginLeft:4}]}>
+              <Text style={[textStyles.text_regular,{fontSize:scale(11),marginLeft:4,color:color.textGray}]}> 
                 Licensed Domestic Worker Broker
               </Text>
             </View>
           </View>
-          <View style={styles.bannerIcon}>
-            <MaterialCommunityIcons name="briefcase-account" size={38} color={color.primary}/>
+          <View style={[styles.bannerIcon, {backgroundColor: '#112244'}]}>
+            <MaterialCommunityIcons name="briefcase-account" size={38} color={'#FFFFFF'}/>
           </View>
         </View>
 
-        {/* New request alert — only show when we have real data from server */}
+        {/* Proposal accepted alert — highest priority notification */}
+        {acceptedProposals > 0 && (
+          <TouchableOpacity style={[styles.alertBanner, {backgroundColor:'#7C3AED'}]}
+            onPress={() => navigation.navigate('broker-requests', {initialTab: 'accepted'})}>
+            <MaterialCommunityIcons name="handshake" size={22} color={color.white}/>
+            <Text style={[textStyles.text_Bold,{color:color.white,fontSize:scale(14),flex:1,marginLeft:10}]}>
+              🎉 {acceptedProposals} proposal{acceptedProposals>1?'s':''} accepted — create contract now!
+            </Text>
+            <AntDesign name="arrowright" size={18} color={color.white}/>
+          </TouchableOpacity>
+        )}
+
+        {/* New request alert */}
         {myOpenReqs > 0 && (
           <TouchableOpacity style={styles.alertBanner}
             onPress={() => navigation.navigate('broker-requests')}>
@@ -116,10 +129,11 @@ export default function BrokerDashboard({navigation}) {
           </View>
           <View style={styles.pipelineFlow}>
             {[
-              {label:'Open',     val:myOpenReqs,       color:'#9E9E9E', bg:'#F5F5F5',     icon:'clock-outline'},
-              {label:'Claimed',  val:claimedReqs,      color:'#FF9800', bg:'#FFF3E0',     icon:'briefcase-check-outline'},
-              {label:'Proposal', val:pendingProposals, color:'#3680E1', bg:'#E3F2FD',     icon:'send-check-outline'},
-              {label:'Active',   val:activePlacements, color:color.green, bg:color.light_green, icon:'check-circle-outline'},
+              {label:'Open',     val:myOpenReqs,        color:'#9E9E9E', bg:'#F5F5F5',     icon:'clock-outline'},
+              {label:'Claimed',  val:claimedReqs,       color:'#FF9800', bg:'#FFF3E0',     icon:'briefcase-check-outline'},
+              {label:'Proposal', val:pendingProposals,  color:'#3680E1', bg:'#E3F2FD',     icon:'send-check-outline'},
+              {label:'Accepted', val:acceptedProposals, color:'#7C3AED', bg:'#F3E5F5',     icon:'handshake-outline'},
+              {label:'Active',   val:activePlacements,  color:color.green, bg:color.light_green, icon:'check-circle-outline'},
             ].map((stage, i, arr) => (
               <React.Fragment key={stage.label}>
                 <TouchableOpacity
@@ -137,15 +151,12 @@ export default function BrokerDashboard({navigation}) {
           </View>
         </View>
 
-        {/* Service status — only show if a service is down */}
-        {(servicesUp.job === false || servicesUp.commission === false) && (
+        {/* Service status — only show job-service warnings (commission health is internal) */}
+        {servicesUp.job === false && (
           <View style={styles.serviceWarn}>
             <MaterialCommunityIcons name="server-off" size={14} color="#FF9800"/>
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),marginLeft:6,flex:1}]}>
-              {[
-                servicesUp.job === false && 'Job service (port 1203)',
-                servicesUp.commission === false && 'Commission service (port 1207)',
-              ].filter(Boolean).join(', ')} not reachable — showing cached data
+              Job service (port 1203) not reachable — showing cached data
             </Text>
           </View>
         )}
@@ -154,12 +165,21 @@ export default function BrokerDashboard({navigation}) {
         <View style={styles.commCard}>
           <MaterialCommunityIcons name="cash-multiple" size={22} color={color.green}/>
           <View style={{flex:1,marginLeft:12}}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(15),color:color.green}]}>
-              {commissionMonth.toLocaleString()} ETB
-            </Text>
-            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-              Total commissions earned · 10% per first-month placement
-            </Text>
+            {Number(commissionMonth) > 0 ? (
+              <>
+                <Text style={[textStyles.text_Bold,{fontSize:scale(15),color:color.green}]}>
+                  {commissionMonth.toLocaleString()} ETB
+                </Text>
+                <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
+                  Total commissions earned · 10% per first-month placement
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[textStyles.text_Bold,{fontSize:scale(15),color:color.green}]}>—</Text>
+                <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>No commissions yet</Text>
+              </>
+            )}
           </View>
           <TouchableOpacity onPress={()=>navigation.navigate('broker-commissions')}>
             <AntDesign name="arrowright" size={18} color={color.primary}/>

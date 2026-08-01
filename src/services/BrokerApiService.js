@@ -35,15 +35,10 @@ const saveWorkerLocally = async (worker) => {
   } catch (_) {}
 };
 
-const getLocalWorkers = async (brokerPartyId) => {
+const getLocalWorkers = async () => {
   try {
     const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
-    const all = raw ? JSON.parse(raw) : [];
-    // If brokerPartyId supplied, filter to only this broker's workers
-    if (brokerPartyId) {
-      return all.filter(w => w.broker_party_id === brokerPartyId || w._brokerId === brokerPartyId);
-    }
-    return all;
+    return raw ? JSON.parse(raw) : [];
   } catch (_) { return []; }
 };
 
@@ -69,65 +64,6 @@ const parseResponse = async (res) => {
     throw new Error(msg);
   }
   return data;
-};
-
-const normalizeLocationValue = (value = '') => {
-  if (!value) return '';
-  const compact = String(value)
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-
-  const aliases = {
-    'addisababa': 'addis ababa',
-    'diredawa': 'dire dawa',
-    'bahirdar': 'bahir dar',
-    'bahirdarr': 'bahir dar',
-    'hawasa': 'hawassa',
-    'hawwasa': 'hawassa',
-    'mekele': 'mekelle',
-    'debreberhan': 'debre berhan',
-    // Region aliases — map region to main city
-    'amhara': 'amhara',
-    'oromia': 'oromia',
-    'snnpr': 'snnpr',
-    'tigray': 'tigray',
-    'somali': 'somali',
-    'afar': 'afar',
-    'harari': 'harari',
-    'gambela': 'gambela',
-    'sidama': 'sidama',
-  };
-
-  return aliases[compact.replace(/\s/g,'')] || aliases[compact] || compact;
-};
-
-const getBrokerLocationCandidates = (broker = {}) => [
-  broker.city,
-  broker.region,
-  broker.location,
-  broker.location_summary,
-  broker.subcity,
-  broker.address,
-  broker.town,
-  broker.zone,
-  broker.woreda,
-  broker.province,
-  broker.work_location,
-  // Also check party profile fields
-  broker.name,       // some brokers put city in agency name
-].filter(Boolean);
-
-const matchesLocation = (selectedCity = '', broker = {}) => {
-  const target = normalizeLocationValue(selectedCity);
-  if (!target) return true;
-
-  return getBrokerLocationCandidates(broker).some(candidate => {
-    const normalizedCandidate = normalizeLocationValue(candidate);
-    return normalizedCandidate.includes(target) || target.includes(normalizedCandidate);
-  });
 };
 
 // ── Worker Requests (job-service) ─────────────────────────────────────────────
@@ -303,34 +239,16 @@ export const deleteAssignment = async (id) => {
 
 /**
  * Broker: get their available domestic-worker roster.
- * Tries staging party-service first (JWT-scoped — server returns only this broker's workers).
- * Falls back to AsyncStorage local cache filtered by broker_party_id.
+ * Tries local party-service first, falls back to AsyncStorage.
  */
 export const getBrokerWorkers = async () => {
   const h = await headers();
-  // Get broker's party_id to scope local fallback
-  const token = await getToken();
-  let brokerPartyId = null;
-  if (token) {
-    try {
-      // Decode JWT payload to get sub (party_id) without a library
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      brokerPartyId = payload.sub || payload.party_id || payload.id;
-    } catch (_) {}
-  }
-
   try {
-    // /domestic-workers/search filters by authenticated broker's JWT — only returns own workers
-    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers/search`, {headers: h});
-    if (res.ok) {
-      const data = await parseResponse(res);
-      const list = Array.isArray(data) ? data : data?.data || data?.workers || [];
-      return list;
-    }
+    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers`, {headers: h});
+    if (res.ok) return parseResponse(res);
   } catch (_) {}
-
-  // Fallback: locally stored workers — scoped to this broker's party_id
-  return getLocalWorkers(brokerPartyId);
+  // Fallback: locally stored workers
+  return getLocalWorkers();
 };
 
 /**
@@ -354,6 +272,9 @@ export const registerDomesticWorker = async (dto) => {
     salary_expectation:  dto.salary_expectation,
     salary_currency:     dto.salary_currency || 'ETB',
     accepts_live_in:     dto.accepts_live_in,
+    working_days:        dto.working_days,
+    available_hours:     dto.available_hours,
+    schedule:            dto.schedule,
     broker_party_id:     dto.broker_party_id,
   };
   Object.keys(servicePayload).forEach(k => {
@@ -483,54 +404,6 @@ export const calculateCommission = async (dto) => {
   return parseResponse(res);
 };
 
-/**
- * Create a commission order after successful placement
- * POST /commission/orders
- * Called when household accepts broker's proposal
- *
- * @param {object} dto
- *   amount          — commission amount in ETB
- *   currency        — 'ETB'
- *   description     — e.g. "Broker commission for Tigist Bekele placement"
- *   order_type      — 'commission'
- *   customer_info   — {name, email, phone} of the household
- *   payment_details — {payment_method: 'telebirr'|'cbe_birr'|'bank_transfer'}
- */
-export const createCommissionOrder = async (dto) => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/commission/orders`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(dto),
-  });
-  return parseResponse(res);
-};
-
-/**
- * Initiate payment for commission (household pays broker)
- * POST /payments/initiate
- * Returns {paymentId, paymentUrl, checkoutUrl} — open checkoutUrl in browser
- */
-export const initiateCommissionPayment = async (dto) => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/payments/initiate`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(dto),
-  });
-  return parseResponse(res);
-};
-
-/**
- * Get payment status
- * GET /payments/:paymentId/status
- */
-export const getPaymentStatus = async (paymentId) => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/payments/${encodeURIComponent(paymentId)}/status`, {headers: h});
-  return parseResponse(res);
-};
-
 // ── Service health checks ─────────────────────────────────────────────────────
 
 /**
@@ -557,32 +430,132 @@ export const checkAllServices = async () => {
 };
 
 /**
- * Search brokers by city/location
- * Uses party-service GET /party-profiles/find-by-parytype/agency
- * Brokers register as party_type 'agency' (id:2) on the platform
+ * Register broker in party-service — TWO STEPS:
+ * 1. POST /party-profiles/simple-registration with party_type.id: 3 (BROKER, not 2=Agency)
+ * 2. POST /brokers → registers broker service profile with service areas
+ *
+ * CRITICAL: party_type.id MUST be 3 (BROKER) so broker appears in household directory.
+ * id:2 = corporate agency — do NOT use for individual licensed brokers.
  */
-export const searchBrokers = async (city = '') => {
+export const registerBrokerProfile = async ({
+  name, phone_number, email,
+  region, subcity, woreda,
+  commission_rate, license_number,
+}) => {
+  const h = await headers();
+
+  // Step 1 — Party profile with broker type
+  const partyRes = await fetch(`${LOCAL_PARTY_URL}/party-profiles/simple-registration`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({
+      name:         name.trim(),
+      ...(phone_number ? {phone_number: phone_number.trim()} : {}),
+      ...(email        ? {email: email.trim().toLowerCase()}  : {}),
+      party_type:   {id: 3, name: 'broker'},  // id:3 = BROKER
+      entity_type:  'BROKER',
+      country:      'Ethiopia',
+      ...(region   ? {region}   : {}),
+      ...(subcity  ? {subcity}  : {}),
+      ...(woreda   ? {woreda}   : {}),
+      specialized_in: 'Domestic Worker Placement',
+      verification_status: 'VERIFIED',
+      created_by:   '_self',
+    }),
+  });
+  const partyData = await parseResponse(partyRes);
+  const partyId = partyData?.party_id || partyData?._id;
+  if (!partyId) throw new Error('Could not create broker party profile');
+
+  // Step 2 — Register as broker (best-effort — party profile already created)
+  fetch(`${LOCAL_PARTY_URL}/brokers`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({
+      party_id:                    partyId,
+      company_id:                  partyId,  // fallback until company is set up
+      commission_rate:             commission_rate || 10,
+      commission_first_month_only: true,
+      service_areas:               [region, subcity].filter(Boolean),
+      max_workers_capacity:        50,
+    }),
+  }).catch(() => {});
+
+  return {party_id: partyId, ...partyData};
+};
+
+/**
+ * Register a party profile for a domestic worker (worker gets their own party_id).
+ * Uses individual type (id:1) — worker is a person, not a broker or agency.
+ */
+export const registerWorkerPartyProfile = async ({name, phone_number, id_number, id_type}) => {
+  const h = await headers();
+  const body = {
+    name:         name.trim(),
+    party_type:   {id: 1, name: 'Individual'},
+    country:      'Ethiopia',
+    ...(phone_number ? {phone_number: phone_number.trim()} : {}),
+    ...(id_number    ? {id_number: id_number.trim()}       : {}),
+    ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
+  };
+  const res = await fetch(`${LOCAL_PARTY_URL}/party-profiles/simple-registration`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(body),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Search brokers for household directory.
+ * Uses GET /brokers/search — returns only party_type=3 (BROKER) profiles.
+ * Falls back to /party-profiles/find-by-parytype/3 if brokers/search unavailable.
+ */
+export const searchBrokers = async (location = '') => {
   const h = await headers();
   try {
-    // Brokers have party_type = 'agency' (id:2) on the platform
+    // Primary: /brokers/search (returns verified brokers)
+    const params = new URLSearchParams();
+    if (location) params.append('location', location);
+    params.append('is_verified', 'true');
+    const query = params.toString() ? `?${params.toString()}` : '';
+
+    const res = await fetch(`${LOCAL_PARTY_URL}/brokers/search${query}`, {headers: h});
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data) ? data : data?.data || data?.brokers || [];
+      if (list.length > 0) return list;
+    }
+  } catch (_) {}
+
+  // Fallback: /party-profiles/find-by-party-type/3 (broker type)
+  try {
     const res = await fetch(
-      `${PARTY_URL}/party-profiles/find-by-parytype/agency`,
+      `${LOCAL_PARTY_URL}/party-profiles/find-by-party-type/3`,
       {headers: h},
     );
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data) ? data : data?.data || data?.profiles || [];
+      if (location) {
+        const loc = location.toLowerCase();
+        const filtered = list.filter(b =>
+          (b.region||'').toLowerCase().includes(loc) ||
+          (b.subcity||'').toLowerCase().includes(loc) ||
+          (b.city||'').toLowerCase().includes(loc),
+        );
+        return filtered.length > 0 ? filtered : list;
+      }
+      return list;
+    }
+  } catch (_) {}
+
+  // Last fallback: old agency endpoint
+  try {
+    const res = await fetch(`${PARTY_URL}/party-profiles/find-by-parytype/agency`, {headers: h});
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json().catch(() => ({}));
-    const list = Array.isArray(data) ? data : data?.data || data?.profiles || [];
-
-    // Return all agency profiles without filtering by app_role
-    // party profiles don't store app_role — all agency types show as brokers to household
-    const pool = list;
-
-    // Filter by city/location if provided — return all if no match found
-    if (city) {
-      const filtered = pool.filter(b => matchesLocation(city, b));
-      return filtered.length > 0 ? filtered : pool;
-    }
-    return pool;
+    return Array.isArray(data) ? data : data?.data || [];
   } catch (e) {
     throw new Error('Could not load brokers. ' + (e?.message || ''));
   }

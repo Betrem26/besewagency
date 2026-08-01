@@ -7,15 +7,13 @@ import BrokerRequestFeed     from '../../../../screens/broker/BrokerRequestFeed'
 import BrokerProfile         from '../../../../screens/broker/BrokerProfile';
 
 // Domestic worker management (broker side)
-import HouseholdRequests      from '../../../../screens/agent/household/HouseholdRequests';
 import MyWorkers              from '../../../../screens/agent/household/MyWorkers';
 import AssignWorker           from '../../../../screens/agent/household/AssignWorker';
 import RegisterDomesticWorker from '../../../../screens/agent/household/RegisterDomesticWorker';
 import WorkerProfile         from '../../../../screens/agent/household/WorkerProfile';
 import EditWorkerScreen      from '../../../../screens/agent/household/EditWorkerScreen';
 
-// Incoming requests (teammate's screen — full proposal flow)
-import IncomingJobRequests    from '../../../../screens/agent/requests/IncomingJobRequests';
+// Incoming requests — broker sees these from BrokerRequestFeed
 
 // Worker roster
 import Candidates    from '../../../../screens/agent/candidates/Candidates';
@@ -26,8 +24,6 @@ import Commisions    from '../../../../screens/agent/commisions/Commisions';
 import TrustScoreDashboard   from '../../../../screens/agent/trustScore/TrustScoreDashboard';
 import WorkerVerification    from '../../../../screens/agent/verification/WorkerVerification';
 import ReferenceSystem       from '../../../../screens/agent/references/ReferenceSystem';
-import HouseholdRatingScreen from '../../../../screens/agent/feedback/HouseholdRatingScreen';
-import WorkerRatingScreen    from '../../../../screens/agent/feedback/WorkerRatingScreen';
 import FeedbackHistoryScreen from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
 
 // Contracts, salary, disputes, training
@@ -51,8 +47,7 @@ export default function BrokerHomeStack() {
 
       {/* ── Household placement requests ── */}
       <Stack.Screen name="broker-requests"         component={BrokerRequestFeed}/>
-      <Stack.Screen name="household-requests"      component={IncomingJobRequests}/>
-      <Stack.Screen name="household-requests-broker" component={HouseholdRequests}/>
+      <Stack.Screen name="household-requests-broker" component={BrokerRequestFeed}/>
 
       {/* ── Domestic worker roster ── */}
       <Stack.Screen name="broker-candidates"       component={Candidates}/>
@@ -72,9 +67,7 @@ export default function BrokerHomeStack() {
       <Stack.Screen name="health-verification"  component={WorkerVerification}/>
       <Stack.Screen name="references"           component={ReferenceSystem}/>
 
-      {/* ── Feedback & ratings ── */}
-      <Stack.Screen name="household-rating"     component={HouseholdRatingScreen}/>
-      <Stack.Screen name="worker-rating"        component={WorkerRatingScreen}/>
+      {/* ── Feedback & ratings (handled in HouseholdStack / AgentStack) ── */}
       <Stack.Screen name="feedback-history"     component={FeedbackHistoryScreen}/>
 
       {/* ── Contracts, salary, disputes, training ── */}

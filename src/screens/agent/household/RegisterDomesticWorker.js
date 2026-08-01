@@ -21,7 +21,10 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
-import {registerDomesticWorker} from '../../../services/BrokerApiService';
+import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
+import {WORKING_DAYS} from '../../../Hooks/useContext/JobRequestContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile} from '../../../services/BrokerApiService';
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
 const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','gardening','driving','security'];
@@ -31,6 +34,78 @@ const REGIONS       = ['Addis Ababa','Amhara','Oromia','Tigray','SNNPR','Somali'
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
 const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
+
+const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const TIME_SLOTS   = [
+  {id:'morning',   label:'Morning',   sub:'1:00–6:00 (Eth) / 7 AM–12 PM'},
+  {id:'afternoon', label:'Afternoon', sub:'7:00–12:00 (Eth) / 1 PM–6 PM'},
+  {id:'evening',   label:'Evening',   sub:'12:00–4:00 (Eth) / 6 PM–10 PM'},
+  {id:'full_day',  label:'Full Day',  sub:'1:00–12:00 (Eth) / 7 AM–6 PM'},
+];
+
+// ─── SchedulePicker — shown only for part-time workers ─────────────────────
+function SchedulePicker({availableDays, availableSlots, onDaysChange, onSlotsChange}) {
+  return (
+    <View style={s.fieldWrap}>
+      <Text style={s.label}>Available Days *</Text>
+      <Text style={{fontSize: scale(10), color: '#6B7280', fontFamily: 'Kanit-Regular', marginBottom: 6}}>
+        Select all days this worker is available
+      </Text>
+      <View style={s.chipRow}>
+        {DAYS_OF_WEEK.map(d => {
+          const on = availableDays.includes(d);
+          return (
+            <TouchableOpacity
+              key={d}
+              style={[s.dayChip, on && s.dayChipOn]}
+              onPress={() => onDaysChange(
+                on ? availableDays.filter(x => x !== d) : [...availableDays, d],
+              )}>
+              <Text style={[{fontSize: scale(11), fontFamily: 'Nunito-Bold', color: on ? '#fff' : '#374151'}]}>
+                {d}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={[s.label, {marginTop: 12}]}>Working Hours *</Text>
+      <Text style={{fontSize: scale(10), color: '#6B7280', fontFamily: 'Kanit-Regular', marginBottom: 6}}>
+        Select available time slots (can work multiple slots on same day)
+      </Text>
+      {TIME_SLOTS.map(slot => {
+        const on = availableSlots.includes(slot.id);
+        return (
+          <TouchableOpacity
+            key={slot.id}
+            style={[s.slotRow, on && s.slotRowOn]}
+            onPress={() => onSlotsChange(
+              on ? availableSlots.filter(x => x !== slot.id) : [...availableSlots, slot.id],
+            )}>
+            <View style={{flex: 1}}>
+              <Text style={{fontSize: scale(13), fontFamily: 'Nunito-Bold', color: on ? '#fff' : '#111827'}}>
+                {slot.label}
+              </Text>
+              <Text style={{fontSize: scale(11), fontFamily: 'Kanit-Regular', color: on ? 'rgba(255,255,255,0.8)' : '#6B7280'}}>
+                {slot.sub}
+              </Text>
+            </View>
+            <View style={[s.slotCheck, on && s.slotCheckOn]}>
+              {on && <AntDesign name="check" size={12} color="#fff"/>}
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+
+      <View style={s.partTimeNote}>
+        <MaterialCommunityIcons name="information-outline" size={14} color="#3730A3"/>
+        <Text style={{fontSize: scale(10), color: '#3730A3', fontFamily: 'Kanit-Regular', flex: 1, marginLeft: 6}}>
+          Part-time workers can serve multiple households on different days/times. Ensure no schedule conflicts before assigning.
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 // ─── Field ─────────────────────────────────────────────────────────────────
 // Defined outside so it is never re-created between renders
@@ -139,6 +214,71 @@ function DateField({label, value, onChange}) {
 }
 
 
+function MultiSelectDropdown({label, options, selected = [], onChange, placeholder}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+
+  const filtered = q.trim()
+    ? options.filter(o => o.toLowerCase().includes(q.trim().toLowerCase()))
+    : options;
+
+  const toggle = useCallback(
+    (opt) => {
+      const next = selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt];
+      onChange(next);
+    },
+    [selected, onChange],
+  );
+
+  return (
+    <View style={s.fieldWrap}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <TouchableOpacity
+        style={[s.inputWrap, {justifyContent: 'space-between', paddingVertical: 12}]}
+        onPress={() => setOpen(prev => !prev)}>
+        <Text style={[s.input, {color: selected && selected.length ? '#111827' : '#9CA3AF'}]}>
+          {selected && selected.length ? selected.join(', ') : (placeholder || 'Select services')}
+        </Text>
+        <MaterialCommunityIcons
+          name={open ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color="#6B7280"
+        />
+      </TouchableOpacity>
+
+      {open && (
+        <View style={s.dropdownList}>
+          <View style={{padding: 8}}>
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder="Search services"
+              placeholderTextColor="#9CA3AF"
+              style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]}
+            />
+          </View>
+          {filtered.map(option => {
+            const active = selected.includes(option);
+            return (
+              <TouchableOpacity
+                key={option}
+                style={[s.dropdownItem, {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}]}
+                onPress={() => toggle(option)}>
+                <Text style={s.dropdownText}>{option}</Text>
+                <MaterialCommunityIcons
+                  name={active ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                  size={20}
+                  color={active ? color.primary : '#9CA3AF'}
+                />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function ChipSelect({label, options, value, onSelect}) {
   return (
     <View style={s.fieldWrap}>
@@ -180,6 +320,37 @@ function MultiChip({label, options, selected, onToggle}) {
   );
 }
 
+function SimpleDropdown({label, options, value, onSelect, placeholder}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const filtered = q.trim() ? options.filter(o => o.toLowerCase().includes(q.trim().toLowerCase())) : options;
+  return (
+    <View style={s.fieldWrap}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <TouchableOpacity
+        style={[s.inputWrap, {justifyContent: 'space-between', paddingVertical: 12}]}
+        onPress={() => setOpen(prev => !prev)}>
+        <Text style={[s.input, {color: value ? '#111827' : '#9CA3AF'}]}>
+          {value || placeholder || 'Select'}
+        </Text>
+        <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color="#6B7280" />
+      </TouchableOpacity>
+      {open && (
+        <View style={s.dropdownList}>
+          <View style={{padding: 8}}>
+            <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor="#9CA3AF" style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]} />
+          </View>
+          {filtered.map(opt => (
+            <TouchableOpacity key={opt} style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
+              <Text style={s.dropdownText}>{opt.charAt(0).toUpperCase() + opt.slice(1)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 // ─── PhotoBox ──────────────────────────────────────────────────────────────
 function PhotoBox({label, uri, onPick, required}) {
   return (
@@ -207,6 +378,7 @@ function PhotoBox({label, uri, onPick, required}) {
 // ─── Main Component ────────────────────────────────────────────────────────
 export default function RegisterDomesticWorker({navigation}) {
   const {userInfo} = useContext(AuthContext);
+  const {updateScoreData} = useContext(TrustScoreContext);
   const [step, setStep]         = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
@@ -219,11 +391,15 @@ export default function RegisterDomesticWorker({navigation}) {
   const [age, setAge]           = useState('');
 
   // Step 2 — Services
-  const [services, setServices]         = useState([]);
-  const [experience, setExperience]     = useState('');
-  const [languages, setLanguages]       = useState('Amharic');
-  const [employType, setEmployType]     = useState('');
-  const [salaryExpect, setSalaryExpect] = useState('');
+  const [services, setServices]           = useState([]);
+  const [customService, setCustomService] = useState('');
+  const [experience, setExperience]       = useState('');
+  const [languages, setLanguages]         = useState('Amharic');
+  const [employType, setEmployType]       = useState('');
+  const [salaryExpect, setSalaryExpect]   = useState('');
+  // Part-time schedule
+  const [availableDays, setAvailableDays]   = useState([]);
+  const [availableSlots, setAvailableSlots] = useState([]);
 
   // Step 3 — ID
   const [idType, setIdType]     = useState('');
@@ -248,6 +424,25 @@ export default function RegisterDomesticWorker({navigation}) {
     sv => setServices(prev => prev.includes(sv) ? prev.filter(x => x !== sv) : [...prev, sv]),
     [],
   );
+
+
+  const addCustomService = useCallback(() => {
+    const custom = customService.trim();
+    if (!custom) {
+      Alert.alert('Enter a custom service', 'Type a service name and tap Add.');
+      return;
+    }
+    if (services.includes(custom)) {
+      Alert.alert('Already added', `${custom} is already selected.`);
+      return;
+    }
+    setServices(prev => [...prev, custom]);
+    setCustomService('');
+  }, [customService, services]);
+
+  const removeService = useCallback(name => {
+    setServices(prev => prev.filter(s => s !== name));
+  }, []);
 
   const pickImage = useCallback(async setter => {
     try {
@@ -274,8 +469,16 @@ export default function RegisterDomesticWorker({navigation}) {
         Alert.alert('Required', 'Enter preferred location'); return false;
       }
     }
-    if (step === 1 && services.length === 0) {
-      Alert.alert('Required', 'Select at least one service'); return false;
+    if (step === 1) {
+      if (services.length === 0) {
+        Alert.alert('Required', 'Select at least one service'); return false;
+      }
+      if (employType === 'part-time' && availableDays.length === 0) {
+        Alert.alert('Required', 'Select available days for part-time worker'); return false;
+      }
+      if (employType === 'part-time' && availableSlots.length === 0) {
+        Alert.alert('Required', 'Select working hours for part-time worker'); return false;
+      }
     }
     if (step === 2) {
       if (!idType)   { Alert.alert('Required', 'Select ID type'); return false; }
@@ -313,8 +516,58 @@ export default function RegisterDomesticWorker({navigation}) {
         .replace(/[^A-Z0-9-]/g, '-')
         .slice(0, 20);
 
+      // ── Duplicate check — same broker + same full name or same phone ──────
+      const existing = await getBrokerWorkers().catch(() => []);
+      const existingList = Array.isArray(existing) ? existing : existing?.workers || [];
+      const duplicate = existingList.find(w => {
+        const sameName = (w.full_name || w.name || '').toLowerCase().trim() === fullName.toLowerCase().trim();
+        const samePhone = (w.phone_number || '').replace(/\D/g,'') === phone.replace(/\D/g,'');
+        return sameName || samePhone;
+      });
+      if (duplicate) {
+        Alert.alert(
+          'Already Registered',
+          `A worker named "${duplicate.full_name || duplicate.name || fullName}" is already in your roster. Do you want to register again?`,
+          [
+            {text: 'Cancel', style: 'cancel', onPress: () => setIsLoading(false)},
+            {text: 'Register Anyway', style: 'destructive', onPress: () => doSubmit(brokerPartyId, sanitizedBrokerId)},
+          ],
+        );
+        return;
+      }
+
+      await doSubmit(brokerPartyId, sanitizedBrokerId);
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Registration failed. Check your connection and try again.');
+      setIsLoading(false);
+    }
+  };
+
+  const doSubmit = async (brokerPartyId, sanitizedBrokerId) => {
+    try {
+      // Step 1 — Create a PartyProfile for the worker so they get a real party_id with their name
+      let workerPartyId = null;
+      try {
+        const partyResult = await registerWorkerPartyProfile({
+          name:         fullName.trim(),
+          phone_number: phone.trim(),
+          id_number:    idNumber || undefined,
+          id_type:      idType   || undefined,
+        });
+        workerPartyId = partyResult?.party_id || partyResult?._id || partyResult?.data?.party_id;
+      } catch (partyErr) {
+        // If party-service rejects (e.g. duplicate phone), generate a fallback ID
+        // The worker name is stored locally so display still works
+      }
+
+      // Fallback: generate a local ID if party-service didn't return one
+      if (!workerPartyId) {
+        workerPartyId = `DW-${sanitizedBrokerId}-${Date.now().toString(36).toUpperCase()}`;
+      }
+
+      // Step 2 — Register the domestic worker profile linked to that party_id
       const payload = {
-        party_id: `DW-${sanitizedBrokerId}-${Date.now().toString(36).toUpperCase()}`,
+        party_id:            workerPartyId,
         offered_services:    services,
         employment_type:     employType || undefined,
         availability_status: 'available',
@@ -323,14 +576,19 @@ export default function RegisterDomesticWorker({navigation}) {
         salary_expectation:  salaryExpect ? Number(salaryExpect) : undefined,
         salary_currency:     'ETB',
         accepts_live_in:     employType === 'live-in',
+        working_days:        workingDays.length ? workingDays : undefined,
+        available_hours:     availableHours.trim() || undefined,
         special_skills:      [],
-        // extra fields stored in service (non-DTO, kept for app use)
         broker_party_id:     brokerPartyId,
         full_name:           fullName.trim(),
         phone_number:        phone.trim(),
         gender:              gender || 'not_specified',
         age:                 age ? Number(age) : undefined,
         languages:           languages.split(',').map(l => l.trim()).filter(Boolean),
+        // Part-time schedule
+        available_days:      employType === 'part-time' ? availableDays : undefined,
+        available_slots:     employType === 'part-time' ? availableSlots : undefined,
+        multi_household:     employType === 'part-time',  // can serve multiple households
         id_type:             idType,
         id_number:           idNumber,
         date_of_birth:       idDob,
@@ -347,10 +605,62 @@ export default function RegisterDomesticWorker({navigation}) {
 
       await registerDomesticWorker(payload);
 
+      // Update TrustScoreContext with verified flags based on what was collected
+      // This makes the trust score reflect real data immediately
+      const idDone      = !!(idNumber && idFront);
+      const healthDone  = !!(medCertPhoto && tbResult === 'Negative');
+      await updateScoreData(workerPartyId, {
+        national_id_verified:  idDone,
+        address_verified:      !!(idRegion && idWoreda),
+        medical_cert_valid:    !!(medCertPhoto && medStatus === 'Fit for Work'),
+        tb_test_negative:      tbResult === 'Negative',
+        additional_tests_done: false,
+        first_aid_certified:   !!firstAidPhoto,
+        no_disputes:           true,
+        // keep refs/performance at 0 — added separately
+      });
+
+      // Step 3 — Upload ID and health documents to party-service staging
+      // This sets the worker as proposal-ready without a separate "Verify" step
+      const token = await AsyncStorage.getItem('userToken');
+      const uploadHeaders = {
+        Accept: 'application/json',
+        ...(token ? {Authorization: `Bearer ${token}`} : {}),
+      };
+
+      const uploadDoc = async (fileUri, docType, fileName) => {
+        if (!fileUri || !workerPartyId) return;
+        try {
+          const formData = new FormData();
+          formData.append('documentType', docType);
+          formData.append('file', {
+            uri: fileUri,
+            type: 'image/jpeg',
+            name: fileName,
+          });
+          await fetch(
+            `https://stage-party.besewonline.com/parties/${encodeURIComponent(workerPartyId)}/documents`,
+            {method: 'POST', headers: uploadHeaders, body: formData},
+          );
+        } catch (_) {} // best-effort — never block registration
+      };
+
+      // Upload all collected documents in parallel (best-effort)
+      await Promise.allSettled([
+        idFront    && uploadDoc(idFront,      'identity-front',           'id-front.jpg'),
+        idBack     && uploadDoc(idBack,       'identity-back',            'id-back.jpg'),
+        medCertPhoto && uploadDoc(medCertPhoto, 'medical_certificate',    'medical-cert.jpg'),
+        tbPhoto    && uploadDoc(tbPhoto,      'tb_test',                  'tb-test.jpg'),
+        firstAidPhoto && uploadDoc(firstAidPhoto, 'first_aid_certificate','first-aid.jpg'),
+      ].filter(Boolean));
+
       Alert.alert(
-        'Worker Registered',
-        `${fullName} added to your roster with ${services.length} service(s).`,
-        [{text: 'View My Workers', onPress: () => navigation.goBack()}],
+        'Worker Registered ✓',
+        `${fullName} has been added to your roster.\n\nServices: ${services.join(', ')}.\n\nNext: Add references and complete training to increase their trust score.`,
+        [
+          {text: 'View My Workers', onPress: () => navigation.goBack()},
+          {text: 'Add Another', style: 'cancel'},
+        ],
       );
     } catch (e) {
       Alert.alert('Error', e.message || 'Registration failed. Check your connection and try again.');
@@ -417,8 +727,8 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
                 <Field label="Preferred Work Location *" value={location} onChange={setLocation}
                   placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />
-                <ChipSelect label="Gender" options={['female', 'male', 'other']}
-                  value={gender} onSelect={setGender} />
+                <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
+                  value={gender} onSelect={setGender} placeholder="Select gender" />
                 <Field label="Age" value={age} onChange={setAge}
                   placeholder="e.g. 28" keyboardType="number-pad" />
               </>
@@ -428,15 +738,69 @@ export default function RegisterDomesticWorker({navigation}) {
             {step === 1 && (
               <>
                 <Text style={s.title}>Services & Preferences</Text>
-                <Text style={s.sub}>Select all services this worker can offer</Text>
-                <MultiChip label="Services *" options={SERVICES}
-                  selected={services} onToggle={toggleService} />
+                <Text style={s.sub}>Tap all services this worker can offer (select multiple)</Text>
+
+                {/* Services — inline chips, easier to tap than dropdown */}
+                <View style={s.fieldWrap}>
+                  <Text style={s.label}>Services * (tap to select)</Text>
+                  <View style={s.chipRow}>
+                    {SERVICES.map(sv => (
+                      <TouchableOpacity
+                        key={sv}
+                        style={[s.serviceChip, services.includes(sv) && s.serviceChipOn]}
+                        onPress={() => toggleService(sv)}>
+                        <MaterialCommunityIcons
+                          name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                          size={16}
+                          color={services.includes(sv) ? '#fff' : color.primary}
+                        />
+                        <Text style={[s.chipText, services.includes(sv) && {color: '#fff'}]}>
+                          {sv.charAt(0).toUpperCase() + sv.slice(1)}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {services.length > 0 && (
+                    <Text style={{fontSize: scale(11), color: color.green, marginTop: 6, fontFamily: 'Kanit-Regular'}}>
+                      ✓ {services.length} service{services.length > 1 ? 's' : ''} selected
+                    </Text>
+                  )}
+                </View>
+
+                {/* Custom service */}
+                <Field label="Add Custom Service" value={customService} onChange={setCustomService}
+                  placeholder="e.g. pet care" autoCapitalize="words" />
+                <TouchableOpacity style={s.addBtn} onPress={addCustomService}>
+                  <Text style={s.addBtnText}>+ Add Custom Service</Text>
+                </TouchableOpacity>
+                {services.filter(sv => !SERVICES.includes(sv)).length > 0 && (
+                  <View style={s.selectedList}>
+                    {services.filter(sv => !SERVICES.includes(sv)).map(sv => (
+                      <View key={sv} style={s.selectedChip}>
+                        <Text style={s.selectedChipText}>{sv}</Text>
+                        <TouchableOpacity onPress={() => removeService(sv)}>
+                          <AntDesign name="close" size={12} color="#fff" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
                 <Field label="Years of Experience" value={experience} onChange={setExperience}
                   placeholder="e.g. 3" keyboardType="number-pad" />
                 <Field label="Languages (comma separated)" value={languages} onChange={setLanguages}
                   placeholder="Amharic, English" />
-                <ChipSelect label="Preferred Employment Type" options={EMPLOY_TYPES}
-                  value={employType} onSelect={setEmployType} />
+                <SimpleDropdown label="Preferred Employment Type *" options={EMPLOY_TYPES}
+                  value={employType} onSelect={setEmployType} placeholder="Select type" />
+                {/* Part-time schedule — only shown when part-time selected */}
+                {employType === 'part-time' && (
+                  <SchedulePicker
+                    availableDays={availableDays}
+                    availableSlots={availableSlots}
+                    onDaysChange={setAvailableDays}
+                    onSlotsChange={setAvailableSlots}
+                  />
+                )}
                 <Field label="Salary Expectation (ETB/month)" value={salaryExpect}
                   onChange={setSalaryExpect} placeholder="e.g. 3500" keyboardType="number-pad" />
               </>
@@ -500,6 +864,11 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Experience',         `${experience || 0} years`],
                   ['Languages',          languages],
                   ['Employment Type',    employType || '—'],
+                  ...(employType === 'part-time' ? [
+                    ['Available Days',   availableDays.length ? availableDays.join(', ') : '—'],
+                    ['Working Hours',    availableSlots.length ? availableSlots.map(s => TIME_SLOTS.find(t=>t.id===s)?.label||s).join(', ') : '—'],
+                    ['Multi-household',  'Yes — can work for multiple households'],
+                  ] : []),
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
                   ['ID Type',            idType || '—'],
                   ['ID Number',          idNumber || '—'],
@@ -567,6 +936,16 @@ const s = StyleSheet.create({
   chip:        {paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB'},
   chipOn:      {backgroundColor: color.primary, borderColor: color.primary},
   chipText:    {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#374151'},
+  serviceChip:    {flexDirection:'row', alignItems:'center', gap:6, paddingHorizontal:12, paddingVertical:10, borderRadius:10, backgroundColor:'#F0F4FF', borderWidth:1.5, borderColor:color.primary+'40'},
+  serviceChipOn:  {backgroundColor:color.primary, borderColor:color.primary},
+  // Part-time schedule
+  dayChip:     {width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center', backgroundColor:'#F3F4F6', borderWidth:1.5, borderColor:'#E5E7EB'},
+  dayChipOn:   {backgroundColor:color.primary, borderColor:color.primary},
+  slotRow:     {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E5E7EB', borderRadius:12, padding:12, marginBottom:8, backgroundColor:'#F9FAFB'},
+  slotRowOn:   {backgroundColor:color.primary, borderColor:color.primary},
+  slotCheck:   {width:24, height:24, borderRadius:12, borderWidth:2, borderColor:'#CBD5E1', alignItems:'center', justifyContent:'center'},
+  slotCheckOn: {backgroundColor:'rgba(255,255,255,0.3)', borderColor:'#fff'},
+  partTimeNote:{flexDirection:'row', alignItems:'flex-start', backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginTop:10},
   photoRow:    {flexDirection: 'row', gap: 10},
   photoBox:    {flex: 1, height: 110, borderWidth: 1.5, borderColor: color.outline, borderRadius: 10, overflow: 'hidden', borderStyle: 'dashed'},
   photoBoxInner: {flex: 1},
@@ -588,5 +967,13 @@ const s = StyleSheet.create({
   dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
   dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
   dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
+  addBtn:      {backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
+  addBtnText:  {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: '#fff'},
+  selectedList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
+  selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: color.primary},
+  selectedChipText: {fontSize: scale(11), color: '#fff', fontFamily: 'Nunito-Bold'},
+  dropdownList: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 8, maxHeight: 220},
+  dropdownItem: {paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#F3F4F6'},
+  dropdownText: {fontSize: scale(14), color: '#111827', fontFamily: 'Kanit-Regular'},
   dateError:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#F44336', marginTop: 4},
 });

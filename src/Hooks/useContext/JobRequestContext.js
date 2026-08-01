@@ -525,9 +525,8 @@ export const JobRequestProvider = ({children}) => {
     } catch (_) {}
 
     const result = await fetchHouseholdRequestsServer(householdId);
-    if (result.success) {
-      // Normalize party-service /household-requests/mine response
-      const normalized = result.data.map(r => ({
+    if (result.success && Array.isArray(result.data)) {
+      const serverNormalized = result.data.map(r => ({
         id:               r._id || r.id,
         household_id:     r.household_id || householdId,
         job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
@@ -556,10 +555,15 @@ export const JobRequestProvider = ({children}) => {
         proposal:         r.proposal || null,
         interview:        r.interview || null,
       }));
-
       setHouseholdRequests(prev => {
-        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(normalized)).catch(()=>{});
-        return {...prev, [householdId]: normalized};
+        const existingLocal = prev[householdId] || [];
+        const serverIds = new Set(serverNormalized.map(r => r.id));
+        const localOnly = existingLocal.filter(r => !serverIds.has(r.id));
+        const merged = serverNormalized.length > 0
+          ? [...serverNormalized, ...localOnly]
+          : existingLocal;
+        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(merged)).catch(()=>{});
+        return {...prev, [householdId]: merged};
       });
     }
   }, [fetchHouseholdRequestsServer]);
@@ -593,6 +597,7 @@ export const JobRequestProvider = ({children}) => {
         schedule:         r.working_days?.join(', ') || r.schedule,
         accommodation_provided: r.accommodation_provided || false,
         meals_provided:   r.meals_provided || false,
+        notes:            r.notes || r.special_instructions || '',
         required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
         employment_type:  r.arrangement || r.employment_type,
         status:           r.status === 'pending'   ? REQUEST_STATUS.PENDING

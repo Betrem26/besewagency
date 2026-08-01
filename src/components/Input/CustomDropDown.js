@@ -27,14 +27,24 @@ const CustomDropDown = ({
 }) => {
   const [isDroped, setIsDroped] = useState(false);
   const [currentItem, setCurrentItem] = useState(null);
-  
- 
+
+  const getLabel = item => {
+    if (item == null) return '';
+    return typeof item === 'string' ? item : item.name || String(item);
+  };
+
   function handleOnPress(item) {
     setSelected && setSelected(item);
     setCurrentItem(item);
     setIsDroped(false);
   }
   const {translate} = useContext(PreferenceContext);
+
+  const selectedLabel = currentSelected
+    ? translate(getLabel(currentSelected))
+    : currentItem == null
+    ? PlaceHolders
+    : translate(getLabel(currentItem));
  
   return (
     <View>
@@ -107,11 +117,7 @@ const CustomDropDown = ({
                 textTransform: 'capitalize',
               },
             ]}>
-            {currentSelected
-              ? translate(currentSelected.name)
-              : currentItem == null
-              ? PlaceHolders
-              : translate(currentItem.name)}
+            {selectedLabel}
           </Text>
           {/* <Text
             style={[
@@ -176,10 +182,7 @@ const CustomDropDown = ({
                       textStyles.text_regular,
                       {textTransform: 'capitalize'},
                     ]}>
-                    {/* {console.log(item.displayName)} */}
-                    {/* {translate(item.name)} */}
-                    {item.name}
-                    {/* {displayName?item.categoryName:item.name} */}
+                    {getLabel(item)}
                   </Text>
                 </TouchableOpacity>
               );

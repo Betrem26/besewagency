@@ -6,8 +6,8 @@ const COMMISSION_URL = 'https://commission.besewonline.com/api';
 const MATCHING_URL   = 'https://matching.besewonline.com';
 const AGENCY_URL     = 'https://agency.besewonline.com';
 
-// Local party-service — points to staging until production is deployed
-// Once instructor merges MR !22, change to PARTY_URL
+// Using staging party-service for /domestic-workers — production deployment missed this code
+// TODO: Once production party-service has /domestic-workers, change to PARTY_URL
 const LOCAL_PARTY_URL = 'https://stage-party.besewonline.com';
 
 const authHeaders = token => ({
