@@ -238,51 +238,9 @@ export default function SignUp({navigation}) {
       }
 
       // OTP verified — account is now active.
-      // For brokers: now register the party profile (requires active account).
-      if (role?.key === 'broker') {
-        try {
-          // Auto-login to get a token so party-service accepts the request
-          const {loginWithPhone: loginFn} = require('../../Hooks/useContext/AuthContext');
-          // We can't call context functions from require — use the stored password approach.
-          // Instead, we POST /accounts/login directly to get a token without requiring
-          // the user to log in again manually.
-          const pendingRaw = await AsyncStorage.getItem('pendingRegistration');
-          const pending = pendingRaw ? JSON.parse(pendingRaw) : {};
-          const loginRes = await fetch(
-            'https://account.besewonline.com/accounts/login',
-            {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-              body: JSON.stringify({
-                emailOrPhone: phonenumber,
-                password: form.password,
-              }),
-            },
-          );
-          if (loginRes.ok) {
-            const loginData = await loginRes.json();
-            const token = loginData.access_token || loginData.token;
-            if (token) {
-              await AsyncStorage.setItem('userToken', token);
-              // Now register broker party profile with the fresh token
-              const {registerBrokerProfile} = require('../../services/BrokerApiService');
-              const brokerResult = await registerBrokerProfile({
-                name:         form.name.trim(),
-                phone_number: phonenumber,
-                region:       pending.region  || undefined,
-                subcity:      pending.subcity || undefined,
-                woreda:       pending.woreda  || undefined,
-                commission_rate: 10,
-              });
-              if (brokerResult?.party_id) {
-                await AsyncStorage.setItem('pendingBrokerPartyId', brokerResult.party_id);
-              }
-            }
-          }
-        } catch (_) {
-          // Party profile creation failed — not critical, broker can complete profile after login
-        }
-      }
+      // The backend auto-creates the party profile with party_type: {id:3, name:"broker"}
+      // during registration (POST /accounts/create) — no separate party-service call needed.
+      // The broker will appear in GET /party/brokers?type=BROKER automatically.
 
       showOk('Phone verified! You can now sign in with your phone and password.', true);
     } catch {

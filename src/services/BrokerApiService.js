@@ -21,7 +21,9 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
+import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL, MATCHING_URL} from '../config/api';
+
+const LOCAL_PARTY_URL = PARTY_URL; // production party-service
 
 // ── Local worker storage helpers ──────────────────────────────────────────────
 const LOCAL_WORKERS_KEY = 'broker_local_workers';
