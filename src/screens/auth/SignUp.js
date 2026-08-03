@@ -42,7 +42,7 @@ const ROLES = [
   },
 ];
 
-const STEPS = ['Account type', 'Details', 'Security', 'Verify Phone'];
+const STEPS = ['Account type', 'Details', 'Security'];
 
 function Field({
   fieldKey,
@@ -99,14 +99,12 @@ function Field({
 }
 
 export default function SignUp({navigation}) {
-  const {registerWithAPI, sendOTP, verifyOTP} = useContext(AuthContext);
+  const {registerWithAPI} = useContext(AuthContext);
 
   const [step, setStep] = useState(0);
   const [role, setRole] = useState(null);
   const [isLoading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [modal, setModal] = useState({
     visible: false,
     fail: false,
@@ -209,42 +207,14 @@ export default function SignUp({navigation}) {
         }),
       );
 
-      // NOTE: broker party profile is registered AFTER OTP verification (in handleVerifyOtp),
-      // not here — the account must be active (OTP verified) before party-service accepts it.
-
-      // Send OTP to activate account then move to verification step
-      await sendOTP(phonenumber);
-      setOtpSent(true);
-      setStep(3); // OTP step
+      // Account created — OTP verification happens in the profile section after sign-in.
+      // Send user to login now; they'll verify phone from their profile/account screen.
+      showOk(
+        'Account created! Sign in with your phone and password. You can verify your phone from your profile.',
+        true,
+      );
     } catch {
       showErr('Network error. Please check your connection.');
-    }
-    setLoading(false);
-  };
-
-  const handleVerifyOtp = async () => {
-    if (!otp || otp.length < 4) {
-      showErr('Please enter the OTP code sent to your phone.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const phonenumber = fullPhone();
-      const result = await verifyOTP(phonenumber, otp);
-      if (!result.success) {
-        showErr(result.message || 'Invalid OTP. Please try again.');
-        setLoading(false);
-        return;
-      }
-
-      // OTP verified — account is now active.
-      // The backend auto-creates the party profile with party_type: {id:3, name:"broker"}
-      // during registration (POST /accounts/create) — no separate party-service call needed.
-      // The broker will appear in GET /party/brokers?type=BROKER automatically.
-
-      showOk('Phone verified! You can now sign in with your phone and password.', true);
-    } catch {
-      showErr('Network error. Please try again.');
     }
     setLoading(false);
   };

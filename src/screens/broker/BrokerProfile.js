@@ -80,6 +80,27 @@ export default function BrokerProfile({navigation}) {
         contentContainerStyle={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]}/>}>
 
+        {/* ── Phone Verification Banner (pending_otp) ── */}
+        {status === 'pending_otp' && (
+          <TouchableOpacity
+            style={s.verifyBanner}
+            onPress={() => navigation.navigate('verify-phone')}
+            activeOpacity={0.85}>
+            <View style={{flexDirection:'row', alignItems:'center', flex:1}}>
+              <MaterialCommunityIcons name="shield-alert" size={22} color="#fff" style={{marginRight:10}}/>
+              <View style={{flex:1}}>
+                <Text style={{color:'#fff', fontFamily:'Nunito-Bold', fontSize:scale(13)}}>
+                  Phone not verified
+                </Text>
+                <Text style={{color:'rgba(255,255,255,0.85)', fontFamily:'Kanit-Regular', fontSize:scale(11), marginTop:1}}>
+                  Tap to verify your phone and activate your broker account
+                </Text>
+              </View>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color="#fff"/>
+          </TouchableOpacity>
+        )}
+
         {/* Avatar + name card */}
         <View style={s.avatarCard}>
           {isLoading && !partyProfile ? (
@@ -187,6 +208,11 @@ export default function BrokerProfile({navigation}) {
 const AVATAR = 80;
 const s = StyleSheet.create({
   scroll:    {padding: 16, paddingBottom: 40, backgroundColor: '#F4F6FB'},
+  verifyBanner: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#F44336', borderRadius: 14,
+    padding: 14, marginBottom: 14, elevation: 4,
+  },
   avatarCard:{
     backgroundColor: color.white, borderRadius: 16, padding: 20,
     alignItems: 'center', marginBottom: 14, elevation: 2,
