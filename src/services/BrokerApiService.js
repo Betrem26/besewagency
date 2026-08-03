@@ -602,6 +602,11 @@ export const rankWorkersForRequest = async (request, workerPartyIds) => {
   } catch (_) {}
   return {success: false}; // caller falls back to local scoring
 };
+
+/**
+ * Get broker company profile by company ID
+ */
+export const getBrokerProfile = async (companyId) => {
   const h = await headers();
   const res = await fetch(`${ACCOUNT_URL}/company-data/${encodeURIComponent(companyId)}`, {headers: h});
   return parseResponse(res);
