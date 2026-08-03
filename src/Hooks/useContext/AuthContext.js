@@ -397,7 +397,9 @@ export const AuthProvider = ({children}) => {
   const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/accounts/login';
+      const url = (REACT_NATIVE_AUTH_LOGIN && !REACT_NATIVE_AUTH_LOGIN.includes('/auth/login'))
+        ? REACT_NATIVE_AUTH_LOGIN
+        : 'https://account.besewonline.com/accounts/login';
       const trimmed = String(identifier || '').trim();
       const forcePhone = options.forcePhone === true;
       const isPhone =
@@ -554,19 +556,24 @@ export const AuthProvider = ({children}) => {
     'https://account.besewonline.com/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
-  // Required: profile_name, password, role (user|agency|employee), country
+  // Endpoint: POST /accounts/create (account-service)
   const registerWithAPI = async ({
     profile_name,
     password,
     email,
     phonenumber,
-    role, // Account API: user | agency | employee
+    role,
     country = 'Ethiopia',
-    appRole, // App nav: agent | broker | household
+    appRole,
   }) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/accounts/create';
+      // Use env var if set, otherwise fall back to the confirmed correct endpoint.
+      // NOTE: REACT_NATIVE_AUTH_REGISTER is baked at bundle time by react-native-dotenv.
+      // If the bundle is stale, the fallback string below is used.
+      const url = (REACT_NATIVE_AUTH_REGISTER && !REACT_NATIVE_AUTH_REGISTER.includes('/auth/register'))
+        ? REACT_NATIVE_AUTH_REGISTER
+        : 'https://account.besewonline.com/accounts/create';
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
@@ -605,7 +612,9 @@ export const AuthProvider = ({children}) => {
   // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
-      const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/accounts/send-otp';
+      const url = (REACT_NATIVE_OTP_SEND && !REACT_NATIVE_OTP_SEND.includes('/account/otp'))
+        ? REACT_NATIVE_OTP_SEND
+        : 'https://account.besewonline.com/accounts/send-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -621,7 +630,9 @@ export const AuthProvider = ({children}) => {
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
-      const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/accounts/verify-otp';
+      const url = (REACT_NATIVE_OTP_VERIFY && !REACT_NATIVE_OTP_VERIFY.includes('/account/otp'))
+        ? REACT_NATIVE_OTP_VERIFY
+        : 'https://account.besewonline.com/accounts/verify-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -850,7 +861,9 @@ const setwellcomeShown = async (val) => {
       const storedRefresh = await AsyncStorage.getItem('refreshToken');
       if (!storedRefresh) return {success: false, message: 'No refresh token stored'};
 
-      const url = REACT_NATIVE_AUTH_REFRESH || 'https://account.besewonline.com/accounts/refresh-token';
+      const url = (REACT_NATIVE_AUTH_REFRESH && !REACT_NATIVE_AUTH_REFRESH.includes('/auth/refresh'))
+        ? REACT_NATIVE_AUTH_REFRESH
+        : 'https://account.besewonline.com/accounts/refresh-token';
       const res = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
