@@ -14,7 +14,9 @@ import Button from '../../components/Button/Button';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {JobRequestContext, REQUEST_STATUS} from '../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
-import {getBrokerWorkers, calculateCommission, createCommissionOrder} from '../../services/BrokerApiService';
+import {getBrokerWorkers, calculateCommission, createCommissionOrder, rankWorkersForRequest} from '../../services/BrokerApiService';
+import {rankCandidates} from '../../services/MatchingService';
+import {getUnifiedTrustScore} from '../../utils/trustScoreCalculator';
 
 const TIER_COLORS = {Gold:'#FFD700',Silver:'#A8A9AD',Bronze:'#CD7F32'};
 
@@ -46,8 +48,8 @@ export default function BrokerRequestFeed({navigation, route}) {
     const brokerCity = userInfo?.city || userInfo?.region || '';
     fetchBrokerRequests(brokerCity ? {location: brokerCity} : {})
       .catch(() => loadRequests(brokerId));
-    // Load real workers for candidate matching
-    getBrokerWorkers().then(data => {
+    // Load real workers — try matching service ranking first
+    getBrokerWorkers().then(async data => {
       const list = Array.isArray(data) ? data : data?.data || [];
       setMyWorkers(list);
     }).catch(() => setMyWorkers([]));
@@ -67,20 +69,22 @@ export default function BrokerRequestFeed({navigation, route}) {
     isMineReq(r) &&
     [REQUEST_STATUS.ASSIGNED, 'claimed', 'assigned_to_agency'].includes(r.status),
   );
+  const proposalsSentReqs = dataSource.filter(r =>
+    isMineReq(r) && r.status === REQUEST_STATUS.PROPOSAL_SENT,
+  );
   const acceptedReqs = dataSource.filter(r =>
     isMineReq(r) && r.status === REQUEST_STATUS.MATCH_ACCEPTED,
   );
-  const acceptedCount = acceptedReqs.length;
-  const doneReqs = dataSource.filter(r =>
-    isMineReq(r) &&
-    [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.ACTIVE, REQUEST_STATUS.COMPLETED].includes(r.status),
+  const activeReqs = dataSource.filter(r =>
+    isMineReq(r) && [REQUEST_STATUS.ACTIVE, REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.COMPLETED].includes(r.status),
   );
 
   const TABS = [
-    {key:'open',    label:`Open (${openReqs.length})`,          data: orderedOpen},
-    {key:'claimed', label:`My Claimed (${claimedReqs.length})`, data: claimedReqs},
-    {key:'accepted',label:`Accepted (${acceptedCount})`,        data: acceptedReqs},
-    {key:'done',    label:`Active (${doneReqs.length})`,        data: doneReqs},
+    {key:'open',      label:`Open (${openReqs.length})`,              data: orderedOpen},
+    {key:'claimed',   label:`Claimed (${claimedReqs.length})`,        data: claimedReqs},
+    {key:'proposals', label:`Proposals (${proposalsSentReqs.length})`, data: proposalsSentReqs},
+    {key:'accepted',  label:`Accepted (${acceptedReqs.length})`,     data: acceptedReqs},
+    {key:'active',    label:`Active (${activeReqs.length})`,          data: activeReqs},
   ];
   const currentData = TABS.find(t=>t.key===activeTab)?.data || [];
 
@@ -238,17 +242,8 @@ export default function BrokerRequestFeed({navigation, route}) {
 
     // Sort: service match is MANDATORY gate — workers with 0 service match go to bottom
     // Within matched group: employment type → location → schedule → trust score
-    const displayWorkers = [...myWorkers].sort((a, b) => {
-      const sA = workerMatchScore(a);
-      const sB = workerMatchScore(b);
-      // Hard gate: service match always beats no match
-      if (sA > 0 && sB === 0) return -1;
-      if (sB > 0 && sA === 0) return 1;
-      // Both match or both don't — sort by full score
-      const scoreA = sA * 1000 + (a.trust_score || 0);
-      const scoreB = sB * 1000 + (b.trust_score || 0);
-      return scoreB - scoreA;
-    });
+    // Rank candidates using algorithmic Matching Service (0-100% score)
+    const displayWorkers = rankCandidates(myWorkers, selected);
 
     return (
       <View style={{flex:1,backgroundColor:color.white}}>
@@ -291,7 +286,7 @@ export default function BrokerRequestFeed({navigation, route}) {
           </View>
 
           <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>
-            Your Verified Domestic Workers ({displayWorkers.length})
+            Ranked Candidate Matches ({displayWorkers.length})
           </Text>
           {myWorkers.length===0 && (
             <View style={[styles.card,{alignItems:'center',padding:30}]}>
@@ -308,20 +303,19 @@ export default function BrokerRequestFeed({navigation, route}) {
             </View>
           )}
           {displayWorkers.map((w,i)=>{
-            const isMatch = isExactMatch(w);
-            const computedScore = (w.trust_score && w.trust_score > 0) ? w.trust_score : (
-              (w.id_verified || w.national_id_verified ? 10 : 0) +
-              (w.health_verified || w.medical_cert_valid ? 10 : 0) +
-              (w.background_checked || w.criminal_record_clean ? 5 : 0) +
-              (w.employer_refs_positive ? 10 : 0) +
-              (w.training_completed ? 3 : 0)
-            );
+            const matchScore = w.matchScore || 0;
+            const details = w.matchDetails || {};
+            const isTopMatch = details.isTopMatch;
+            const computedScore = getUnifiedTrustScore(w);
             const tier = (w.trust_tier||'probation');
             const tierLabel = tier.charAt(0).toUpperCase()+tier.slice(1);
             const tc = TIER_COLORS[tierLabel]||color.outline;
             const wId = w.party_id || w._id || w.id || `worker_${i}`;
             const candId = candidate ? (candidate.party_id || candidate._id || candidate.id) : null;
             const isSelected = !!candId && candId === wId;
+            const badgeBg = isTopMatch ? '#E8F5E9' : matchScore >= 60 ? '#FFF3E0' : '#F5F5F5';
+            const badgeColor = isTopMatch ? '#2E7D32' : matchScore >= 60 ? '#E65100' : color.textGray;
+
             return (
               <TouchableOpacity key={wId}
                 style={[styles.candCard, isSelected&&{borderColor:color.primary,borderWidth:2}]}
@@ -330,23 +324,16 @@ export default function BrokerRequestFeed({navigation, route}) {
                   const sal = w.salary_expectation || w.expected_salary || w.salary || selected?.offered_salary || selected?.salary_budget || '';
                   if (sal) setSalary(String(sal));
                 }}>
-                <View style={{flexDirection:'row', alignItems:'center', marginBottom:6}}>
-                  {isMatch ? (
-                    <View style={{flexDirection:'row', alignItems:'center', backgroundColor:'#E8F5E9', paddingHorizontal:8, paddingVertical:3, borderRadius:6}}>
-                      <AntDesign name="star" size={11} color="#2E7D32" />
-                      <Text style={{fontSize:scale(10), color:'#2E7D32', fontFamily:'Nunito-Bold', marginLeft:4}}>
-                        ★ Recommended Match
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={{flexDirection:'row', alignItems:'center', backgroundColor:'#F5F5F5', paddingHorizontal:8, paddingVertical:3, borderRadius:6}}>
-                      <MaterialCommunityIcons name="account-outline" size={11} color={color.textGray} />
-                      <Text style={{fontSize:scale(10), color:color.textGray, fontFamily:'Kanit-Regular', marginLeft:4}}>
-                        Roster Candidate
-                      </Text>
-                    </View>
-                  )}
+                {/* Match Score Badge */}
+                <View style={{flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom:6}}>
+                  <View style={{flexDirection:'row', alignItems:'center', backgroundColor:badgeBg, paddingHorizontal:8, paddingVertical:4, borderRadius:6}}>
+                    <AntDesign name={isTopMatch ? "star" : "checkcircleo"} size={12} color={badgeColor} />
+                    <Text style={{fontSize:scale(11), color:badgeColor, fontFamily:'Nunito-Bold', marginLeft:4}}>
+                      {matchScore}% Match {isTopMatch ? '★ Recommended Match' : ''}
+                    </Text>
+                  </View>
                 </View>
+
                 <View style={styles.candTop}>
                   <View style={[styles.candAvatar,{backgroundColor:tc+'20'}]}>
                     <MaterialCommunityIcons name="account-outline" size={26} color={tc}/>
@@ -364,6 +351,20 @@ export default function BrokerRequestFeed({navigation, route}) {
                   </View>
                   <TrustScoreBadge score={computedScore} size="sm"/>
                 </View>
+
+                {/* Match Reasons Pills */}
+                {details.badges && details.badges.length > 0 && (
+                  <View style={{flexDirection:'row', flexWrap:'wrap', gap:4, marginTop:6, marginBottom:4}}>
+                    {details.badges.map((b, idx) => (
+                      <View key={idx} style={{backgroundColor:color.light_primary, paddingHorizontal:6, paddingVertical:2, borderRadius:4}}>
+                        <Text style={{fontSize:scale(9), color:color.primary, fontFamily:'Kanit-Regular'}}>
+                          ✓ {b}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
                 <View style={styles.verBadges}>
                   {[{icon:'card-account-details-outline',label:'ID',done:w.id_verified || w.national_id_verified},
                     {icon:'heart-pulse',label:'Health',done:w.health_verified || w.medical_cert_valid},
@@ -577,29 +578,38 @@ export default function BrokerRequestFeed({navigation, route}) {
                     </TouchableOpacity>
                   )}
                   {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (
-                    <View style={{flexDirection:'row', gap:6}}>
-                      <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
-                        <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
-                        <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                          Proposal sent
-                        </Text>
-                      </View>
+                    <View style={{flexDirection:'column', width:'100%', gap:6}}>
                       {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
-                        <TouchableOpacity
-                          style={[styles.claimBtn,{backgroundColor:'#673AB7'}]}
-                          onPress={()=>navigation.navigate('create-contract',{
-                            workerId: req.worker_party_id || '',
-                            workerName: req.worker_name || 'Worker',
-                            householdId: req.household_id || '',
-                            householdName: req.household_name || 'Household',
-                            requestId: req.id,
-                          })}>
-                          <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
-                          <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
-                            Create Contract
+                        <View style={{backgroundColor:'#F3E5F5', padding:8, borderRadius:6, marginBottom:4}}>
+                          <Text style={{fontSize:scale(11), color:'#7B1FA2', fontFamily:'Nunito-Bold'}}>
+                            ✓ Household accepted: {req.worker_name || req.candidate_name || 'Selected Domestic Worker'}
                           </Text>
-                        </TouchableOpacity>
+                        </View>
                       )}
+                      <View style={{flexDirection:'row', justifyContent:'space-between', alignItems:'center'}}>
+                        <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
+                          <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
+                          <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
+                            {req.status === REQUEST_STATUS.MATCH_ACCEPTED ? 'Match Accepted' : 'Proposal Sent'}
+                          </Text>
+                        </View>
+                        {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
+                          <TouchableOpacity
+                            style={[styles.claimBtn,{backgroundColor:'#673AB7'}]}
+                            onPress={()=>navigation.navigate('create-contract',{
+                              workerId: req.worker_party_id || req.candidate_party_id || '',
+                              workerName: req.worker_name || req.candidate_name || 'Worker',
+                              householdId: req.household_id || '',
+                              householdName: req.household_name || 'Household',
+                              requestId: req.id,
+                            })}>
+                            <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
+                            <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>
+                              Create Contract
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   )}
                   {isMine && req.status===REQUEST_STATUS.ACTIVE && (

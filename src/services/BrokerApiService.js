@@ -21,7 +21,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {JOB_URL, PARTY_URL, LOCAL_PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
+import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
 
 // ── Local worker storage helpers ──────────────────────────────────────────────
 const LOCAL_WORKERS_KEY = 'broker_local_workers';
@@ -244,7 +244,7 @@ export const deleteAssignment = async (id) => {
 export const getBrokerWorkers = async () => {
   const h = await headers();
   try {
-    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers`, {headers: h});
+    const res = await fetch(`${PARTY_URL}/domestic-workers`, {headers: h});
     if (res.ok) return parseResponse(res);
   } catch (_) {}
   // Fallback: locally stored workers
@@ -285,7 +285,7 @@ export const registerDomesticWorker = async (dto) => {
 
   // 1. Try local party-service (has /domestic-workers endpoint)
   try {
-    const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers`, {
+    const res = await fetch(`${PARTY_URL}/domestic-workers`, {
       method: 'POST',
       headers: h,
       body: JSON.stringify(servicePayload),
@@ -351,7 +351,7 @@ export const updateDomesticWorkerProfile = async (partyId, dto) => {
     'available_days','available_slots','multi_household'];
   const clean = {};
   allowed.forEach(k => { if (dto[k] !== undefined) clean[k] = dto[k]; });
-  const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
+  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
     method: 'PUT', headers: h, body: JSON.stringify(clean),
   });
   return parseResponse(res);
@@ -455,7 +455,7 @@ export const registerBrokerProfile = async ({
   const h = await headers();
 
   // Step 1 — Party profile with broker type
-  const partyRes = await fetch(`${LOCAL_PARTY_URL}/party-profiles/simple-registration`, {
+  const partyRes = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify({
@@ -478,7 +478,7 @@ export const registerBrokerProfile = async ({
   if (!partyId) throw new Error('Could not create broker party profile');
 
   // Step 2 — Register as broker (best-effort — party profile already created)
-  fetch(`${LOCAL_PARTY_URL}/brokers`, {
+  fetch(`${PARTY_URL}/brokers`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify({
@@ -508,7 +508,7 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
     ...(id_number    ? {id_number: id_number.trim()}       : {}),
     ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
   };
-  const res = await fetch(`${LOCAL_PARTY_URL}/party-profiles/simple-registration`, {
+  const res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify(body),
@@ -530,7 +530,7 @@ export const searchBrokers = async (location = '') => {
     params.append('is_verified', 'true');
     const query = params.toString() ? `?${params.toString()}` : '';
 
-    const res = await fetch(`${LOCAL_PARTY_URL}/brokers/search${query}`, {headers: h});
+    const res = await fetch(`${PARTY_URL}/brokers/search${query}`, {headers: h});
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : data?.data || data?.brokers || [];
@@ -541,7 +541,7 @@ export const searchBrokers = async (location = '') => {
   // Fallback: /party-profiles/find-by-party-type/3 (broker type)
   try {
     const res = await fetch(
-      `${LOCAL_PARTY_URL}/party-profiles/find-by-party-type/3`,
+      `${PARTY_URL}/party-profiles/find-by-party-type/3`,
       {headers: h},
     );
     if (res.ok) {
@@ -572,9 +572,36 @@ export const searchBrokers = async (location = '') => {
 };
 
 /**
- * Get broker company profile by company ID
+ * Rank broker workers for a household request using the matching service.
+ * POST https://matching.besewonline.com/household-matching/rank-workers
+ * Falls back to local scoring if matching service is unavailable.
  */
-export const getBrokerProfile = async (companyId) => {
+export const rankWorkersForRequest = async (request, workerPartyIds) => {
+  const h = await headers();
+  try {
+    const res = await fetch(`${MATCHING_URL}/household-matching/rank-workers`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify({
+        request: {
+          job_type:        request.job_type || '',
+          required_services: request.required_services || [],
+          employment_type: request.employment_type || request.arrangement || '',
+          region:          request.region || '',
+          subcity:         request.subcity || '',
+          salary_budget:   request.salary_budget || request.offered_salary || 0,
+        },
+        worker_party_ids: workerPartyIds,
+        party_service_url: LOCAL_PARTY_URL, // use staging — has domestic-workers
+      }),
+    });
+    if (res.ok) {
+      const data = await parseResponse(res);
+      return {success: true, data: Array.isArray(data) ? data : []};
+    }
+  } catch (_) {}
+  return {success: false}; // caller falls back to local scoring
+};
   const h = await headers();
   const res = await fetch(`${ACCOUNT_URL}/company-data/${encodeURIComponent(companyId)}`, {headers: h});
   return parseResponse(res);

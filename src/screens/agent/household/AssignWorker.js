@@ -16,7 +16,7 @@ import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
-import {getBrokerWorkers} from '../../../services/BrokerApiService';
+import {getBrokerWorkers, rankWorkersForRequest} from '../../../services/BrokerApiService';
 
 const TIER_COLORS = {gold:'#FFD700', silver:'#C0C0C0', bronze:'#CD7F32', probation:color.outline};
 
@@ -43,6 +43,31 @@ export default function AssignWorker({route, navigation}) {
     try {
       const data = await getBrokerWorkers();
       const all = Array.isArray(data) ? data : data?.workers || data?.data || [];
+      const available = all.filter(w => !w.availability_status || w.availability_status === 'available');
+
+      if (available.length === 0) { setWorkers([]); setIsLoading(false); return; }
+
+      // Try matching service first for server-side ranking
+      const partyIds = available.map(w => w.party_id || w._id).filter(Boolean);
+      const matchResult = await rankWorkersForRequest(request, partyIds);
+
+      if (matchResult.success && matchResult.data.length > 0) {
+        // Merge ranked order with full worker objects
+        const workerMap = {};
+        available.forEach(w => { workerMap[w.party_id || w._id] = w; });
+        const ranked = matchResult.data
+          .map(r => workerMap[r.party_id] ? {...workerMap[r.party_id], _score: r.score, _service_matched: r.service_matched} : null)
+          .filter(Boolean);
+        // Add any workers not returned by matching service at the end
+        const rankedIds = new Set(ranked.map(w => w.party_id || w._id));
+        const rest = available.filter(w => !rankedIds.has(w.party_id || w._id));
+        setWorkers([...ranked, ...rest]);
+        setIsLoading(false);
+        return;
+      }
+
+      // Fallback: local scoring
+      // Fallback: local scoring
       const reqServices  = request?.required_services || [];
       const reqDays      = Array.isArray(request?.working_days)
         ? request.working_days
@@ -103,7 +128,7 @@ export default function AssignWorker({route, navigation}) {
         return hits + (wServ.includes(mappedJobType) ? 1 : 0);
       };
 
-      const sorted = [...all.filter(w => !w.availability_status || w.availability_status === 'available')]
+      const sorted = [...available]
         .sort((a, b) => {
           const aHits = getServiceHits(a);
           const bHits = getServiceHits(b);
