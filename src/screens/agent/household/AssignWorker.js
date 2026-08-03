@@ -1,305 +1,489 @@
+/**
+ * AssignWorker — broker selects one OR more workers and sends proposals to household
+ * Household receives anonymized proposals and picks the best fit
+ */
 import React, {useContext, useEffect, useState} from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, ActivityIndicator,
+  View, Text, ScrollView, TouchableOpacity, TextInput,
+  StyleSheet, ActivityIndicator, Alert,
 } from 'react-native';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import AntDesign from 'react-native-vector-icons/AntDesign';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
-import {AuthContext} from '../../../Hooks/useContext/AuthContext';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
+import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
+import {getBrokerWorkers, rankWorkersForRequest} from '../../../services/BrokerApiService';
 
-// What this screen does:
-// Broker picks one of their available workers and assigns them to a household request.
-// Step 1: PATCH /worker-requests/:id/assign  (job-service — marks request as assigned)
-// Step 2: POST  /household-assignments       (job-service — creates formal assignment record)
-// Workers are fetched from GET /employer/employees (party-service — broker's registered workers).
-
-
-import {PARTY_URL} from '../../../config/api';
-import {
-  assignWorkerToRequest,
-  createHouseholdAssignment,
-  updateWorkerAvailability,
-} from '../../../services/BrokerApiService';
-import {DEMO_AVAILABLE_WORKERS} from '../../../services/demoData';
-
-const TIER_COLORS = {gold: '#FFD700', silver: '#C0C0C0', bronze: '#CD7F32', probation: color.outline};
+const TIER_COLORS = {gold:'#FFD700', silver:'#C0C0C0', bronze:'#CD7F32', probation:color.outline};
 
 export default function AssignWorker({route, navigation}) {
   const {request} = route.params || {};
   const {userInfo} = useContext(AuthContext);
+  const {sendProposal} = useContext(JobRequestContext);
 
   const [workers, setWorkers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedWorker, setSelectedWorker] = useState(null);
+  const [filterText, setFilterText] = useState('');
+  // Multi-select: array of selected workers
+  const [selectedWorkers, setSelectedWorkers] = useState([]);
+  const [proposedSalary, setProposedSalary] = useState(
+    request?.salary_budget != null ? String(request.salary_budget) : '',
+  );
   const [isAssigning, setIsAssigning] = useState(false);
   const [modal, setModal] = useState({visibility: false, message: '', fail: false, title: ''});
 
-  const token = userInfo?.token || userInfo?.access_token;
-  const brokerPartyId = userInfo?.party_id || userInfo?.sub;
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    ...(token ? {Authorization: `Bearer ${token}`} : {}),
-  };
+  useEffect(() => { fetchWorkers(); }, []);
 
-  useEffect(() => {
-    if (userInfo?.isDemo) {
-      setWorkers(DEMO_AVAILABLE_WORKERS);
-      setIsLoading(false);
-      return;
-    }
-    fetchAvailableWorkers();
-  }, [userInfo, token]);
-
-  const fetchAvailableWorkers = () => {
+  const fetchWorkers = async () => {
     setIsLoading(true);
-    const requestHeaders = {
-      ...headers,
-      ...(token ? {Authorization: `Bearer ${token}`} : {}),
-    };
+    try {
+      const data = await getBrokerWorkers();
+      const all = Array.isArray(data) ? data : data?.workers || data?.data || [];
+      const available = all.filter(w => !w.availability_status || w.availability_status === 'available');
 
-    fetch(`${PARTY_URL}/employer/employees`, {headers: requestHeaders})
-      .then(async (r) => {
-        const text = await r.text();
-        let data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
-        if (!r.ok) {
-          throw new Error(data?.message || 'Unable to load workers');
-        }
-        return data;
-      })
-      .then(data => {
-        const all = Array.isArray(data) ? data : data?.employees || data?.data || [];
-        const normalized = Array.isArray(all) ? all : [];
-        setWorkers(normalized.filter(w => !w.availability_status || w.availability_status === 'available'));
+      if (available.length === 0) { setWorkers([]); setIsLoading(false); return; }
+
+      // Try matching service first for server-side ranking
+      const partyIds = available.map(w => w.party_id || w._id).filter(Boolean);
+      const matchResult = await rankWorkersForRequest(request, partyIds);
+
+      if (matchResult.success && matchResult.data.length > 0) {
+        // Merge ranked order with full worker objects
+        const workerMap = {};
+        available.forEach(w => { workerMap[w.party_id || w._id] = w; });
+        const ranked = matchResult.data
+          .map(r => workerMap[r.party_id] ? {...workerMap[r.party_id], _score: r.score, _service_matched: r.service_matched} : null)
+          .filter(Boolean);
+        // Add any workers not returned by matching service at the end
+        const rankedIds = new Set(ranked.map(w => w.party_id || w._id));
+        const rest = available.filter(w => !rankedIds.has(w.party_id || w._id));
+        setWorkers([...ranked, ...rest]);
         setIsLoading(false);
-      })
-      .catch(() => {
-        setWorkers([]);
-        setIsLoading(false);
-      });
+        return;
+      }
+
+      // Fallback: local scoring
+      // Fallback: local scoring
+      const reqServices  = request?.required_services || [];
+      const reqDays      = Array.isArray(request?.working_days)
+        ? request.working_days
+        : (request?.schedule || '').split(',').map(d=>d.trim()).filter(Boolean);
+      const reqRegion    = (request?.region || request?.location_summary || '').toLowerCase();
+      const reqSubcity   = (request?.subcity || '').toLowerCase();
+      const reqEmpType   = request?.employment_type || request?.arrangement || '';
+
+      // Normalize job_type labels → service enum keys
+      const JOB_TO_SERVICE = {
+        'driver': 'driving', 'driving': 'driving',
+        'cook': 'cooking', 'cooking': 'cooking',
+        'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
+        'nanny': 'childcare', 'childcare': 'childcare',
+        'elderly care': 'eldercare', 'eldercare': 'eldercare',
+        'gardener': 'gardening', 'gardening': 'gardening',
+        'security guard': 'security', 'security': 'security',
+        'laundry': 'laundry',
+      };
+      const jobTypeNorm    = (request?.job_type || '').toLowerCase().trim();
+      const mappedJobType  = JOB_TO_SERVICE[jobTypeNorm] || jobTypeNorm;
+      const reqServicesNorm = reqServices.map(sv => sv.toLowerCase().trim());
+
+      const score = (w) => {
+        let s = 0;
+        const wServicesNorm = (w.offered_services||[]).map(sv => sv.toLowerCase().trim());
+
+        // 1. Service match — most important (0–30 pts)
+        let serviceHits = reqServicesNorm.filter(sv => {
+          const mapped = JOB_TO_SERVICE[sv] || sv;
+          return wServicesNorm.includes(mapped) || wServicesNorm.includes(sv);
+        }).length;
+        if (serviceHits === 0 && mappedJobType && wServicesNorm.includes(mappedJobType)) serviceHits = 1;
+        s += serviceHits * 10;
+
+        // 2. Employment type match (0 or 15 pts)
+        if (reqEmpType && w.employment_type === reqEmpType) s += 15;
+
+        // 3. Location match — region/subcity (0–10 pts)
+        const wLoc = (w.preferred_location || '').toLowerCase();
+        if (reqSubcity && wLoc.includes(reqSubcity)) s += 10;
+        else if (reqRegion && wLoc.includes(reqRegion.split(' ')[0])) s += 5;
+
+        // 4. Trust score tiebreaker (0–10 pts)
+        s += Math.round((w.trust_score || 0) / 10);
+
+        return s;
+      };
+
+      // Sort: service match is MANDATORY gate
+      // Workers with 0 service hits always go below workers with any service match
+      const getServiceHits = (w) => {
+        const wServ = (w.offered_services||[]).map(s=>s.toLowerCase());
+        const hits = reqServicesNorm.filter(sv => {
+          const mapped = JOB_TO_SERVICE[sv] || sv;
+          return wServ.includes(mapped) || wServ.includes(sv);
+        }).length;
+        return hits + (wServ.includes(mappedJobType) ? 1 : 0);
+      };
+
+      const sorted = [...available]
+        .sort((a, b) => {
+          const aHits = getServiceHits(a);
+          const bHits = getServiceHits(b);
+          // Hard gate: service match beats no match regardless of other scores
+          if (aHits > 0 && bHits === 0) return -1;
+          if (bHits > 0 && aHits === 0) return 1;
+          // Both matched or both didn't — use full score
+          return score(b) - score(a);
+        });
+
+      setWorkers(sorted);
+    } catch (_) { setWorkers([]); }
+    finally { setIsLoading(false); }
   };
 
-  const assign = async () => {
-    if (!selectedWorker) {
-      setModal({visibility: true, message: 'Please select a worker first', title: 'error', fail: true});
+  const toggleWorker = (w) => {
+    const id = w.party_id || w._id || w.id;
+    setSelectedWorkers(prev =>
+      prev.some(s => (s.party_id || s._id || s.id) === id)
+        ? prev.filter(s => (s.party_id || s._id || s.id) !== id)
+        : [...prev, w],
+    );
+  };
+
+  const isSelected = (w) => {
+    const id = w.party_id || w._id || w.id;
+    return selectedWorkers.some(s => (s.party_id || s._id || s.id) === id);
+  };
+
+  const filteredWorkers = workers.filter(w => {
+    const q = filterText.toLowerCase().trim();
+    if (!q) return true;
+    return (
+      (w.full_name || w.name || '').toLowerCase().includes(q) ||
+      (w.offered_services || []).join(' ').toLowerCase().includes(q) ||
+      (w.preferred_location || '').toLowerCase().includes(q) ||
+      (w.employment_type || '').toLowerCase().includes(q)
+    );
+  });
+
+  const sendProposals = async () => {
+    if (selectedWorkers.length === 0) {
+      setModal({visibility:true, message:'Select at least one worker', title:'Error', fail:true});
       return;
     }
-    if (userInfo?.isDemo) {
-      setModal({visibility: true, message: `${selectedWorker.full_name || 'Worker'} assigned successfully! (Demo mode)`, title: 'success', fail: false});
+    const salary = Number(proposedSalary);
+    if (!Number.isFinite(salary) || salary <= 0) {
+      setModal({visibility:true, message:'Enter a valid proposed salary', title:'Error', fail:true});
       return;
     }
+    const requestId = request?._id || request?.id;
+    if (!requestId) {
+      setModal({visibility:true, message:'Request not found', title:'Error', fail:true});
+      return;
+    }
+
     setIsAssigning(true);
-    try {
-      const workerPartyId = selectedWorker.party_id || selectedWorker._id;
-
-      // Step 1: Mark the worker-request as assigned (job-service)
-      if (request._id || request.id) {
-        await assignWorkerToRequest(
-          request._id || request.id,
-          workerPartyId,
-          brokerPartyId,
-        );
+    const results = [];
+    for (const w of selectedWorkers) {
+      try {
+        const workerPartyId = w.party_id || w._id || w.id || '';
+        const services = w.offered_services || request?.required_services || [];
+        const res = await sendProposal(requestId, {
+          candidate_party_id:     workerPartyId,
+          reference_code:         workerPartyId,
+          job_type:               request?.job_type || services.join(', ') || 'Household services',
+          experience_summary:     `${w.experience_years || 0} years · ${services.join(', ')}`,
+          trust_score:            w.trust_score || 0,
+          trust_tier:             w.trust_tier || 'probation',
+          id_verified:            w.id_verified || false,
+          health_verified:        w.health_verified || false,
+          tb_tested:              w.health_verified || false,
+          languages:              Array.isArray(w.languages) ? w.languages.join(', ') : (w.languages || 'Amharic'),
+          employer_rating:        w.average_rating,
+          proposed_salary:        `${salary.toLocaleString()} ${request?.salary_currency || 'ETB'}/month`,
+          proposed_salary_amount: salary,
+          proposed_start_date:    request?.start_date || 'To be agreed',
+        });
+        results.push({name: w.full_name || w.name || workerPartyId, success: !!res?.success, message: res?.message});
+      } catch (e) {
+        results.push({name: w.full_name || w.name || 'Worker', success: false, message: e?.message});
       }
-
-      // Step 2: Create a formal household assignment record (job-service)
-      await createHouseholdAssignment({
-        household_party_id:   request.household_party_id,
-        household_company_id: request.household_company_id || request.household_party_id,
-        worker_party_id:      workerPartyId,
-        broker_party_id:      brokerPartyId,
-        broker_company_id:    userInfo?.company_id || brokerPartyId,
-        services:             request.required_services || [],
-        employment_type:      request.employment_type || 'full-time',
-        salary:               request.salary_budget,
-        salary_currency:      request.salary_currency || 'ETB',
-        schedule:             request.schedule,
-        accommodation_provided: request.accommodation_provided || false,
-        meals_provided:       request.meals_provided || false,
-        start_date:           new Date().toISOString(),
-        broker_commission_amount: request.salary_budget
-          ? Math.round(request.salary_budget * 0.1)
-          : undefined,
-      });
-
-      // Step 3: Mark worker as assigned on party-service (best effort)
-      if (selectedWorker._id) {
-        updateWorkerAvailability(selectedWorker._id, 'assigned').catch(() => {});
-      }
-
-      setIsAssigning(false);
-      setModal({
-        visibility: true,
-        message: `${selectedWorker.full_name || 'Worker'} assigned successfully!`,
-        title: 'success',
-        fail: false,
-      });
-    } catch (e) {
-      setIsAssigning(false);
-      setModal({visibility: true, message: e.message || 'Assignment failed', title: 'error', fail: true});
     }
+    setIsAssigning(false);
+
+    const sent    = results.filter(r => r.success).length;
+    const failed  = results.filter(r => !r.success).length;
+    const message = sent > 0
+      ? `${sent} proposal${sent > 1 ? 's' : ''} sent to household.${failed > 0 ? ` ${failed} failed.` : ''}\n\nHousehold will review and choose the best fit.`
+      : `Could not send proposals. ${results[0]?.message || 'Please try again.'}`;
+
+    setModal({
+      visibility: true,
+      fail: sent === 0,
+      title: sent > 0 ? `${sent} Proposal${sent > 1 ? 's' : ''} Sent` : 'Failed',
+      message,
+    });
   };
 
   if (!request) {
     return (
-      <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-        <Text style={textStyles.text_regular_gray}>Request not found</Text>
+      <View style={{flex:1, alignItems:'center', justifyContent:'center', padding:32}}>
+        <MaterialCommunityIcons name="home-search-outline" size={56} color={color.outline}/>
+        <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#111827', marginTop:16, textAlign:'center'}}>
+          Select a request first
+        </Text>
+        <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:color.textGray, textAlign:'center', marginTop:8, marginBottom:24}}>
+          Go to HH Requests tab, claim a request, then select a worker to send a proposal.
+        </Text>
+        <TouchableOpacity
+          style={{backgroundColor:color.primary, borderRadius:12, paddingVertical:13, paddingHorizontal:24}}
+          onPress={() => navigation.navigate('broker-requests')}>
+          <Text style={{color:'#fff', fontFamily:'Nunito-Bold', fontSize:scale(14)}}>Go to HH Requests</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
   return (
-    <View style={{flex: 1, backgroundColor: color.white}}>
+    <View style={{flex:1, backgroundColor:color.white}}>
       <SuccessFailModal
         modalVisibility={modal.visibility}
-        setModalVisibility={v => setModal({...modal, visibility: v})}
-        title={modal.title}
-        message={modal.message}
-        fail={modal.fail}
-        handleClose={() => {
-          setModal({...modal, visibility: false});
-          if (!modal.fail) navigation.goBack();
-        }}
+        setModalVisibility={v => setModal(p => ({...p, visibility: v}))}
+        title={modal.title} message={modal.message} fail={modal.fail}
+        handleClose={() => { setModal(p => ({...p, visibility:false})); if (!modal.fail) navigation.goBack(); }}
       />
-      <TransparentNav back={true} backLabel="Assign Worker" />
+      <TransparentNav back backLabel="Back" />
 
-      <ScrollView contentContainerStyle={{padding: scale(15)}} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{padding:scale(15)}} showsVerticalScrollIndicator={false}>
 
         {/* Request summary */}
         <View style={styles.requestCard}>
-          <Text style={[textStyles.text_Bold, {fontSize: scale(15), marginBottom: 6}]}>
-            Household Request
+          <Text style={[textStyles.text_Bold,{fontSize:scale(15),marginBottom:6}]}>Household Request</Text>
+          <Text style={[textStyles.text_regular,{textTransform:'capitalize'}]}>
+            Services: {(request.required_services||[]).join(', ')}
           </Text>
-          <Text style={[textStyles.text_regular, {textTransform: 'capitalize'}]}>
-            Services: {(request.required_services || []).join(', ')}
+          <Text style={[textStyles.text_regular_gray,{fontSize:scale(12)}]}>
+            📍 {request.region || request.location || '—'} · {request.employment_type || '—'}
           </Text>
-          <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
-            📍 {request.location} • {request.employment_type}
+          <Text style={[textStyles.text_regular_gray,{fontSize:scale(12)}]}>
+            Budget: {request.salary_budget} {request.salary_currency||'ETB'}/month
           </Text>
-          <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
-            Budget: {request.salary_budget} {request.salary_currency || 'ETB'}/month
-          </Text>
-          {request.preferred_gender && request.preferred_gender !== 'any' && (
-            <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
-              Preferred: {request.preferred_gender} • {request.preferred_language || 'Any language'}
-            </Text>
-          )}
         </View>
 
-        {/* Worker selection */}
-        <Text style={styles.sectionTitle}>Select Available Worker</Text>
-        {request.required_services?.length > 0 && (
-          <View style={styles.matchHint}>
-            <MaterialCommunityIcons name="filter-check" size={14} color={color.green} />
-            <Text style={[textStyles.text_regular_gray, {fontSize: scale(11), marginLeft: 5, flex: 1}]}>
-              Showing workers who offer: {request.required_services.join(', ')}
-              {' '}— sorted by trust score
+        {/* Multi-select hint */}
+        <View style={styles.hintBox}>
+          <MaterialCommunityIcons name="information-outline" size={14} color={color.primary}/>
+          <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),flex:1,marginLeft:6}]}>
+            You can select multiple workers. Household will receive all proposals and choose the best fit.
+          </Text>
+        </View>
+
+        {/* Selected count badge */}
+        {selectedWorkers.length > 0 && (
+          <View style={styles.selectedBadge}>
+            <MaterialCommunityIcons name="check-circle" size={16} color={color.white}/>
+            <Text style={{color:color.white, fontFamily:'Nunito-Bold', fontSize:scale(13), marginLeft:6}}>
+              {selectedWorkers.length} worker{selectedWorkers.length>1?'s':''} selected
             </Text>
           </View>
         )}
 
+        {/* Worker list */}
+        <Text style={styles.sectionTitle}>Select Workers (tap to select multiple)</Text>
+
+        {request.required_services?.length > 0 && (
+          <View style={styles.matchHint}>
+            <MaterialCommunityIcons name="filter-check" size={14} color={color.green}/>
+            <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),marginLeft:5,flex:1}]}>
+              Sorted by: service match · schedule fit · trust score
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.searchRow}>
+          <MaterialCommunityIcons name="magnify" size={16} color={color.textGray} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Filter workers by name, service, location, or employment"
+            placeholderTextColor="#9CA3AF"
+            value={filterText}
+            onChangeText={setFilterText}
+          />
+          {filterText ? (
+            <TouchableOpacity onPress={() => setFilterText('')}>
+              <AntDesign name="close" size={14} color={color.textGray} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
         {isLoading ? (
-          <ActivityIndicator color={color.primary} style={{margin: 20}} />
+          <ActivityIndicator color={color.primary} style={{margin:20}}/>
         ) : workers.length === 0 ? (
           <View style={styles.empty}>
-            <MaterialCommunityIcons name="account-off-outline" size={50} color={color.outline} />
-            <Text style={[textStyles.text_regular_gray, {marginTop: 8, textAlign: 'center'}]}>
-              No available workers found
+            <MaterialCommunityIcons name="account-off-outline" size={50} color={color.outline}/>
+            <Text style={[textStyles.text_regular_gray,{marginTop:8,textAlign:'center'}]}>
+              No available workers in your roster
             </Text>
             <TouchableOpacity style={styles.registerBtn}
               onPress={() => navigation.navigate('register-domestic-worker')}>
-              <Text style={[textStyles.text_regular, {color: color.primary}]}>+ Register a new worker</Text>
+              <Text style={[textStyles.text_regular,{color:color.primary}]}>+ Register a new worker</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          // Sort by: matching services first, then by trust score
-          [...workers]
-            .sort((a, b) => {
-              const aMatch = (request.required_services || []).filter(s => (a.offered_services || []).includes(s)).length;
-              const bMatch = (request.required_services || []).filter(s => (b.offered_services || []).includes(s)).length;
-              if (bMatch !== aMatch) return bMatch - aMatch;
-              return (b.trust_score || 0) - (a.trust_score || 0);
-            })
-            .map((w, i) => {
-              const matchCount = (request.required_services || []).filter(s => (w.offered_services || []).includes(s)).length;
-              const totalNeeded = (request.required_services || []).length;
-              const isFullMatch = matchCount === totalNeeded && totalNeeded > 0;
+          filteredWorkers.length === 0 ? (
+            <View style={styles.empty}>
+              <MaterialCommunityIcons name="account-search-outline" size={50} color={color.outline}/>
+              <Text style={[textStyles.text_regular_gray,{marginTop:8,textAlign:'center'}]}>
+                No workers match your filter.
+              </Text>
+            </View>
+          ) : (
+            filteredWorkers.map((w, i) => {
+              const selected = isSelected(w);
+              // Use server match result if available, otherwise calculate locally
+              const serverMatched = w._service_matched;
+              const reqServNorm = (request.required_services||[]).map(s=>s.toLowerCase());
+              const wServNorm   = (w.offered_services||[]).map(s=>s.toLowerCase());
+              const jobTypeKey  = (request?.job_type||'').toLowerCase();
+              const JOB_MAP = {'driver':'driving','cook':'cooking','housemaid':'cleaning',
+                'nanny':'childcare','elderly care':'eldercare','gardener':'gardening',
+                'security guard':'security','cleaner':'cleaning'};
+              const allReqNorm = [...reqServNorm, JOB_MAP[jobTypeKey]||jobTypeKey].filter(Boolean);
+              const matchCount = allReqNorm.filter(sv => wServNorm.includes(JOB_MAP[sv]||sv)).length;
+              const totalNeeded = Math.max(allReqNorm.length, 1);
+              // If server says not matched, override local calculation
+              const isFullMatch = serverMatched === false ? false : matchCount >= totalNeeded;
+              const hasPartialMatch = serverMatched === false ? false : matchCount > 0;
+              const tier = (w.trust_tier || 'probation').toLowerCase();
 
-              return (
-                <TouchableOpacity key={i}
-                  style={[styles.workerCard, selectedWorker?.id === w.id && styles.workerCardSelected]}
-                  onPress={() => setSelectedWorker(w)}>
+            return (
+              <TouchableOpacity key={i}
+                style={[styles.workerCard, selected && styles.workerCardSelected]}
+                onPress={() => toggleWorker(w)}>
 
-                  {/* Match indicator */}
-                  <View style={[styles.matchBadge, {backgroundColor: isFullMatch ? color.light_green : matchCount > 0 ? color.light_yellow : color.white_primary}]}>
-                    <MaterialCommunityIcons name={isFullMatch ? 'check-all' : matchCount > 0 ? 'check' : 'close'}
-                      size={12} color={isFullMatch ? color.green : matchCount > 0 ? color.yellow : color.textGray} />
-                    <Text style={[{fontSize: scale(10), marginLeft: 3,
-                      color: isFullMatch ? color.green : matchCount > 0 ? color.yellow : color.textGray}]}>
-                      {isFullMatch ? 'Full match' : matchCount > 0 ? `${matchCount}/${totalNeeded} services` : 'No service match'}
+                {/* Selection indicator */}
+                <View style={styles.selectRow}>
+                  <View style={[styles.matchBadge, {
+                    backgroundColor: isFullMatch ? color.light_green : hasPartialMatch ? '#FFF3E0' : color.white_primary,
+                  }]}>
+                    <MaterialCommunityIcons
+                      name={isFullMatch ? 'check-all' : hasPartialMatch ? 'check' : 'minus'}
+                      size={12}
+                      color={isFullMatch ? color.green : hasPartialMatch ? '#FF9800' : color.textGray}
+                    />
+                    <Text style={{fontSize:scale(10),marginLeft:3,
+                      color:isFullMatch?color.green:hasPartialMatch?'#FF9800':color.textGray}}>
+                      {isFullMatch ? 'Full match' : hasPartialMatch ? `${matchCount}/${totalNeeded} services` : 'No service match'}
                     </Text>
+                    {w._score !== undefined && (
+                      <Text style={{fontSize:scale(9),marginLeft:6,color:'#6B7280',fontFamily:'Kanit-Regular'}}>
+                        Score: {w._score}
+                      </Text>
+                    )}
                   </View>
+                  <View style={[styles.checkBox, selected && styles.checkBoxOn]}>
+                    {selected && <AntDesign name="check" size={12} color="#fff"/>}
+                  </View>
+                </View>
 
-                  <View style={{flexDirection: 'row', alignItems: 'flex-start', marginTop: 6}}>
-                    <View style={styles.workerLeft}>
-                      <MaterialCommunityIcons name="account-circle" size={scale(46)}
-                        color={selectedWorker?.id === w.id ? color.primary : color.outline} />
-                    </View>
-                    <View style={{flex: 1}}>
-                      <Text style={[textStyles.text_Bold, {fontSize: scale(14)}]}>
-                        {w.full_name || 'Domestic Worker'}
-                      </Text>
-                      <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                        <Text style={[textStyles.text_regular_gray, {fontSize: scale(11)}]}>
-                          Trust: {w.trust_score ?? 0}/100
-                        </Text>
-                        {w.trust_tier && (
-                          <View style={[styles.tierBadge, {backgroundColor: TIER_COLORS[w.trust_tier]}]}>
-                            <Text style={{color: 'white', fontSize: scale(9), textTransform: 'capitalize'}}>{w.trust_tier}</Text>
+                <View style={{flexDirection:'row', alignItems:'flex-start', marginTop:8}}>
+                  <View style={[styles.avatar, {backgroundColor: TIER_COLORS[tier]+'20'}]}>
+                    <MaterialCommunityIcons name="account-outline" size={26} color={TIER_COLORS[tier]||color.outline}/>
+                  </View>
+                  <View style={{flex:1, marginLeft:10}}>
+                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>
+                      {w.full_name || w.name || w.party_id || 'Worker'}
+                    </Text>
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
+                      Trust: {w.trust_score??0}/100 · {(w.trust_tier||'probation')}
+                    </Text>
+                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
+                      📍 {w.preferred_location||'Location not set'} · ⭐ {w.average_rating?.toFixed(1)??'0.0'}
+                    </Text>
+                    <View style={{flexDirection:'row',flexWrap:'wrap',gap:4,marginTop:4}}>
+                      {(w.offered_services||[]).map((sv,j) => {
+                        const needed = (request.required_services||[]).includes(sv);
+                        return (
+                          <View key={j} style={[styles.serviceTag, needed&&{backgroundColor:color.light_green}]}>
+                            <Text style={{fontSize:scale(10),color:needed?color.green:color.primary,textTransform:'capitalize'}}>{sv}</Text>
                           </View>
-                        )}
-                      </View>
-                      <Text style={[textStyles.text_regular_gray, {fontSize: scale(11)}]}>
-                        📍 {w.preferred_location || 'Location not set'} • ⭐ {w.average_rating?.toFixed(1) ?? '0.0'} ({w.completed_assignments ?? 0} jobs)
-                      </Text>
-                      <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4}}>
-                        {(w.offered_services || []).map((s, j) => {
-                          const needed = (request.required_services || []).includes(s);
-                          return (
-                            <View key={j} style={[styles.serviceTag, needed && {backgroundColor: color.light_green}]}>
-                              <Text style={{fontSize: scale(10), textTransform: 'capitalize',
-                                color: needed ? color.green : color.primary}}>{s}</Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    </View>
-                    <View style={styles.verifyCol}>
-                      <MaterialCommunityIcons name="card-account-details-outline" size={14}
-                        color={w.id_verified ? color.green : color.outline} />
-                      <MaterialCommunityIcons name="medical-bag" size={14}
-                        color={w.health_verified ? color.green : color.outline} />
-                      <MaterialCommunityIcons name="shield-check-outline" size={14}
-                        color={w.background_checked ? color.green : color.outline} />
+                        );
+                      })}
                     </View>
                   </View>
-                </TouchableOpacity>
-              );
-            })
+                  <View style={{gap:4,alignItems:'center',paddingLeft:6}}>
+                    <MaterialCommunityIcons name="card-account-details-outline" size={14} color={w.id_verified?color.green:color.outline}/>
+                    <MaterialCommunityIcons name="heart-pulse" size={14} color={w.health_verified?color.green:color.outline}/>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })
+          )
         )}
 
-        {/* Assign button */}
+        {/* Proposal details */}
         {workers.length > 0 && (
-          <View style={{marginTop: scale(20), marginBottom: scale(40)}}>
+          <View style={{marginTop:scale(20),marginBottom:scale(40)}}>
+            <Text style={styles.sectionTitle}>Proposed Monthly Salary</Text>
+            <TextInput
+              value={proposedSalary}
+              onChangeText={setProposedSalary}
+              placeholder={`Amount in ${request.salary_currency||'ETB'}`}
+              keyboardType="numeric"
+              style={styles.salaryInput}
+            />
+
+            {/* Proposal preview — what household sees */}
+            {selectedWorkers.length > 0 && proposedSalary && !isNaN(Number(proposedSalary)) && Number(proposedSalary) > 0 && (
+              <View style={styles.previewCard}>
+                <View style={styles.previewHeader}>
+                  <MaterialCommunityIcons name="eye-outline" size={16} color="#3730A3"/>
+                  <Text style={styles.previewTitle}>What household sees per proposal:</Text>
+                </View>
+                {[
+                  ['Job type',        request.job_type || '—'],
+                  ['Experience',      `${selectedWorkers[0]?.experience_years||0} yrs · ${(selectedWorkers[0]?.offered_services||[]).join(', ')||'—'}`],
+                  ['Trust score',     `${selectedWorkers[0]?.trust_score||0}/100 · ${selectedWorkers[0]?.trust_tier||'probation'}`],
+                  ['ID verified',     selectedWorkers[0]?.id_verified ? '✓ Yes' : '✗ No'],
+                  ['Health verified', selectedWorkers[0]?.health_verified ? '✓ Yes' : '✗ No'],
+                  ['Languages',       Array.isArray(selectedWorkers[0]?.languages) ? selectedWorkers[0].languages.join(', ') : (selectedWorkers[0]?.languages||'Amharic')],
+                  ['Proposed salary', `${Number(proposedSalary).toLocaleString()} ${request.salary_currency||'ETB'}/month`],
+                  ['Start date',      'Within 7 days'],
+                ].map(([l,v],i)=>(
+                  <View key={i} style={styles.previewRow}>
+                    <Text style={styles.previewLabel}>{l}</Text>
+                    <Text style={styles.previewValue}>{v}</Text>
+                  </View>
+                ))}
+                <View style={styles.previewPrivacy}>
+                  <MaterialCommunityIcons name="shield-lock-outline" size={13} color="#9C27B0"/>
+                  <Text style={styles.previewPrivacyText}>
+                    Worker name, phone and personal info are hidden until contract is signed
+                  </Text>
+                </View>
+                {selectedWorkers.length > 1 && (
+                  <Text style={styles.previewMulti}>
+                    + {selectedWorkers.length - 1} more proposal{selectedWorkers.length > 2 ? 's' : ''} with different workers
+                  </Text>
+                )}
+              </View>
+            )}
+
+            <Text style={styles.proposalHint}>
+              Each selected worker sends a separate anonymized proposal. Household sees all and picks the best.
+            </Text>
             <Button
               theme="primary"
-              label={isAssigning ? 'Assigning...' : selectedWorker ? 'Assign This Worker' : 'Select a Worker First'}
+              label={isAssigning ? 'Sending...' : selectedWorkers.length > 0
+                ? `Send ${selectedWorkers.length} Proposal${selectedWorkers.length>1?'s':''}`
+                : 'Select Workers First'}
               height={50}
-              onPress={assign}
+              onPress={sendProposals}
+              disabled={isAssigning}
             />
           </View>
         )}
@@ -310,36 +494,90 @@ export default function AssignWorker({route, navigation}) {
 
 const styles = StyleSheet.create({
   requestCard: {
-    backgroundColor: color.light_primary, borderRadius: scale(12),
-    padding: scale(14), marginBottom: scale(15), gap: 4,
+    backgroundColor:color.light_primary, borderRadius:scale(12),
+    padding:scale(14), marginBottom:scale(12), gap:4,
   },
-  sectionTitle: {...textStyles.text_Bold, fontSize: scale(15), marginBottom: scale(6)},
+  hintBox: {
+    flexDirection:'row', alignItems:'flex-start',
+    backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginBottom:10,
+  },
+  selectedBadge: {
+    flexDirection:'row', alignItems:'center',
+    backgroundColor:color.primary, borderRadius:10,
+    padding:10, marginBottom:10,
+  },
+  sectionTitle: {...textStyles.text_Bold, fontSize:scale(15), marginBottom:scale(6)},
   matchHint: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: color.light_green, borderRadius: scale(8),
-    padding: scale(8), marginBottom: scale(10),
+    flexDirection:'row', alignItems:'center',
+    backgroundColor:color.light_green, borderRadius:scale(8),
+    padding:scale(8), marginBottom:scale(10),
   },
   matchBadge: {
-    flexDirection: 'row', alignItems: 'center',
-    borderRadius: scale(8), paddingHorizontal: scale(8), paddingVertical: scale(3),
-    alignSelf: 'flex-start',
+    flexDirection:'row', alignItems:'center',
+    borderRadius:scale(8), paddingHorizontal:scale(8), paddingVertical:scale(3),
+    flex:1,
   },
   workerCard: {
-    backgroundColor: color.white_primary, borderRadius: scale(12),
-    padding: scale(12), marginBottom: scale(10),
-    borderWidth: 2, borderColor: 'transparent',
+    backgroundColor:color.white_primary, borderRadius:scale(12),
+    padding:scale(12), marginBottom:scale(10),
+    borderWidth:2, borderColor:'transparent',
   },
-  workerCardSelected: {borderColor: color.primary, backgroundColor: color.light_primary},
-  workerLeft: {marginRight: 10},
-  tierBadge: {borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2},
+  workerCardSelected: {borderColor:color.primary, backgroundColor:color.light_primary},
+  selectRow: {flexDirection:'row', alignItems:'center', justifyContent:'space-between'},
+  checkBox: {
+    width:24, height:24, borderRadius:12, borderWidth:2,
+    borderColor:color.outline, alignItems:'center', justifyContent:'center',
+  },
+  checkBoxOn: {backgroundColor:color.primary, borderColor:color.primary},
+  avatar: {width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center'},
   serviceTag: {
-    backgroundColor: color.light_primary, borderRadius: 10,
-    paddingHorizontal: 6, paddingVertical: 2,
+    backgroundColor:color.light_primary, borderRadius:10,
+    paddingHorizontal:6, paddingVertical:2,
   },
-  verifyCol: {gap: 4, alignItems: 'center', justifyContent: 'center', paddingLeft: 6},
-  empty: {alignItems: 'center', padding: scale(30)},
+  salaryInput: {
+    borderWidth:1, borderColor:color.outline, borderRadius:scale(8),
+    paddingHorizontal:scale(12), paddingVertical:scale(10),
+    color:color.textBlack, marginBottom:scale(8),
+  },
+  searchRow: {
+    flexDirection:'row',
+    alignItems:'center',
+    backgroundColor:'#F3F4F6',
+    borderRadius:scale(10),
+    borderWidth:1,
+    borderColor:color.outline,
+    paddingHorizontal:scale(10),
+    paddingVertical:scale(8),
+    marginBottom:scale(10),
+    gap:8,
+  },
+  searchInput: {
+    flex:1,
+    fontSize:scale(13),
+    color:color.textBlack,
+    paddingVertical:0,
+  },
+  proposalHint: {
+    ...textStyles.text_regular_gray, fontSize:scale(11), marginBottom:scale(12),
+  },
+  previewCard: {
+    backgroundColor:'#F8F7FF', borderRadius:12, padding:12,
+    borderWidth:1, borderColor:'#C7D2FE', marginBottom:12,
+  },
+  previewHeader: {flexDirection:'row', alignItems:'center', gap:6, marginBottom:10},
+  previewTitle:  {fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#3730A3'},
+  previewRow:    {flexDirection:'row', justifyContent:'space-between', paddingVertical:4,
+                  borderBottomWidth:1, borderColor:'#E0E7FF'},
+  previewLabel:  {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#6B7280', flex:1},
+  previewValue:  {fontFamily:'Nunito-Bold', fontSize:scale(11), color:'#111827', flex:1, textAlign:'right'},
+  previewPrivacy:{flexDirection:'row', alignItems:'flex-start', gap:5, marginTop:8,
+                  backgroundColor:'#F3E5F5', borderRadius:8, padding:7},
+  previewPrivacyText:{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#9C27B0', flex:1},
+  previewMulti:  {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#3730A3',
+                  textAlign:'center', marginTop:6},
+  empty: {alignItems:'center', padding:scale(30)},
   registerBtn: {
-    marginTop: 12, paddingVertical: 8, paddingHorizontal: 16,
-    borderWidth: 1, borderColor: color.primary, borderRadius: scale(20),
+    marginTop:12, paddingVertical:8, paddingHorizontal:16,
+    borderWidth:1, borderColor:color.primary, borderRadius:scale(20),
   },
 });

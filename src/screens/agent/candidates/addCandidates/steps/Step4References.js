@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View, Text, TouchableOpacity, StyleSheet} from 'react-native';
 import {color, textStyles} from '../../../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
@@ -15,10 +15,10 @@ export default function Step4References({candidate, set}) {
   const [emp1,setEmp1]= useState(candidate.employer_refs[0]||{name:'',phone:'+251',would_rehire:null});
   const [emp2,setEmp2]= useState(candidate.employer_refs[1]||{name:'',phone:'+251',would_rehire:null});
 
-  const save = () => {
-    set('family_refs',   [fam]);
+  useEffect(() => {
+    set('family_refs', [fam]);
     set('employer_refs', [emp1, emp2]);
-  };
+  }, [fam, emp1, emp2, set]);
 
   return (
     <View>
@@ -26,11 +26,11 @@ export default function Step4References({candidate, set}) {
       <View style={s.card}>
         <SH icon="home-heart" c="#E91E63" label="Family Reference (Required)" />
         <CustomTextInput label="family_member_name" placeholder="enter_here"
-          input={fam.full_name} setInput={v=>{setFam(p=>({...p,full_name:v})); save();}} autoCapitalize="words"/>
+          input={fam.full_name} setInput={v=>setFam(p=>({...p,full_name:v}))} autoCapitalize="words"/>
         <CustomDropDown label="relationship" data={RELS} currentSelected={fam.relationship}
-          setSelected={v=>{setFam(p=>({...p,relationship:v})); save();}} PlaceHolders="Select"/>
+          setSelected={v=>setFam(p=>({...p,relationship:v}))} PlaceHolders="Select"/>
         <CustomTextInput label="phone_number" placeholder="+251XXXXXXXXX"
-          input={fam.phone} setInput={v=>{setFam(p=>({...p,phone:v})); save();}} keyboardType="phone-pad"/>
+          input={fam.phone} setInput={v=>setFam(p=>({...p,phone:v}))} keyboardType="phone-pad"/>
         <View style={s.verifyRow}>
           <MaterialCommunityIcons name="phone-check" size={14} color={color.primary}/>
           <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),marginLeft:5}]}>
@@ -45,11 +45,11 @@ export default function Step4References({candidate, set}) {
         <View key={i} style={s.card}>
           <SH icon="briefcase-account" c="#3680E1" label={e.label}/>
           <CustomTextInput label="employer_name" placeholder="enter_here"
-            input={e.ref.name} setInput={v=>{e.set(p=>({...p,name:v})); save();}} autoCapitalize="words"/>
+            input={e.ref.name} setInput={v=>e.set(p=>({...p,name:v}))} autoCapitalize="words"/>
           <CustomTextInput label="employer_phone" placeholder="+251XXXXXXXXX"
-            input={e.ref.phone} setInput={v=>{e.set(p=>({...p,phone:v})); save();}} keyboardType="phone-pad"/>
+            input={e.ref.phone} setInput={v=>e.set(p=>({...p,phone:v}))} keyboardType="phone-pad"/>
           <CustomDropDown label="would_rehire" data={REHIRE} currentSelected={e.ref.would_rehire}
-            setSelected={v=>{e.set(p=>({...p,would_rehire:v})); save();}} PlaceHolders="Would rehire?"/>
+            setSelected={v=>e.set(p=>({...p,would_rehire:v}))} PlaceHolders="Would rehire?"/>
         </View>
       ))}
 

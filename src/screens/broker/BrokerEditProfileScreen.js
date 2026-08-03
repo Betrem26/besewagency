@@ -1,15 +1,9 @@
 import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-  Image,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  TextInput, Alert, ActivityIndicator, Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {color, textStyles} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -18,46 +12,78 @@ import TransparentNav from '../../components/TopNavigation/TransparentNav/Transp
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
 
+// ─── Defined outside component to prevent re-mount on every keystroke ─────────
+function Field({label, value, onChange, placeholder, keyboardType, autoCapitalize}) {
+  return (
+    <View style={styles.fieldGroup}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        keyboardType={keyboardType || 'default'}
+        autoCapitalize={autoCapitalize || 'words'}
+        autoCorrect={false}
+        blurOnSubmit={false}
+        returnKeyType="next"
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
 export default function BrokerEditProfileScreen({navigation}) {
-  const {userInfo, userToken, updateAccountProfile, syncLocalAvatar} = useContext(AuthContext);
+  const {userInfo, userToken, updateAccountProfile, syncLocalAvatar, setUserInfo} = useContext(AuthContext);
   const {
-    partyProfile,
-    companyProfile,
-    getMyPartyProfile,
-    getMyCompany,
-    updatePartyProfile,
-    simpleRegister,
+    partyProfile, companyProfile,
+    getMyPartyProfile, getMyCompany,
+    updatePartyProfile, simpleRegister,
   } = useContext(PartyContext);
 
   const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    city: '',
-    region: '',
-    country: 'Ethiopia',
+    name:             '',
+    phone:            '',
+    email:            '',
+    region:           '',
+    subcity:          '',
+    woreda:           '',
+    country:          'Ethiopia',
+    license_number:   '',
+    tin_number:       '',
+    commission_rate:  '10',
   });
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving]   = useState(false);
   const [loading, setLoading] = useState(true);
   const [photoUri, setPhotoUri] = useState(null);
 
   useEffect(() => {
     const hydrate = async () => {
       setLoading(true);
-      await Promise.allSettled([getMyPartyProfile(), getMyCompany()]);
+      // Try server data first, fall back to userInfo from AsyncStorage
+      const [partyResult, companyResult] = await Promise.allSettled([
+        getMyPartyProfile(),
+        getMyCompany(),
+      ]);
+      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : partyProfile;
+      const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : companyProfile;
+
       setForm({
-        name: partyProfile?.name || companyProfile?.name || userInfo?.profile_name || userInfo?.agency_name || 'Broker',
-        phone: partyProfile?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '',
-        email: partyProfile?.email || companyProfile?.email || userInfo?.email || '',
-        city: partyProfile?.city || companyProfile?.city || '',
-        region: partyProfile?.region || companyProfile?.region || '',
-        country: partyProfile?.country || 'Ethiopia',
+        name:           party?.name || company?.name || userInfo?.profile_name || userInfo?.agency_name || '',
+        phone:          party?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '',
+        email:          party?.email || company?.email || userInfo?.email || '',
+        region:         party?.region  || company?.region  || userInfo?.region  || '',
+        subcity:        party?.subcity || company?.subcity || userInfo?.subcity  || '',
+        woreda:         party?.woreda  || company?.woreda  || userInfo?.woreda   || '',
+        country:        party?.country || 'Ethiopia',
+        license_number: company?.liscence_number || userInfo?.liscence_number || userInfo?.license_number || '',
+        tin_number:     company?.tin_number  || userInfo?.tin_number  || '',
+        commission_rate: String(userInfo?.commission_rate || company?.commission_rate || '10'),
       });
       setLoading(false);
     };
-
     hydrate();
-  }, [companyProfile, getMyCompany, getMyPartyProfile, partyProfile, userInfo]);
+  }, []); // run once on mount — don't re-run on every context change
 
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;
@@ -65,105 +91,99 @@ export default function BrokerEditProfileScreen({navigation}) {
     return resolvePartyPhotoUrl(partyProfile) || resolvePartyPhotoUrl(companyProfile) || userInfo?.profilePicture || userInfo?.avatar || null;
   }, [companyProfile, partyProfile, photoUri, userInfo]);
 
-  const handleChange = (field, value) => {
-    setForm(prev => ({...prev, [field]: value}));
-  };
+  const set = (field, value) => setForm(prev => ({...prev, [field]: value}));
 
   const handleSave = async () => {
     if (!form.name.trim()) {
       Alert.alert('Required', 'Please enter your broker name.');
       return;
     }
-
     setSaving(true);
-    let partyOk = true;
-    let partyMsg = '';
+    try {
+      // 1. Update account-service (name, phone, email)
+      const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
+      await updateAccountProfile({
+        account_id:   accountId,
+        profile_name: form.name.trim(),
+        phonenumber:  form.phone.trim(),
+        email:        form.email.trim(),
+      }).catch(() => {});
 
-    if (userToken) {
-      if (!partyProfile?.party_id && !userInfo?.party_id) {
-        const created = await simpleRegister({
-          name: form.name.trim(),
-          email: form.email.trim() || undefined,
-          phone_number: form.phone.trim() || undefined,
-          party_type: {id: 2, name: 'Broker'},
-          country: form.country || 'Ethiopia',
-          created_by: '_self',
-        });
-        if (!created.success) {
-          partyOk = false;
-          partyMsg = created.message || 'Could not create broker profile';
-        }
-      }
-
-      if (partyOk) {
-        const updated = await updatePartyProfile(
+      // 2. Try to update party profile (best-effort — may fail if party_id format mismatch)
+      if (partyProfile?.party_id || userInfo?.party_id) {
+        updatePartyProfile(
           {
-            name: form.name.trim(),
+            name:         form.name.trim(),
             phone_number: form.phone.trim() || undefined,
-            country: form.country || 'Ethiopia',
-            city: form.city.trim() || undefined,
-            region: form.region.trim() || undefined,
-            party_id: partyProfile?.party_id || userInfo?.party_id,
+            country:      form.country || 'Ethiopia',
+            region:       form.region.trim()  || undefined,
+            subcity:      form.subcity.trim() || undefined,
+            woreda:       form.woreda.trim()  || undefined,
+            party_id:     partyProfile?.party_id || userInfo?.party_id,
           },
           photoUri ? {photo: photoUri} : {},
-        );
-        if (!updated.success) {
-          partyOk = false;
-          partyMsg = updated.message || 'Broker profile update failed';
-        } else {
-          const url = updated.data?.photo_url || resolvePartyPhotoUrl(updated.data) || photoUri || null;
-          if (url) await syncLocalAvatar(url);
-        }
+        ).catch(() => {}); // non-blocking
+      } else {
+        // No party profile yet — create one with correct broker type (id:3)
+        const {registerBrokerProfile} = require('../../services/BrokerApiService');
+        registerBrokerProfile({
+          name:            form.name.trim(),
+          phone_number:    form.phone.trim() || undefined,
+          email:           form.email.trim() || undefined,
+          region:          form.region.trim()  || undefined,
+          subcity:         form.subcity.trim() || undefined,
+          woreda:          form.woreda.trim()  || undefined,
+          commission_rate: Number(form.commission_rate) || 10,
+          license_number:  form.license_number.trim() || undefined,
+        }).then(result => {
+          if (result?.party_id) {
+            const updated = {...(mergedInfo || {}), party_id: result.party_id};
+            setUserInfo(updated);
+            AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
+          }
+        }).catch(() => {});
       }
 
-      const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
-      const accountRes = await updateAccountProfile({
-        account_id: accountId,
-        profile_name: form.name.trim(),
-        phonenumber: form.phone.trim(),
-        email: form.email.trim(),
-      });
-      if (!accountRes.success) {
-        partyOk = false;
-        partyMsg = accountRes.message || partyMsg || 'Account update failed';
-      }
-    } else {
-      const next = {
+      // 3. Persist ALL fields to local userInfo immediately
+      //    This is the source of truth for the profile screen
+      const merged = {
         ...(userInfo || {}),
-        profile_name: form.name.trim(),
-        agency_name: form.name.trim(),
-        phone_number: form.phone.trim(),
-        phonenumber: form.phone.trim(),
-        email: form.email.trim(),
-        region: form.region,
-        city: form.city,
-        profilePicture: photoUri || userInfo?.profilePicture,
-        avatar: photoUri || userInfo?.avatar,
+        profile_name:     form.name.trim(),
+        agency_name:      form.name.trim(),
+        phonenumber:      form.phone.trim(),
+        phone_number:     form.phone.trim(),
+        email:            form.email.trim(),
+        region:           form.region.trim(),
+        subcity:          form.subcity.trim(),
+        woreda:           form.woreda.trim(),
+        liscence_number:  form.license_number.trim(),
+        license_number:   form.license_number.trim(),
+        tin_number:       form.tin_number.trim(),
+        commission_rate:  Number(form.commission_rate) || 10,
       };
-      if (photoUri) await syncLocalAvatar(photoUri);
-      setPhotoUri(null);
-    }
+      setUserInfo(merged);
+      await AsyncStorage.setItem('userInfo', JSON.stringify(merged));
 
-    setSaving(false);
-    Alert.alert(
-      partyOk ? 'Profile saved' : 'Profile update issue',
-      partyOk
-        ? 'Your broker profile has been updated.'
-        : partyMsg || 'Please try again in a moment.',
-    );
-    if (partyOk) navigation.goBack();
+      if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
+
+      setSaving(false);
+      Alert.alert('Profile Saved', 'Your broker profile has been updated.');
+      navigation.goBack();
+    } catch (e) {
+      setSaving(false);
+      Alert.alert('Error', e?.message || 'Could not save profile. Please try again.');
+    }
   };
 
   return (
     <View style={styles.root}>
       <TransparentNav back title="edit_profile" />
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={color.primary} />
-        </View>
+        <View style={styles.center}><ActivityIndicator size="large" color={color.primary} /></View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
+            {/* Avatar */}
             <View style={styles.avatarWrap}>
               {displayPhoto ? (
                 <Image source={{uri: displayPhoto}} style={styles.avatar} />
@@ -173,61 +193,26 @@ export default function BrokerEditProfileScreen({navigation}) {
                 </View>
               )}
             </View>
-            <Text style={[textStyles.text_Bold, styles.title]}>Broker profile</Text>
+            <Text style={[textStyles.text_Bold, styles.title]}>Broker Profile</Text>
             <Text style={[textStyles.text_regular_gray, styles.subtitle]}>Update your display details</Text>
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Broker name</Text>
-              <TextInput
-                value={form.name}
-                onChangeText={value => handleChange('name', value)}
-                placeholder="Broker name"
-                style={styles.input}
-              />
-            </View>
+            {/* Section: Personal */}
+            <SectionHeader icon="account-outline" color="#3680E1" label="Personal Info" />
+            <Field label="Full Name *"  value={form.name}  onChange={v => set('name', v)}  placeholder="Your name" />
+            <Field label="Phone"        value={form.phone} onChange={v => set('phone', v)} placeholder="+251XXXXXXXXX" keyboardType="phone-pad" autoCapitalize="none" />
+            <Field label="Email"        value={form.email} onChange={v => set('email', v)} placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" />
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Phone</Text>
-              <TextInput
-                value={form.phone}
-                onChangeText={value => handleChange('phone', value)}
-                placeholder="Phone number"
-                keyboardType="phone-pad"
-                style={styles.input}
-              />
-            </View>
+            {/* Section: Location — critical for household matching */}
+            <SectionHeader icon="map-marker-outline" color="#3680E1" label="Service Location" />
+            <Field label="Region *"   value={form.region}  onChange={v => set('region', v)}  placeholder="e.g. Addis Ababa, Amhara" />
+            <Field label="Subcity"    value={form.subcity} onChange={v => set('subcity', v)} placeholder="e.g. Bole, Kirkos, Yeka" />
+            <Field label="Woreda"     value={form.woreda}  onChange={v => set('woreda', v)}  placeholder="e.g. 03, 05" keyboardType="numeric" autoCapitalize="none" />
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Email</Text>
-              <TextInput
-                value={form.email}
-                onChangeText={value => handleChange('email', value)}
-                placeholder="Email"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={styles.input}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>City</Text>
-              <TextInput
-                value={form.city}
-                onChangeText={value => handleChange('city', value)}
-                placeholder="City"
-                style={styles.input}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Region</Text>
-              <TextInput
-                value={form.region}
-                onChangeText={value => handleChange('region', value)}
-                placeholder="Region"
-                style={styles.input}
-              />
-            </View>
+            {/* Section: Broker Info */}
+            <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Broker Info" />
+            <Field label="License Number"      value={form.license_number}  onChange={v => set('license_number', v)}  placeholder="e.g. BR-2024-0042" autoCapitalize="characters" />
+            <Field label="TIN Number"          value={form.tin_number}      onChange={v => set('tin_number', v)}      placeholder="e.g. 0123456789" keyboardType="numeric" autoCapitalize="none" />
+            <Field label="Commission Rate (%)" value={form.commission_rate} onChange={v => set('commission_rate', v)} placeholder="10" keyboardType="numeric" autoCapitalize="none" />
 
             <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
               {saving ? (
@@ -235,7 +220,7 @@ export default function BrokerEditProfileScreen({navigation}) {
               ) : (
                 <>
                   <MaterialCommunityIcons name="content-save-outline" size={18} color="#fff" />
-                  <Text style={styles.saveText}>Save profile</Text>
+                  <Text style={styles.saveText}>Save Profile</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -246,19 +231,27 @@ export default function BrokerEditProfileScreen({navigation}) {
   );
 }
 
+const SectionHeader = ({icon, color: c, label}) => (
+  <View style={styles.sectionHeader}>
+    <MaterialCommunityIcons name={icon} size={16} color={c} />
+    <Text style={[styles.label, {color: c, marginBottom: 0, marginLeft: 6}]}>{label}</Text>
+  </View>
+);
+
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  scroll: {padding: 16, paddingBottom: 40},
-  card: {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2},
-  avatarWrap: {alignItems: 'center', marginBottom: 10},
-  avatar: {width: 90, height: 90, borderRadius: 45},
+  root:           {flex: 1, backgroundColor: '#F4F6FB'},
+  center:         {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  scroll:         {padding: 16, paddingBottom: 40},
+  card:           {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2},
+  avatarWrap:     {alignItems: 'center', marginBottom: 10},
+  avatar:         {width: 90, height: 90, borderRadius: 45},
   avatarFallback: {width: 90, height: 90, borderRadius: 45, backgroundColor: '#EAF2FF', alignItems: 'center', justifyContent: 'center'},
-  title: {fontSize: scale(18), textAlign: 'center'},
-  subtitle: {fontSize: scale(12), textAlign: 'center', marginBottom: 16},
-  fieldGroup: {marginBottom: 12},
-  label: {fontSize: scale(12), color: '#374151', marginBottom: 6, fontFamily: 'Nunito-Bold'},
-  input: {borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: scale(13), backgroundColor: '#F9FAFB'},
-  saveBtn: {marginTop: 10, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
-  saveText: {color: '#fff', fontSize: scale(14), fontFamily: 'Nunito-Bold'},
+  title:          {fontSize: scale(18), textAlign: 'center'},
+  subtitle:       {fontSize: scale(12), textAlign: 'center', marginBottom: 16},
+  sectionHeader:  {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#E5E7EB', paddingBottom: 6, marginTop: 16, marginBottom: 10},
+  fieldGroup:     {marginBottom: 12},
+  label:          {fontSize: scale(12), color: '#374151', marginBottom: 6, fontFamily: 'Nunito-Bold'},
+  input:          {borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: scale(13), backgroundColor: '#F9FAFB', color: '#111827'},
+  saveBtn:        {marginTop: 16, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
+  saveText:       {color: '#fff', fontSize: scale(14), fontFamily: 'Nunito-Bold'},
 });

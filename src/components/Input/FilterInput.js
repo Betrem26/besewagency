@@ -11,7 +11,7 @@ import {
     Modal,
     Alert,Keyboard
 } from 'react-native';
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import { color, containerStyles, textStyles } from '../../styles/Styles';
 import CustomTextInput from './CustomTextInput';
 import Button from '../Button/Button';
@@ -23,12 +23,9 @@ function FilterInput({ editing,label, value, optionValues, handleValueChange, ha
 }) {
     const [optionName, setoptionName] = useState(value);
     const [visibleList, setvisibleList] = useState('none');
-    const [unedit, setunedit] = useState(true);
-    const [keyboard, setkeyboard] = useState(false);
+    const isFocused = useRef(false);
 
     const {translate}=useContext(PreferenceContext)
-
-console.log(value);
 
     const [suggestions, setSuggestions] = useState([
         'Color',
@@ -43,56 +40,36 @@ console.log(value);
 
 
     useEffect(() => {
-      const suggest = [];
-      data &&
-        data.map(value => {
-          suggest.push(value);
-
-        });
-
+      const suggest = data ? [...data] : [];
       setSuggestions(suggest);
       setfiltsuggestions(suggest);
-    }, [data, optionName]);
+    }, [data]);
 
-    
-
+    // Sync when parent value changes externally (not while user is typing).
     useEffect(() => {
-
-        // handleValueChange(optionName);
-        handleTextChange(optionName);
-
+      if (!isFocused.current && value !== optionName) {
+        setoptionName(value ?? '');
+      }
     }, [value, optionName]);
-      useEffect(() => {
-        // handleValueChange(optionName);
-        // handleTextChange(optionName);
-        setoptionName(value);
-      }, [value]);
 
-    const handleTextChange = value => {
-
-        // setoptionName(value);
-        // Filter and update the suggestions based on the user's input
-        const filteredSuggestions = suggestions?.filter(suggestion =>
-            suggestion?.toLowerCase().includes(value?.toLowerCase()),
+    const handleTextChange = text => {
+        setoptionName(text);
+        const filteredSuggestions = (data || suggestions)?.filter(suggestion =>
+            suggestion?.toLowerCase().includes(text?.toLowerCase()),
         );
         setfiltsuggestions(filteredSuggestions);
     };
 
     const handleFocus = () => {
-        const suggest = []
-        data && data.map((value) => {
-            suggest.push(value)
-        })
-        setSuggestions(suggest)
-        setfiltsuggestions(suggest)
-        setvisibleList('flex')
-        setunedit(!unedit)
-Keyboard.dismiss;
-
+        isFocused.current = true;
+        const suggest = data ? [...data] : [];
+        setSuggestions(suggest);
+        setfiltsuggestions(suggest);
+        setvisibleList('flex');
     }
-    const handleBlur=()=>{
-         setvisibleList('none');
-
+    const handleBlur = () => {
+        isFocused.current = false;
+        setvisibleList('none');
     }
 
 
@@ -108,16 +85,14 @@ Keyboard.dismiss;
                 placeholder={translate('enter_here')}
               input={optionName}
               setInput={input => {
-                  setoptionName(input);
-                handleValueChange(label,input);
-             
+                handleTextChange(input);
+                handleValueChange(label, input);
               }}
               autoCapitalize={'words'}
               // error={inputError?.name}
-              handleFocus={() => handleFocus()}
+              handleFocus={handleFocus}
+              handleBlur={handleBlur}
               error={error}
-              // handleBlur={() => handleBlur()}
-           
             />
           </View>
         )}

@@ -127,12 +127,12 @@ export default function ContractBuilder({navigation, route}) {
         status: 'draft',
         created_at: new Date().toISOString(),
       };
-      const saved = await saveContract(contract);
+      const savedId = await saveContract(contract);
       setModal({
         visible: true, fail: false,
         title: 'Contract Created',
-        message: `Contract ${saved.id} created successfully. Both parties must sign to activate.`,
-        contractId: saved.id,
+        message: `Contract ${savedId} created successfully. Both parties must sign to activate.`,
+        contractId: savedId,
       });
     } catch {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not create contract.'});

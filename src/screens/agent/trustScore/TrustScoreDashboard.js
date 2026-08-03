@@ -1,36 +1,30 @@
+/**
+ * TrustScoreDashboard — one source of truth for worker trust score
+ * Shows: current score, what's done, what's missing, what's expired
+ */
 import React, {useContext, useEffect} from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-} from 'react-native';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {
-  TrustScoreContext,
-  getTrustTier,
-} from '../../../Hooks/useContext/TrustScoreContext';
+import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustScoreContext';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
-import TopNavigationBar from '../../../components/TopNavigation/TopNavigationBar';
+import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
 
-const SECTION_ICONS = {
-  identity:    {icon: 'card-account-details-outline', color: '#3680E1'},
-  health:      {icon: 'heart-pulse',                  color: '#E91E63'},
-  references:  {icon: 'account-multiple-check',       color: '#9C27B0'},
-  performance: {icon: 'star-circle-outline',          color: '#FF9800'},
-  behavioral:  {icon: 'shield-check-outline',         color: '#4CAF50'},
-};
-
-const TIER_BENEFITS = {
-  Gold:      ['Priority in search results', '20% higher salary recommendations', 'Reduced platform fees (3%)', 'Fast-track dispute resolution'],
-  Silver:    ['Good visibility in search', '10% higher salary recommendations', 'Standard platform features', 'Training access'],
-  Bronze:    ['Basic visibility', 'Standard salary recommendations', 'Basic platform features'],
-  Probation: ['Limited visibility', 'Requires broker supervision', 'Trial period mandatory', 'Enhanced monitoring'],
+// ── Expiry check ─────────────────────────────────────────────────────────────
+const getExpiryStatus = (dateStr) => {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('/');
+  if (parts.length !== 3) return null;
+  const d = new Date(+parts[2], +parts[1] - 1, +parts[0]);
+  if (isNaN(d.getTime())) return null;
+  const daysLeft = Math.round((d - Date.now()) / 86400000);
+  if (daysLeft < 0)   return {label: 'Expired', color: color.red,    bg: color.light_red};
+  if (daysLeft < 30)  return {label: `Expires in ${daysLeft} days`, color: '#D97706', bg: '#FEF3C7'};
+  if (daysLeft < 90)  return {label: `Expires in ${Math.round(daysLeft/30)} months`, color: '#D97706', bg: '#FEF3C7'};
+  return null; // valid — no warning needed
 };
 
 export default function TrustScoreDashboard({navigation, route}) {
@@ -41,269 +35,239 @@ export default function TrustScoreDashboard({navigation, route}) {
     if (candidateId) loadScoreData(candidateId);
   }, [candidateId]);
 
-  const scoreResult = getScore(candidateId || 'demo');
-  const {total, breakdown} = scoreResult;
-  const tier = getTrustTier(total);
+  const {total, breakdown} = getScore(candidateId || 'demo');
+  const tier      = getTrustTier(total);
   const scoreData = getScoreData(candidateId || 'demo');
 
+  // Check expiry on documents
+  const idExpiry     = getExpiryStatus(scoreData.id_expiry_date);
+  const healthExpiry = getExpiryStatus(scoreData.medical_cert_expiry);
+  const tbExpiry     = getExpiryStatus(scoreData.tb_test_date
+    ? (() => { // TB test valid for 1 year
+        const parts = String(scoreData.tb_test_date).split('/');
+        if (parts.length !== 3) return null;
+        const d = new Date(+parts[2]+1, +parts[1]-1, +parts[0]);
+        return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+      })()
+    : null);
+
+  // Each section shows items with 3 states: done ✅, missing ❌, expired ⚠️
   const sections = [
     {
-      key: 'identity',
-      label: 'Identity Verification',
-      score: breakdown.identity,
-      max: 25,
+      key: 'identity', label: 'Identity', color: '#3680E1',
+      icon: 'card-account-details-outline',
+      score: breakdown.identity, max: 25,
+      route: {name:'worker-verification', params:{candidateId, candidateName, initialTab:0}},
       items: [
-        {label: 'National ID verified',    pts: 10, done: scoreData.national_id_verified},
-        {label: 'Biometric match',         pts: 5,  done: scoreData.biometric_matched},
-        {label: 'Address verified',        pts: 5,  done: scoreData.address_verified},
-        {label: 'Criminal record clean',   pts: 5,  done: scoreData.criminal_record_clean},
+        {label:'National ID verified',  pts:10, done:scoreData.national_id_verified,
+         expiry: idExpiry, action:'Re-upload ID'},
+        {label:'Address verified',      pts:5,  done:scoreData.address_verified},
+        {label:'Criminal record clean', pts:5,  done:scoreData.criminal_record_clean},
+        {label:'Biometric match',       pts:5,  done:scoreData.biometric_matched, note:'Auto — via Fayda'},
       ],
     },
     {
-      key: 'health',
-      label: 'Health & Safety',
-      score: breakdown.health,
-      max: 15,
+      key: 'health', label: 'Health & Safety', color: '#E91E63',
+      icon: 'heart-pulse',
+      score: breakdown.health, max: 15,
+      route: {name:'worker-verification', params:{candidateId, candidateName, initialTab:1}},
       items: [
-        {label: 'Medical certificate (valid)',  pts: 5, done: scoreData.medical_cert_valid},
-        {label: 'TB test negative',             pts: 5, done: scoreData.tb_test_negative},
-        {label: 'Additional health tests',      pts: 3, done: scoreData.additional_tests_done},
-        {label: 'First aid certification',      pts: 2, done: scoreData.first_aid_certified},
+        {label:'Medical certificate',   pts:5, done:scoreData.medical_cert_valid,
+         expiry: healthExpiry, action:'Renew certificate'},
+        {label:'TB test negative',      pts:5, done:scoreData.tb_test_negative,
+         expiry: tbExpiry, action:'Re-test'},
+        {label:'Additional tests done', pts:3, done:scoreData.additional_tests_done},
+        {label:'First aid certified',   pts:2, done:scoreData.first_aid_certified},
       ],
     },
     {
-      key: 'references',
-      label: 'References',
-      score: breakdown.references,
-      max: 20,
+      key: 'references', label: 'References', color: '#9C27B0',
+      icon: 'account-multiple-check',
+      score: breakdown.references, max: 20,
+      route: {name:'references', params:{candidateId, candidateName}},
       items: [
-        {label: 'Family references verified (2)',       pts: 5,  done: scoreData.family_refs_verified},
-        {label: 'Employer references (2+ positive)',    pts: 10, done: scoreData.employer_refs_positive},
-        {label: 'Community leader reference',           pts: 3,  done: scoreData.community_ref_verified},
-        {label: 'Peer references (2+)',                 pts: 2,  done: scoreData.peer_refs_verified},
+        {label:'Family references (1+)',     pts:5,  done:scoreData.family_refs_verified},
+        {label:'Employer references (2+)',   pts:10, done:scoreData.employer_refs_positive},
+        {label:'Community leader reference', pts:3,  done:scoreData.community_ref_verified},
+        {label:'Peer references (2+)',       pts:2,  done:scoreData.peer_refs_verified},
       ],
     },
     {
-      key: 'performance',
-      label: 'Performance',
-      score: breakdown.performance,
-      max: 25,
+      key: 'performance', label: 'Performance', color: '#FF9800',
+      icon: 'star-circle-outline',
+      score: breakdown.performance, max: 25,
+      route: null, // auto — from assignments
       items: [
-        {label: `Avg household rating (${scoreData.avg_rating?.toFixed(1) || 0}/5 ★)`, pts: 15, done: scoreData.avg_rating >= 3},
-        {label: `Contract completion (${scoreData.completion_rate || 0}%)`,             pts: 5,  done: scoreData.completion_rate >= 80},
-        {label: `Punctuality score (${scoreData.punctuality_score || 0}/3)`,            pts: 3,  done: scoreData.punctuality_score >= 2},
-        {label: `Reliability score (${scoreData.reliability_score || 0}/2)`,           pts: 2,  done: scoreData.reliability_score >= 1},
+        {label:`Rating: ${scoreData.avg_rating?.toFixed(1)||'0.0'}/5 ★`, pts:15, done:scoreData.avg_rating>=3, note:'From household ratings'},
+        {label:`Completion: ${scoreData.completion_rate||0}%`,            pts:5,  done:scoreData.completion_rate>=80, note:'Auto'},
+        {label:'Punctuality',   pts:3, done:scoreData.punctuality_score>=2, note:'Auto'},
+        {label:'Reliability',   pts:2, done:scoreData.reliability_score>=1, note:'Auto'},
       ],
     },
     {
-      key: 'behavioral',
-      label: 'Behavioral',
-      score: breakdown.behavioral,
-      max: 15,
+      key: 'behavioral', label: 'Behavioral', color: '#4CAF50',
+      icon: 'shield-check-outline',
+      score: breakdown.behavioral, max: 15,
+      route: {name:'training', params:{candidateId, candidateName}},
       items: [
-        {label: 'No disputes/complaints',              pts: 5, done: scoreData.no_disputes},
-        {label: `Positive feedback ratio (${scoreData.positive_feedback_ratio || 0}/5)`, pts: 5, done: scoreData.positive_feedback_ratio >= 3},
-        {label: 'Training completed',                   pts: 3, done: scoreData.training_completed},
-        {label: `Platform engagement (${scoreData.platform_engagement || 0}/2)`,         pts: 2, done: scoreData.platform_engagement >= 1},
+        {label:'No disputes/complaints',  pts:5, done:scoreData.no_disputes, note:'Auto'},
+        {label:'Positive feedback ≥3/5',  pts:5, done:scoreData.positive_feedback_ratio>=3, note:'Auto'},
+        {label:'Training completed',      pts:3, done:scoreData.training_completed},
+        {label:'Platform engagement',     pts:2, done:scoreData.platform_engagement>=1, note:'Auto'},
       ],
     },
   ];
 
-  return (
-    <View style={styles.container}>
-      <TopNavigationBar
-        backIcon
-        NavigationTitle="Trust Score"
-        onPressBack={() => navigation.goBack()}
-      />
-      <ScrollView contentContainerStyle={styles.scroll}>
+  // Items broker still needs to do (not done, not auto)
+  const actionItems = sections.flatMap(sec =>
+    sec.items
+      .filter(it => !it.done && !it.note)
+      .map(it => ({...it, sectionColor: sec.color, route: sec.route, sectionLabel: sec.label}))
+  );
+  // Expired items (done but expired)
+  const expiredItems = sections.flatMap(sec =>
+    sec.items
+      .filter(it => it.done && it.expiry)
+      .map(it => ({...it, sectionColor: sec.color, route: sec.route}))
+  );
 
-        {/* ── Hero Card ── */}
-        <View style={[styles.heroCard, {borderColor: tier.color}]}>
-          <TrustScoreBadge score={total} size="lg" />
-          <View style={styles.heroInfo}>
-            <Text style={[textStyles.text_Bold, {fontSize: scale(20)}]}>
-              {candidateName || 'Worker'}
-            </Text>
-            <Text style={[textStyles.text_regular_gray, {fontSize: scale(12)}]}>
-              Trust Score out of 100
-            </Text>
-            <View style={styles.tierRow}>
-              <View style={[styles.tierChip, {backgroundColor: tier.bg, borderColor: tier.color}]}>
-                <Text style={[{color: tier.color, fontFamily: 'Kanit-Regular', fontSize: scale(12)}]}>
-                  {tier.label}
-                </Text>
-              </View>
+  return (
+    <View style={s.root}>
+      <TransparentNav back title="Trust Score" />
+      <ScrollView contentContainerStyle={s.scroll}>
+
+        {/* Hero */}
+        <View style={[s.hero, {borderColor: tier.color}]}>
+          <TrustScoreBadge score={total} size="lg"/>
+          <View style={{flex:1, marginLeft:14}}>
+            <Text style={s.heroName}>{candidateName || 'Worker'}</Text>
+            <View style={[s.tierChip, {backgroundColor:tier.bg, borderColor:tier.color}]}>
+              <Text style={[s.tierText, {color:tier.color}]}>{tier.label}</Text>
             </View>
+            <Text style={s.heroSub}>{total}/100 trust score</Text>
           </View>
         </View>
 
-        {/* ── Overall Bar ── */}
-        <View style={styles.card}>
-          <Text style={[textStyles.text_Bold, {marginBottom: 12, fontSize: scale(15)}]}>
-            Score Overview
-          </Text>
-          <TrustScoreBar label="Identity Verification" score={breakdown.identity}   maxScore={25} barColor="#3680E1" />
-          <TrustScoreBar label="Health & Safety"        score={breakdown.health}     maxScore={15} barColor="#E91E63" />
-          <TrustScoreBar label="References"             score={breakdown.references} maxScore={20} barColor="#9C27B0" />
-          <TrustScoreBar label="Performance"            score={breakdown.performance}maxScore={25} barColor="#FF9800" />
-          <TrustScoreBar label="Behavioral"             score={breakdown.behavioral} maxScore={15} barColor="#4CAF50" />
-        </View>
-
-        {/* ── Tier Benefits ── */}
-        <View style={[styles.card, {borderLeftWidth: 4, borderLeftColor: tier.color}]}>
-          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginBottom: 8}]}>
-            {tier.tier} Tier Benefits
-          </Text>
-          {(TIER_BENEFITS[tier.tier] || []).map((b, i) => (
-            <View key={i} style={styles.benefitRow}>
-              <AntDesign name="checkcircle" size={14} color={tier.color} />
-              <Text style={[textStyles.text_regular, {fontSize: scale(12), marginLeft: 6}]}>
-                {b}
-              </Text>
+        {/* Expired items — highest priority */}
+        {expiredItems.length > 0 && (
+          <View style={s.urgentCard}>
+            <View style={s.urgentHeader}>
+              <MaterialCommunityIcons name="alert-circle-outline" size={16} color={color.red}/>
+              <Text style={s.urgentTitle}>Needs Renewal ({expiredItems.length})</Text>
             </View>
-          ))}
-        </View>
-
-        {/* ── Detailed Sections ── */}
-        {sections.map(sec => (
-          <View key={sec.key} style={styles.card}>
-            <View style={styles.sectionHeader}>
-              <MaterialCommunityIcons
-                name={SECTION_ICONS[sec.key].icon}
-                size={22}
-                color={SECTION_ICONS[sec.key].color}
-              />
-              <Text style={[textStyles.text_Bold, {fontSize: scale(13), marginLeft: 8, flex: 1}]}>
-                {sec.label}
-              </Text>
-              <Text style={[textStyles.text_Bold, {color: SECTION_ICONS[sec.key].color, fontSize: scale(13)}]}>
-                {sec.score}/{sec.max}
-              </Text>
-            </View>
-            <View style={{marginBottom: 8}}>
-              <TrustScoreBar
-                label=""
-                score={sec.score}
-                maxScore={sec.max}
-                barColor={SECTION_ICONS[sec.key].color}
-              />
-            </View>
-            {sec.items.map((item, i) => (
-              <View key={i} style={styles.checkRow}>
-                <AntDesign
-                  name={item.done ? 'checkcircle' : 'closecircle'}
-                  size={14}
-                  color={item.done ? color.green : color.outline}
-                />
-                <Text style={[textStyles.text_regular, {fontSize: scale(12), marginLeft: 6, flex: 1}]}>
-                  {item.label}
-                </Text>
-                <Text style={[{fontSize: scale(11), color: color.textGray, fontFamily: 'Kanit-Regular'}]}>
-                  +{item.pts} pts
-                </Text>
-              </View>
+            {expiredItems.map((it, i) => (
+              <TouchableOpacity key={i} style={s.urgentRow}
+                onPress={() => it.route && navigation.navigate(it.route.name, it.route.params)}>
+                <View style={[s.expiryBadge, {backgroundColor: it.expiry.bg}]}>
+                  <Text style={[s.expiryText, {color: it.expiry.color}]}>{it.expiry.label}</Text>
+                </View>
+                <Text style={s.urgentLabel}>{it.label}</Text>
+                <Text style={s.urgentAction}>{it.action || 'Update →'}</Text>
+              </TouchableOpacity>
             ))}
+          </View>
+        )}
+
+        {/* Missing items — what broker needs to do */}
+        {actionItems.length > 0 && (
+          <View style={s.missingCard}>
+            <Text style={s.missingTitle}>To improve score ({actionItems.length} remaining)</Text>
+            {actionItems.map((it, i) => (
+              <TouchableOpacity key={i} style={s.missingRow}
+                onPress={() => it.route && navigation.navigate(it.route.name, it.route.params)}>
+                <View style={[s.missingDot, {backgroundColor: it.sectionColor}]}/>
+                <Text style={s.missingLabel}>{it.label}</Text>
+                <Text style={[s.missingPts, {color: it.sectionColor}]}>+{it.pts} pts</Text>
+                {it.route && <AntDesign name="arrowright" size={12} color={color.textGray}/>}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* Section breakdown — collapsed by default */}
+        {sections.map(sec => (
+          <View key={sec.key} style={s.sectionCard}>
+            <View style={s.sectionHeader}>
+              <MaterialCommunityIcons name={sec.icon} size={18} color={sec.color}/>
+              <Text style={[s.sectionTitle, {color: sec.color}]}>{sec.label}</Text>
+              <Text style={[s.sectionScore, {color: sec.color}]}>{sec.score}/{sec.max}</Text>
+            </View>
+            <TrustScoreBar label="" score={sec.score} maxScore={sec.max} barColor={sec.color}/>
+            <View style={{marginTop:8}}>
+              {sec.items.map((it, i) => (
+                <View key={i} style={s.itemRow}>
+                  <AntDesign
+                    name={it.done ? 'checkcircle' : 'closecircle'}
+                    size={12}
+                    color={it.done ? (it.expiry ? '#D97706' : color.green) : '#CBD5E1'}
+                  />
+                  <Text style={[s.itemLabel, {color: it.done ? '#374151' : '#9CA3AF'}]}>
+                    {it.label}
+                  </Text>
+                  {it.expiry && (
+                    <View style={[s.expiryBadge, {backgroundColor:it.expiry.bg}]}>
+                      <Text style={[s.expiryText, {color:it.expiry.color}]}>{it.expiry.label}</Text>
+                    </View>
+                  )}
+                  {it.note && !it.done && (
+                    <Text style={s.autoNote}>{it.note}</Text>
+                  )}
+                  {!it.done && !it.note && (
+                    <Text style={[s.ptsLabel, {color: sec.color}]}>+{it.pts}</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+            {sec.route && sec.score < sec.max && (
+              <TouchableOpacity style={[s.updateBtn, {borderColor:sec.color}]}
+                onPress={() => navigation.navigate(sec.route.name, sec.route.params)}>
+                <Text style={[s.updateBtnText, {color:sec.color}]}>Update {sec.label} →</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ))}
 
-        {/* ── Navigate to verification screens ── */}
-        <View style={styles.card}>
-          <Text style={[textStyles.text_Bold, {fontSize: scale(14), marginBottom: 12}]}>
-            Improve Score
-          </Text>
-          {!scoreData.national_id_verified && (
-            <TouchableOpacity
-              style={[styles.improveBtn, {borderColor: '#3680E1'}]}
-              onPress={() => navigation.navigate('worker-verification', {candidateId, candidateName})}>
-              <MaterialCommunityIcons name="card-account-details-outline" size={18} color="#3680E1" />
-              <Text style={[textStyles.text_regular, {color: '#3680E1', marginLeft: 8, fontSize: scale(12)}]}>
-                Complete ID Verification (+25 pts)
-              </Text>
-              <AntDesign name="arrowright" size={14} color="#3680E1" style={{marginLeft: 'auto'}} />
-            </TouchableOpacity>
-          )}
-          {!scoreData.medical_cert_valid && (
-            <TouchableOpacity
-              style={[styles.improveBtn, {borderColor: '#E91E63'}]}
-              onPress={() => navigation.navigate('health-verification', {candidateId, candidateName})}>
-              <MaterialCommunityIcons name="heart-pulse" size={18} color="#E91E63" />
-              <Text style={[textStyles.text_regular, {color: '#E91E63', marginLeft: 8, fontSize: scale(12)}]}>
-                Upload Health Documents (+15 pts)
-              </Text>
-              <AntDesign name="arrowright" size={14} color="#E91E63" style={{marginLeft: 'auto'}} />
-            </TouchableOpacity>
-          )}
-          {!scoreData.family_refs_verified && (
-            <TouchableOpacity
-              style={[styles.improveBtn, {borderColor: '#9C27B0'}]}
-              onPress={() => navigation.navigate('references', {candidateId, candidateName})}>
-              <MaterialCommunityIcons name="account-multiple-check" size={18} color="#9C27B0" />
-              <Text style={[textStyles.text_regular, {color: '#9C27B0', marginLeft: 8, fontSize: scale(12)}]}>
-                Add References (+20 pts)
-              </Text>
-              <AntDesign name="arrowright" size={14} color="#9C27B0" style={{marginLeft: 'auto'}} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <View style={{height: 30}} />
+        <View style={{height:30}}/>
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: color.white},
-  scroll: {paddingBottom: 30, backgroundColor: '#F4F6FB'},
-  heroCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    backgroundColor: color.white,
-    margin: 16,
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 2,
-    elevation: 3,
-  },
-  heroInfo: {flex: 1},
-  tierRow: {flexDirection: 'row', marginTop: 6},
-  tierChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  card: {
-    backgroundColor: color.white,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 16,
-    borderRadius: 14,
-    elevation: 2,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 7,
-  },
-  benefitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  improveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 8,
-  },
+const s = StyleSheet.create({
+  root:         {flex:1, backgroundColor:'#F4F6FB'},
+  scroll:       {padding:16, paddingBottom:40},
+  hero:         {flexDirection:'row', alignItems:'center', backgroundColor:'#fff',
+                 borderRadius:14, padding:16, marginBottom:12, borderWidth:2, elevation:2},
+  heroName:     {fontFamily:'Nunito-Bold', fontSize:scale(17), color:'#111827'},
+  heroSub:      {fontFamily:'Kanit-Regular', fontSize:scale(11), color:color.textGray, marginTop:4},
+  tierChip:     {alignSelf:'flex-start', borderWidth:1, borderRadius:10,
+                 paddingHorizontal:8, paddingVertical:2, marginTop:4},
+  tierText:     {fontFamily:'Nunito-Bold', fontSize:scale(11)},
+  urgentCard:   {backgroundColor:'#FFF5F5', borderRadius:12, padding:14, marginBottom:12,
+                 borderWidth:1, borderColor:color.light_red},
+  urgentHeader: {flexDirection:'row', alignItems:'center', gap:6, marginBottom:10},
+  urgentTitle:  {fontFamily:'Nunito-Bold', fontSize:scale(13), color:color.red},
+  urgentRow:    {flexDirection:'row', alignItems:'center', gap:8, marginBottom:8},
+  urgentLabel:  {fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#374151', flex:1},
+  urgentAction: {fontFamily:'Nunito-Bold', fontSize:scale(11), color:color.red},
+  missingCard:  {backgroundColor:'#fff', borderRadius:12, padding:14, marginBottom:12, elevation:1},
+  missingTitle: {fontFamily:'Nunito-Bold', fontSize:scale(13), color:'#111827', marginBottom:10},
+  missingRow:   {flexDirection:'row', alignItems:'center', gap:8, paddingVertical:6,
+                 borderBottomWidth:1, borderColor:'#F3F4F6'},
+  missingDot:   {width:8, height:8, borderRadius:4},
+  missingLabel: {fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#374151', flex:1},
+  missingPts:   {fontFamily:'Nunito-Bold', fontSize:scale(11)},
+  sectionCard:  {backgroundColor:'#fff', borderRadius:12, padding:14, marginBottom:8, elevation:1},
+  sectionHeader:{flexDirection:'row', alignItems:'center', gap:8, marginBottom:8},
+  sectionTitle: {fontFamily:'Nunito-Bold', fontSize:scale(13), flex:1},
+  sectionScore: {fontFamily:'Nunito-Bold', fontSize:scale(12)},
+  itemRow:      {flexDirection:'row', alignItems:'center', gap:6, paddingVertical:4},
+  itemLabel:    {fontFamily:'Kanit-Regular', fontSize:scale(11), flex:1},
+  expiryBadge:  {paddingHorizontal:6, paddingVertical:2, borderRadius:6},
+  expiryText:   {fontFamily:'Nunito-Bold', fontSize:scale(9)},
+  autoNote:     {fontFamily:'Kanit-Regular', fontSize:scale(9), color:'#9CA3AF'},
+  ptsLabel:     {fontFamily:'Nunito-Bold', fontSize:scale(10)},
+  updateBtn:    {marginTop:10, alignSelf:'flex-start', borderWidth:1,
+                 borderRadius:8, paddingHorizontal:10, paddingVertical:4},
+  updateBtnText:{fontFamily:'Nunito-Bold', fontSize:scale(11)},
 });

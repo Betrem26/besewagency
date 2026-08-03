@@ -25,6 +25,7 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
+import {PartyContext} from '../../../Hooks/useContext/PartyContext';
 
 const ID_TYPES = [
   {id: 1, name: 'National ID'},
@@ -51,6 +52,7 @@ const REGIONS = [
 export default function IDVerificationForm({candidateId, candidateName, navigation}) {
   const {translate} = useContext(PreferenceContext);
   const {updateScoreData, getScoreData, getScore} = useContext(TrustScoreContext);
+  const {uploadDocument} = useContext(PartyContext);
 
   const existing = getScoreData(candidateId || 'demo');
   const [form, setForm] = useState({
@@ -115,34 +117,49 @@ export default function IDVerificationForm({candidateId, candidateName, navigati
     if (!validate()) return;
     setIsLoading(true);
     try {
-      // Simulate API verification delay
-      await new Promise(r => setTimeout(r, 1200));
+      if (!candidateId) {
+        throw new Error('Create the worker profile before submitting identity documents.');
+      }
 
-      // Determine what's verified based on form completeness
-      const national_id_verified = !!form.id_number && !!form.id_type && !!form.id_front_photo;
-      const address_verified     = !!form.region && !!form.woreda && !!form.kebele;
+      const front = await uploadDocument(
+        candidateId,
+        form.id_type?.name || 'national_id',
+        form.id_front_photo,
+        'identity-front.jpg',
+      );
+      if (!front?.success) throw new Error(front?.message || 'Could not upload identity document.');
+      if (form.id_back_photo) {
+        const back = await uploadDocument(
+          candidateId,
+          `${form.id_type?.name || 'national_id'}_back`,
+          form.id_back_photo,
+          'identity-back.jpg',
+        );
+        if (!back?.success) throw new Error(back?.message || 'Could not upload identity document back.');
+      }
 
-      await updateScoreData(candidateId || 'demo', {
-        national_id_verified,
-        address_verified,
-        // Save raw data for display
-        id_number:       form.id_number,
-        full_name:       form.full_name,
-        date_of_birth:   form.date_of_birth,
-        id_expiry_date:  form.expiry_date,
-        id_front_photo:  form.id_front_photo,
-        id_back_photo:   form.id_back_photo,
-        id_type:         form.id_type?.name,
-        id_region:       form.region?.name,
-        id_woreda:       form.woreda,
-        id_kebele:       form.kebele,
+      // Uploading evidence is not verification. Only a Fayda callback or an
+      // authorized document reviewer may award identity trust points.
+      await updateScoreData(candidateId, {
+        national_id_verified: false,
+        biometric_matched: false,
+        address_verified: false,
+        id_number: form.id_number,
+        full_name: form.full_name,
+        date_of_birth: form.date_of_birth,
+        id_expiry_date: form.expiry_date,
+        id_type: form.id_type?.name,
+        id_region: form.region?.name,
+        id_woreda: form.woreda,
+        id_kebele: form.kebele,
+        identity_documents_submitted: true,
       });
 
       setModal({
         visible: true,
         fail: false,
-        title: 'Verification Submitted',
-        message: `ID verification for ${form.full_name} has been saved. Trust score updated.`,
+        title: 'ID Submitted for Review',
+        message: `Identity documents for ${form.full_name} were uploaded. Trust points will be awarded only after an authorized verification is completed.`,
       });
     } catch (err) {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save verification. Please try again.'});

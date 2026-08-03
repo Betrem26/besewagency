@@ -24,7 +24,8 @@ import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustScoreContext';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
-import {getAssignmentsByWorker, updateWorkerAvailability} from '../../../services/BrokerApiService';
+import {getAssignmentsByWorker, updateWorkerAvailability, updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
+import {getProposalCoverageItems} from './proposalCoverage';
 
 const TIER_COLORS = {Gold: '#FFD700', Silver: '#A8A9AD', Bronze: '#CD7F32', Probation: '#F44336'};
 const TIER_BG     = {Gold: '#FFF9E6', Silver: '#F5F5F5', Bronze: '#FBF0E6', Probation: '#FFEBEE'};
@@ -32,7 +33,7 @@ const TIER_BG     = {Gold: '#FFF9E6', Silver: '#F5F5F5', Bronze: '#FBF0E6', Prob
 export default function WorkerProfile({navigation, route}) {
   const {worker: workerParam} = route.params || {};
   const {userInfo} = useContext(AuthContext);
-  const {getScore, loadScoreData, getScoreData} = useContext(TrustScoreContext);
+  const {getScore, loadScoreData, getScoreData, updateScoreData} = useContext(TrustScoreContext);
 
   const [worker, setWorker]         = useState(workerParam || {});
   const [assignments, setAssignments] = useState([]);
@@ -46,25 +47,59 @@ export default function WorkerProfile({navigation, route}) {
   const tierColor       = TIER_COLORS[tierLabel] || color.outline;
   const tierBg          = TIER_BG[tierLabel]    || '#F5F5F5';
 
-  const scoreResult = getScore(workerPartyId || 'demo');
+  const scoreResult = getScore(workerPartyId || 'unknown');
   const {total, breakdown} = scoreResult;
-  const scoreData = getScoreData(workerPartyId || 'demo');
+  const scoreData = getScoreData(workerPartyId || 'unknown');
 
   const load = useCallback(async () => {
-    if (workerPartyId) {
-      loadScoreData(workerPartyId);
-      setLoadingAssign(true);
-      try {
-        const data = await getAssignmentsByWorker(workerPartyId);
-        const list = Array.isArray(data) ? data : data?.assignments || data?.data || [];
-        setAssignments(list);
-      } catch (_) {
-        setAssignments([]);
-      } finally {
-        setLoadingAssign(false);
+    if (!workerPartyId) return;
+
+    // Step 1: Read existing score data directly from AsyncStorage (not state — avoids timing issues)
+    let savedData = {};
+    try {
+      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+      const raw = await AsyncStorage.getItem(`trustScore_${workerPartyId}`);
+      if (raw) savedData = JSON.parse(raw);
+    } catch (_) {}
+
+    // Step 2: Merge worker verification flags — never downgrade a flag already set to true
+    const merged = {
+      ...savedData,
+      national_id_verified:  worker.id_verified       || savedData.national_id_verified  || false,
+      medical_cert_valid:    worker.health_verified    || savedData.medical_cert_valid    || false,
+      tb_test_negative:      (worker.tb_result === 'Negative') || savedData.tb_test_negative || false,
+      criminal_record_clean: worker.background_checked || savedData.criminal_record_clean || false,
+      avg_rating:            worker.average_rating > 0 ? worker.average_rating : (savedData.avg_rating || 0),
+      completion_rate:       worker.completed_assignments > 0 ? 80 : (savedData.completion_rate || 0),
+    };
+
+    // Step 3: Save merged data back into context (triggers re-render with correct score)
+    updateScoreData(workerPartyId, merged);
+
+    setLoadingAssign(true);
+    try {
+      const data = await getAssignmentsByWorker(workerPartyId);
+      const list = Array.isArray(data) ? data : data?.assignments || data?.data || [];
+      setAssignments(list);
+
+      // After loading assignments, recalculate trust score and push to party-service
+      // so the worker's profile stays up-to-date
+      const {total: newTotal} = getScore(workerPartyId);
+      if (newTotal > 0 && newTotal !== worker.trust_score) {
+        updateDomesticWorkerProfile(workerPartyId, {
+          trust_score: newTotal,
+          trust_tier:
+            newTotal >= 85 ? 'gold' :
+            newTotal >= 70 ? 'silver' :
+            newTotal >= 55 ? 'bronze' : 'probation',
+        }).catch(() => {}); // best-effort
       }
+    } catch (_) {
+      setAssignments([]);
+    } finally {
+      setLoadingAssign(false);
     }
-  }, [workerPartyId]);
+  }, [workerPartyId, worker]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -91,18 +126,36 @@ export default function WorkerProfile({navigation, route}) {
   const isAvailable = !worker.availability_status || worker.availability_status === 'available';
   const activeAssignment = assignments.find(a => a.status === 'active');
 
-  // Verification checklist items
+  // Verification checklist items — all items route to their verification screens
   const checks = [
-    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: null, icon: 'card-account-details-outline',  color: '#3680E1'},
-    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: null, icon: 'heart-pulse',                   color: '#E91E63'},
-    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: null, icon: 'shield-check-outline',         color: '#4CAF50'},
-    {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', icon: 'account-multiple-check',  color: '#9C27B0'},
-    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   icon: 'school-outline',           color: '#FF7043'},
+    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'card-account-details-outline', color: '#3680E1'},
+    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: 'worker-verification', routeParams: {initialTab: 1}, icon: 'heart-pulse',                   color: '#E91E63'},
+    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'shield-check-outline',         color: '#4CAF50'},
+    {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', routeParams: {}, icon: 'account-multiple-check',  color: '#9C27B0'},
+    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   routeParams: {}, icon: 'school-outline',           color: '#FF7043'},
   ];
 
   const completedChecks = checks.filter(c => c.done).length;
   const totalPtsGained  = checks.filter(c => c.done).reduce((s, c) => s + c.pts, 0);
   const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
+  const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
+
+  // Primary Actions — clean & non-redundant
+  const ACTIONS = [
+    {label: 'Trust Score',  icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
+     onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
+    {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
+     onPress: () => navigation.navigate('edit-worker', {worker})},
+    {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
+     onPress: () => navigation.navigate('broker-requests')},
+    {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
+     onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
+    // Rate Worker: only visible to household users
+    ...(userInfo?.appRole === 'household' ? [{label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
+      onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})}] : []),
+    {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
+     onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
+  ];
 
   return (
     <View style={s.root}>
@@ -132,6 +185,11 @@ export default function WorkerProfile({navigation, route}) {
           <View style={{flex: 1, marginLeft: 14}}>
             <Text style={s.heroName}>{workerName}</Text>
             <Text style={s.heroSub}>📍 {worker.preferred_location || worker.region || 'Location not set'}</Text>
+            {(worker.working_days?.length || worker.available_hours || worker.employment_type) && (
+              <Text style={s.heroSub}>
+                🕒 {worker.working_days?.length ? worker.working_days.join(', ') : worker.employment_type}{worker.available_hours ? ` · ${worker.available_hours}` : ''}
+              </Text>
+            )}
             <Text style={s.heroSub}>
               ⭐ {worker.average_rating?.toFixed(1) ?? '0.0'} · {worker.completed_assignments ?? assignments.filter(a => a.status === 'completed').length} jobs completed
             </Text>
@@ -159,7 +217,7 @@ export default function WorkerProfile({navigation, route}) {
           {isAvailable && (
             <TouchableOpacity
               style={s.assignNowBtn}
-              onPress={() => navigation.navigate('household-requests-broker')}>
+              onPress={() => navigation.navigate('broker-requests')}>
               <Text style={s.assignNowText}>Assign Now</Text>
             </TouchableOpacity>
           )}
@@ -199,6 +257,7 @@ export default function WorkerProfile({navigation, route}) {
               onPress={() => chk.route && navigation.navigate(chk.route, {
                 candidateId: workerPartyId,
                 candidateName: workerName,
+                ...(chk.routeParams || {}),
               })}
               activeOpacity={chk.route ? 0.7 : 1}>
               <View style={[s.checkIcon, {backgroundColor: chk.done ? chk.color + '18' : '#F5F5F5'}]}>
@@ -229,24 +288,31 @@ export default function WorkerProfile({navigation, route}) {
           ))}
         </View>
 
+        {/* ── Proposal coverage overview ── */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>Proposal Coverage</Text>
+            <Text style={s.sectionLink}>Lifecycle check</Text>
+          </View>
+          <View style={s.coverageGrid}>
+            {coverageItems.map(item => (
+              <View key={item.key} style={[s.coverageTile, {borderColor: item.done ? item.color : '#E5E7EB'}]}>
+                <MaterialCommunityIcons name={item.icon} size={18} color={item.done ? item.color : color.outline} />
+                <Text style={s.coverageTitle}>{item.label}</Text>
+                <Text style={s.coverageDesc}>{item.description}</Text>
+                <Text style={[s.coverageStatus, {color: item.done ? color.green : color.textGray}]}> 
+                  {item.done ? 'Covered' : 'Pending'}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
         {/* ── Quick Actions — only non-registration actions ── */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>Actions</Text>
           <View style={s.actionsGrid}>
-            {[
-              {label: 'Full Score',   icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
-               onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'References',   icon: 'account-multiple-check',       color: '#9C27B0', bg: '#F3E5F5',
-               onPress: () => navigation.navigate('references', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Training',     icon: 'school-outline',               color: '#FF7043', bg: '#FBE9E7',
-               onPress: () => navigation.navigate('training', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
-               onPress: () => navigation.navigate('household-requests-broker')},
-              {label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
-               onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})},
-              {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
-               onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
-            ].map((a, i) => (
+            {ACTIONS.map((a, i) => (
               <TouchableOpacity key={i} style={[s.actionTile, {backgroundColor: a.bg}]} onPress={a.onPress}>
                 <MaterialCommunityIcons name={a.icon} size={24} color={a.color} />
                 <Text style={[s.actionLabel, {color: a.color}]}>{a.label}</Text>
@@ -386,6 +452,14 @@ const s = StyleSheet.create({
   checkLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(13)},
   checkSub:   {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 1},
 
+  coverageGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  coverageTile: {
+    width: '48%', borderWidth: 1.2, borderRadius: 12, padding: 10,
+    backgroundColor: '#FAFAFA',
+  },
+  coverageTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#111827', marginTop: 6},
+  coverageDesc: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 2, lineHeight: 14},
+  coverageStatus: {fontFamily: 'Nunito-Bold', fontSize: scale(10), marginTop: 6},
   actionsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4},
   actionTile: {
     width: '30%', alignItems: 'center', paddingVertical: 14,

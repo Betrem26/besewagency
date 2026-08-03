@@ -26,6 +26,7 @@ const TopNavigationBar = ({
     accountType === 'broker'    ? 'broker-requests' :
     accountType === 'household' ? 'notification' :
     'notification';
+  const notifRouteParams = accountType === 'broker' ? { initialTab: 'open' } : undefined;
 
   // Profile route varies by role
   const profileRoute =
@@ -44,9 +45,11 @@ const TopNavigationBar = ({
     }
   };
 
-  const bgColor     = Background ?? (employee ? '#FFFFFF' : color.primary);
-  const iconColor   = employee ? color.primary : '#FFFFFF';
-  const textColor   = employee ? color.textBlack : '#FFFFFF';
+  // Use darker navy header for brokers to match household web UI
+  const isBroker = accountType === 'broker';
+  const bgColor     = Background ?? (employee ? '#FFFFFF' : (isBroker ? color.blue_black : color.primary));
+  const iconColor   = employee ? color.primary : (isBroker ? '#FFFFFF' : '#FFFFFF');
+  const textColor   = employee ? color.textBlack : (isBroker ? '#FFFFFF' : '#FFFFFF');
 
   // Display name: prefer profile_name, then agency_name
   const displayName =
@@ -122,7 +125,7 @@ const TopNavigationBar = ({
       <View style={styles.right}>
         <TouchableOpacity
           style={styles.bellBtn}
-          onPress={() => safeNavigate(employee ? 'messages' : notifRoute)}>
+          onPress={() => safeNavigate(employee ? 'messages' : notifRoute, notifRouteParams)}>
           <MaterialCommunityIcons
             name={employee ? 'email-outline' : 'bell-outline'}
             size={scale(26)}

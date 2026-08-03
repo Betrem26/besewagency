@@ -18,14 +18,17 @@ import {ContractContext} from './ContractContext';
 // ── Role mapping (Account API role + app account_type) ───────────────────────
 // Account Service roles: user | agency | employee
 // App navigates: agent | broker | household
-// Agency → role agency, app_role agent
-// Broker → role employee (Party /available), app_role broker
-// Household → role user, app_role household
+// IMPORTANT: agency ≠ broker — agency is a job placement agency (agent role),
+// broker is a licensed domestic worker broker (different license, different screens)
 const getRoleFromAccountType = (accountType) => {
-  if (accountType == 1 || accountType == 3 || accountType === 'agency' || accountType === 'agent') return 'agent';
+  if (accountType == 1 || accountType === 'agent') return 'agent';
   if (accountType == 2 || accountType === 'broker') return 'broker';
-  if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'household';
-  return 'agent';
+  if (accountType == 3 || accountType === 'agency' || accountType === 'employee') return 'agent';
+  if (accountType == 4 || accountType === 'household') return 'household';
+  // NOTE: 'user' is intentionally NOT mapped to household here.
+  // account-service uses role:'user' for both brokers AND households.
+  // The actual app role must come from AsyncStorage 'appRole' set at signup.
+  return null;
 };
 
 /** Map signup UI / app role → Account API CreateAccountDto.role
@@ -34,11 +37,10 @@ const getRoleFromAccountType = (accountType) => {
  * Brokers register as Account role "employee" so Party accepts /available.
  */
 const toAccountApiRole = (appRoleKey) => {
-  if (appRoleKey === 'agency' || appRoleKey === 'bpo' || appRoleKey === 'agent') {
-    return 'agency';
-  }
-  if (appRoleKey === 'broker') return 'employee';
-  return 'user'; // household
+  if (appRoleKey === 'broker') return 'broker';
+  if (appRoleKey === 'household') return 'household';
+  if (appRoleKey === 'agency' || appRoleKey === 'bpo') return 'agency';
+  return 'user';
 };
 
 /** Decode JWT payload (no verify) — login claims may only live in the token */
@@ -311,24 +313,58 @@ export const AuthProvider = ({children}) => {
   };
 // GetAccounts()
   const login = async (data) => {
-    const storedAppRole = data.appRole || data.app_role || (await AsyncStorage.getItem('appRole'));
+    // explicitAppRole is passed directly from loginWithAPI after server resolution.
+    // storedAppRole is only a fallback for fresh devices with no server role.
+    const explicitAppRole = data.appRole || data.app_role;
+    const storedAppRole   = await AsyncStorage.getItem('appRole');
+
     const role =
+      getRoleFromAccountType(explicitAppRole) ||
       getRoleFromAccountType(storedAppRole) ||
-      getRoleFromAccountType(data.account_type) ||
-      getRoleFromAccountType(data.role);
+      null;
+
+    // Only broker and agent allowed — block everything else
+    if (!role || !['agent', 'broker'].includes(role)) {
+      return {
+        success: false,
+        message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
+      };
+    }
 
     const accountId = resolveAccountId(data);
     const partyId = data.party_id || data.partyId || data._id || data.id;
+
+    // Pick up broker party_id created during signup (before login)
+    const pendingPartyId = await AsyncStorage.getItem('pendingBrokerPartyId').catch(()=>null);
+    const resolvedPartyId = partyId || pendingPartyId || null;
+    if (pendingPartyId) {
+      AsyncStorage.removeItem('pendingBrokerPartyId').catch(()=>{});
+    }
+
+    // Pick up location from signup pendingRegistration
+    let pendingRegion = null, pendingSubcity = null, pendingWoreda = null;
+    try {
+      const pending = await AsyncStorage.getItem('pendingRegistration');
+      if (pending) {
+        const parsed = JSON.parse(pending);
+        pendingRegion  = parsed.region  || null;
+        pendingSubcity = parsed.subcity || null;
+        pendingWoreda  = parsed.woreda  || null;
+      }
+    } catch (_) {}
 
     const normalizedUserInfo = {
       ...data,
       appRole: role,
       app_role: role,
-      account_type: role === 'agent' ? 1 : role === 'broker' ? 2 : 4,
+      account_type: role === 'broker' ? 2 : role === 'household' ? 4 : 1,
       phonenumber: data.phonenumber || data.phone_number || null,
       phone_number: data.phone_number || data.phonenumber || null,
-      ...(accountId ? {account_id: accountId} : {}),
-      ...(partyId ? {party_id: partyId} : {}),
+      ...(accountId      ? {account_id: accountId}        : {}),
+      ...(resolvedPartyId ? {party_id: resolvedPartyId}   : {}),
+      ...(pendingRegion  ? {region:  pendingRegion}        : {}),
+      ...(pendingSubcity ? {subcity: pendingSubcity}       : {}),
+      ...(pendingWoreda  ? {woreda:  pendingWoreda}        : {}),
     };
 
     setUserInfo(normalizedUserInfo);
@@ -348,8 +384,8 @@ export const AuthProvider = ({children}) => {
     if (data.refresh_token) {
       await AsyncStorage.setItem('refreshToken', data.refresh_token);
     }
-    if (partyId) {
-      await AsyncStorage.setItem('partyId', String(partyId));
+    if (resolvedPartyId) {
+      await AsyncStorage.setItem('partyId', String(resolvedPartyId));
     }
     if (accountId) {
       await AsyncStorage.setItem('accountId', String(accountId));
@@ -388,26 +424,45 @@ export const AuthProvider = ({children}) => {
       }
 
       const userObject = data.user || data.account || {};
-      // Determine appRole: stored appRole from signup takes priority,
-      // then check account_type, then fallback from server role
-      const storedAppRole = await AsyncStorage.getItem('appRole');
-      let appRole = storedAppRole;
-      if (!appRole) {
-        // Map server role to app role
-        if (userObject.role === 'agency') appRole = 'agent';
-        else if (userObject.role === 'user') {
-          // 'user' is used for BOTH broker and household — can't tell from role alone
-          // Default to household if not stored; broker must be set during signup
-          appRole = 'household';
-        }
-        else appRole = 'agent';
-      }
-      // If stored appRole is broker, preserve it regardless of server role
-      // (broker registers with role:'user' on account service)
-
       const accessToken = data.access_token || data.token || data.accessToken;
       const statusResult = await getAccountStatus(accessToken);
       const accountInfo = statusResult?.success ? statusResult.data || {} : {};
+
+      // A login-screen choice or an explicit server app role is more reliable
+      // than the previous account's AsyncStorage appRole.
+      // NOTE: userObject.role can be 'broker' (account-service distinct role) — use it directly.
+      const explicitServerRole = [
+        userObject.app_role, userObject.appRole,
+        accountInfo.app_role, accountInfo.appRole,
+        userObject.role,     // account-service 'broker' role is reliable
+        accountInfo.role,
+      ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
+      const storedAppRole = await AsyncStorage.getItem('appRole');
+
+      // Server role takes priority if it's an explicit non-user role.
+      // 'user' is ambiguous (both broker and household use it on account-service)
+      // so for 'user' we fall back to storedAppRole.
+      // For 'broker' / 'agency' the server is authoritative.
+      const serverRoleIsTrusted =
+        explicitServerRole && ['broker', 'agency', 'agent'].includes(
+          String(explicitServerRole).toLowerCase(),
+        );
+
+      let appRole = serverRoleIsTrusted
+        ? getRoleFromAccountType(explicitServerRole)          // server is authoritative
+        : getRoleFromAccountType(storedAppRole) ||            // stored signup choice
+          getRoleFromAccountType(explicitServerRole);         // fallback
+
+      // Clear storedAppRole after use — prevents leaking between accounts on same device
+      await AsyncStorage.removeItem('appRole').catch(() => {});
+
+      // If still unresolved, block — this app is broker/agency only
+      if (!appRole || !['agent', 'broker'].includes(appRole)) {
+        return {
+          success: false,
+          message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
+        };
+      }
 
       // Prefer Account registration/login phone so Profile can hydrate it
       const accountPhone =
@@ -416,7 +471,7 @@ export const AuthProvider = ({children}) => {
         (isPhone ? body.phonenumber : null) ||
         null;
 
-      await login({
+      const loginResult = await login({
         ...userObject,
         ...accountInfo,
         access_token: accessToken,
@@ -431,18 +486,23 @@ export const AuthProvider = ({children}) => {
         profilePicture: userObject.avatar || userObject.profilePicture,
         phonenumber: accountPhone,
         phone_number: accountPhone,
-        account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+        account_type: appRole === 'broker' ? 2 : appRole === 'household' ? 4 : 1,
       });
+      if (loginResult && loginResult.success === false) {
+        return loginResult;
+      }
       return {success: true, data};
-    } catch {
+    } catch (error) {
       setIsloading(false);
-      return {success: false, message: 'Network error. Please check your connection.'};
+      console.log('loginWithAPI error:', error);
+      const reason = error?.message || 'Please check your connection.';
+      return {success: false, message: `Network error. ${reason}`};
     }
   };
 
   /** Phone + password login (Account API phonenumber field) */
-  const loginWithPhone = async (phone, password) =>
-    loginWithAPI(phone, password, {forcePhone: true});
+  const loginWithPhone = async (phone, password, options = {}) =>
+    loginWithAPI(phone, password, {forcePhone: true, ...options});
 
   /**
    * Complete Google OAuth after Account Service redirects with JWT.
@@ -461,10 +521,11 @@ export const AuthProvider = ({children}) => {
     let appRole = storedAppRole;
     if (!appRole) {
       if (userObject.role === 'agency') appRole = 'agent';
+      else if (userObject.role === 'broker') appRole = 'broker';
       else if (userObject.role === 'user') appRole = 'household';
-      else appRole = 'agent';
+      else appRole = null;
     }
-    await login({
+    const loginResult = await login({
       ...userObject,
       access_token,
       refresh_token,
@@ -478,8 +539,14 @@ export const AuthProvider = ({children}) => {
       phonenumber: userObject.phonenumber || userObject.phone_number || null,
       phone_number: userObject.phone_number || userObject.phonenumber || null,
       appRole,
-      account_type: appRole === 'agent' ? 1 : appRole === 'broker' ? 2 : 4,
+      account_type: appRole === 'broker' ? 2 : appRole === 'household' ? 4 : 1,
     });
+    if (!loginResult || loginResult.success === false) {
+      return {
+        success: false,
+        message: loginResult?.message || 'Household accounts cannot use the mobile app.',
+      };
+    }
     return {success: true};
   };
 
@@ -802,6 +869,17 @@ const setwellcomeShown = async (val) => {
                 userInfo.role,
             )
           : null;
+      if (normalizedType === 'household') {
+        // Household accounts are not supported in the mobile app.
+        await AsyncStorage.multiRemove(['accountType', 'appRole', 'userInfo', 'userToken', 'refreshToken', 'partyId']);
+        setaccountType(null);
+        setUserToken(null);
+        setUserInfo(null);
+        setLoggedIn('false');
+        setWellcomeShown('false');
+        setIsloading(false);
+        return;
+      }
       if (normalizedType && normalizedType !== accountType) {
         await AsyncStorage.setItem('accountType', normalizedType);
         await AsyncStorage.setItem('appRole', normalizedType);

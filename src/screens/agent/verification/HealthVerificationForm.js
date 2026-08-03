@@ -25,6 +25,7 @@ import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
+import {PartyContext} from '../../../Hooks/useContext/PartyContext';
 
 const HEALTH_STATUS = [
   {id: 1, name: 'Fit for Work'},
@@ -52,6 +53,7 @@ const CLINIC_TYPES = [
 export default function HealthVerificationForm({candidateId, candidateName}) {
   const {translate} = useContext(PreferenceContext);
   const {updateScoreData, getScoreData, getScore} = useContext(TrustScoreContext);
+  const {uploadDocument} = useContext(PartyContext);
 
   const existing = getScoreData(candidateId || 'demo');
   const [form, setForm] = useState({
@@ -121,38 +123,49 @@ export default function HealthVerificationForm({candidateId, candidateName}) {
     if (!validate()) return;
     setIsLoading(true);
     try {
-      await new Promise(r => setTimeout(r, 1000));
+      if (!candidateId) {
+        throw new Error('Create the worker profile before submitting health documents.');
+      }
 
-      const medical_cert_valid  = !!form.medical_cert_photo && form.health_status?.name === 'Fit for Work';
-      const tb_test_negative    = form.tb_result?.name === 'Negative';
-      const additional_tests_done =
-        form.hiv_tested?.name === 'Yes' || form.hepatitis_tested?.name === 'Yes';
-      const first_aid_certified = !!form.first_aid_cert_photo || form.first_aid_certified;
+      const medical = await uploadDocument(
+        candidateId,
+        'medical_certificate',
+        form.medical_cert_photo,
+        'medical-certificate.jpg',
+      );
+      if (!medical?.success) throw new Error(medical?.message || 'Could not upload medical certificate.');
+      if (form.tb_test_photo) {
+        const tb = await uploadDocument(candidateId, 'tb_test', form.tb_test_photo, 'tb-test.jpg');
+        if (!tb?.success) throw new Error(tb?.message || 'Could not upload TB test.');
+      }
+      if (form.first_aid_cert_photo) {
+        const firstAid = await uploadDocument(candidateId, 'first_aid_certificate', form.first_aid_cert_photo, 'first-aid.jpg');
+        if (!firstAid?.success) throw new Error(firstAid?.message || 'Could not upload first-aid certificate.');
+      }
 
-      await updateScoreData(candidateId || 'demo', {
-        medical_cert_valid,
-        tb_test_negative,
-        additional_tests_done,
-        first_aid_certified,
-        // raw data
-        medical_cert_photo:  form.medical_cert_photo,
-        medical_cert_date:   form.medical_cert_date,
+      // Submitted health evidence must be reviewed before any health trust
+      // badges are displayed or included in matching.
+      await updateScoreData(candidateId, {
+        medical_cert_valid: false,
+        tb_test_negative: false,
+        additional_tests_done: false,
+        first_aid_certified: false,
+        medical_cert_date: form.medical_cert_date,
         medical_cert_expiry: form.medical_cert_expiry,
-        health_status:       form.health_status?.name,
-        clinic_name:         form.clinic_name,
-        clinic_type:         form.clinic_type?.name,
-        doctor_name:         form.doctor_name,
-        tb_test_date:        form.tb_test_date,
-        tb_test_photo:       form.tb_test_photo,
-        first_aid_cert_photo: form.first_aid_cert_photo,
-        first_aid_cert_date:  form.first_aid_cert_date,
+        health_status: form.health_status?.name,
+        clinic_name: form.clinic_name,
+        clinic_type: form.clinic_type?.name,
+        doctor_name: form.doctor_name,
+        tb_test_date: form.tb_test_date,
+        first_aid_cert_date: form.first_aid_cert_date,
+        health_documents_submitted: true,
       });
 
       setModal({
         visible: true,
         fail: false,
-        title: 'Health Documents Saved',
-        message: `Health verification for ${candidateName || 'worker'} saved. Trust score updated.`,
+        title: 'Health Documents Submitted',
+        message: `Health documents for ${candidateName || 'worker'} were uploaded for review. Trust points will be awarded after verification.`,
       });
     } catch (err) {
       setModal({visible: true, fail: true, title: 'Error', message: 'Could not save. Please try again.'});

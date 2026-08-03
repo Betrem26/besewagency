@@ -113,17 +113,7 @@ export const ContractProvider = ({children}) => {
         putContract(saved);
         return idOf(saved);
       }
-      // Local fallback
-      const id = contract.id || generateContractId();
-      const full = {
-        ...contract,
-        id,
-        status: contract.status || CONTRACT_STATUS.PENDING,
-        updated_at: new Date().toISOString(),
-        _local: true,
-      };
-      putContract(full);
-      return id;
+      throw new Error(data?.message || 'The contract was not created by the server.');
     },
     [authFetch, putContract],
   );
@@ -206,37 +196,23 @@ export const ContractProvider = ({children}) => {
    * Body: { signer: "household" | "worker" }
    */
   const signContract = useCallback(
-    async (contractId, signerType) => {
+    async (contractId, signerType, workerConsentMethod) => {
       const signer = signerType === 'household' || signerType === 'worker'
         ? signerType
         : 'household';
+      const body = signer === 'worker'
+        ? {signer, worker_consent_method: workerConsentMethod || 'in_person'}
+        : {signer};
       const {ok, data} = await authFetch(
         `/contracts/${encodeURIComponent(contractId)}/sign`,
-        {method: 'POST', body: JSON.stringify({signer})},
+        {method: 'POST', body: JSON.stringify(body)}, 
       );
       if (ok) {
         const c = data?.data || data;
         putContract(c);
         return {success: true, data: c};
       }
-      // Local optimistic fallback
-      setContracts(prev => {
-        const c = prev[contractId];
-        if (!c) return prev;
-        const signatures = {...(c.signatures || {})};
-        signatures[signer] = {signed_at: new Date().toISOString(), signed: true};
-        const allSigned = signatures.worker?.signed && signatures.household?.signed;
-        const updated = {
-          ...c,
-          signatures,
-          status: allSigned ? CONTRACT_STATUS.ACTIVE : CONTRACT_STATUS.PENDING,
-          updated_at: new Date().toISOString(),
-        };
-        const all = {...prev, [contractId]: updated};
-        AsyncStorage.setItem('all_contracts', JSON.stringify(all)).catch(() => {});
-        return all;
-      });
-      return {success: false, message: data?.message, local: true};
+      return {success: false, message: data?.message || 'The signature was not recorded by the server.'};
     },
     [authFetch, putContract],
   );
@@ -278,6 +254,61 @@ export const ContractProvider = ({children}) => {
   );
 
   /** POST /contracts/:id/disputes */
+  const terminateContract = useCallback(
+    async (contractId, termination) => {
+      const {ok, data} = await authFetch(
+        `/contracts/${encodeURIComponent(contractId)}/terminate`,
+        {method: 'POST', body: JSON.stringify(termination)},
+      );
+      if (ok) {
+        const contract = data?.data || data;
+        putContract(contract);
+        return {success: true, data: contract};
+      }
+      return {success: false, message: data?.message || 'Contract termination failed'};
+    },
+    [authFetch, putContract],
+  );
+
+  /** Household records a direct bank/Telebirr/CBE Birr salary payment; this is never a payout instruction. */
+  const recordSalaryReceipt = useCallback(
+    async (contractId, receipt) => {
+      const {ok, data} = await authFetch(
+        `/contracts/${encodeURIComponent(contractId)}/salary-receipts`,
+        {method: 'POST', body: JSON.stringify(receipt)},
+      );
+      if (ok) {
+        const contract = data?.data || data;
+        putContract(contract);
+        return {success: true, data: contract};
+      }
+      return {success: false, message: data?.message || 'Salary receipt could not be recorded'};
+    },
+    [authFetch, putContract],
+  );
+
+  const brokerDisputeAction = useCallback(
+    async (contractId, disputeId, action) => {
+      const {ok, data} = await authFetch(
+        `/contracts/${encodeURIComponent(contractId)}/disputes/${encodeURIComponent(disputeId)}/broker-actions`,
+        {method: 'POST', body: JSON.stringify(action)},
+      );
+      return ok ? {success: true, data: data?.data || data} : {success: false, message: data?.message || 'Broker mediation action failed'};
+    },
+    [authFetch],
+  );
+
+  const householdDisputeDecision = useCallback(
+    async (contractId, disputeId, decision) => {
+      const {ok, data} = await authFetch(
+        `/contracts/${encodeURIComponent(contractId)}/disputes/${encodeURIComponent(disputeId)}/household-decision`,
+        {method: 'POST', body: JSON.stringify(decision)},
+      );
+      return ok ? {success: true, data: data?.data || data} : {success: false, message: data?.message || 'Dispute decision failed'};
+    },
+    [authFetch],
+  );
+
   const submitContractDispute = useCallback(
     async (contractId, dispute) => {
       const {ok, data} = await authFetch(
@@ -304,6 +335,10 @@ export const ContractProvider = ({children}) => {
         signContract,
         submitContractSignature,
         payCommission,
+        recordSalaryReceipt,
+        brokerDisputeAction,
+        householdDisputeDecision,
+        terminateContract,
         submitContractRating,
         submitContractDispute,
         fetchContractById,

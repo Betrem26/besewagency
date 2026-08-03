@@ -15,7 +15,7 @@ import CustomTextInput from '../../../components/Input/CustomTextInput';
 import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
-import {ContractContext, CONTRACT_STATUS, generateContractId} from '../../../Hooks/useContext/ContractContext';
+import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 
 const REST_DAYS     = [{id:1,name:'Sunday'},{id:2,name:'Saturday'},{id:3,name:'Friday'},{id:4,name:'Rotating'}];
@@ -117,9 +117,7 @@ export default function CreateContractScreen({navigation, route}) {
     if (!asDraft && !validate(4)) return;
     setIsLoading(true);
     try {
-      const id = generateContractId();
       const contract = {
-        id,
         ...form,
         worker_id:      workerId  || 'demo_worker',
         household_id:   householdId || 'demo_household',
@@ -132,14 +130,14 @@ export default function CreateContractScreen({navigation, route}) {
         created_at:     new Date().toISOString(),
         signatures:     {},
       };
-      await saveContract(contract);
+      const savedId = await saveContract(contract);
       setModal({
         visible: true, fail: false,
         title: asDraft ? 'Draft Saved' : 'Contract Created',
         message: asDraft
-          ? `Contract draft saved. ID: ${id}`
-          : `Contract ready for signatures. Both parties must sign to activate. Contract ID: ${id}`,
-        contractId: id,
+          ? `Contract draft saved. ID: ${savedId}`
+          : `Contract ready for signatures. Both parties must sign to activate. Contract ID: ${savedId}`,
+        contractId: savedId,
       });
     } catch {
       setModal({visible:true, fail:true, title:'Error', message:'Could not save contract.'});

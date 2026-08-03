@@ -76,7 +76,11 @@ export default function ActiveContractDetails({navigation, route}) {
       Alert.alert('No contract', 'Contract will appear after your broker generates it.');
       return;
     }
-    await submitContractSignature(contract.id, 'household');
+    const result = await submitContractSignature(contract.id, 'household');
+    if (!result?.success) {
+      Alert.alert('Signature not recorded', result?.message || 'Please try again.');
+      return;
+    }
     Alert.alert('Signed', 'Your e-signature was recorded.');
   };
 
@@ -103,8 +107,16 @@ export default function ActiveContractDetails({navigation, route}) {
       overall: avg,
       month: new Date().toLocaleString('en', {month: 'short'}),
     };
-    if (contract?.id) {
-      await submitContractRating(contract.id, payload);
+    if (!contract?.id) {
+      setSaving(false);
+      Alert.alert('No contract', 'A server-created contract is required to submit a rating.');
+      return;
+    }
+    const contractRating = await submitContractRating(contract.id, payload);
+    if (!contractRating?.success) {
+      setSaving(false);
+      Alert.alert('Rating not submitted', contractRating?.message || 'Please try again.');
+      return;
     }
     const result = await submitHouseholdFeedback(
       workerId || contract?.worker_id || 'matched_worker',
@@ -131,14 +143,12 @@ export default function ActiveContractDetails({navigation, route}) {
       },
     );
     setSaving(false);
+    if (!result?.success) {
+      Alert.alert('Contract rating recorded', result?.message || 'The broker feedback could not be submitted.');
+      return;
+    }
     setRateOpen(false);
-    Alert.alert(
-      result?.synced ? 'Feedback sent' : 'Feedback saved',
-      result?.synced
-        ? 'Your monthly rating was sent to the broker via Account API.'
-        : result?.message ||
-            'Saved on device. Sign in and ensure broker account id is set to sync.',
-    );
+    Alert.alert('Feedback sent', 'Your monthly rating was sent to the broker via Account API.');
   };
 
   return (

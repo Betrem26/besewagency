@@ -1,35 +1,55 @@
 import { scale } from "react-native-size-matters";
 
+/**
+ * Design system — matches besewonline.com household web platform
+ *
+ * Web primary gradient: #1E2A5E → #3730A3 (deep indigo)
+ * Web accent button:    #3B5BDB (bright blue)
+ * Web background:       #F1F5F9 (light blue-gray)
+ */
 export const color = {
-  white:         'white',
-  black:         '#111827',
-  primary:       '#3680E1',
-  dark_primary:  '#1B4F9C',
-  light_primary: '#CDDFF7',
-  white_primary: '#E3EFFB',
-  outline:       '#C4C6D0',
-  textGray:      '#939094',
-  textBlack:     '#555555',
+  white:         '#FFFFFF',
 
-  // Status colours
-  red:           '#C90202',
-  light_red:     '#FEBBBB',
-  green:         '#00A36C',
-  light_green:   '#C9E7A4',
-  yellow:        '#FFC300',
-  light_yellow:  '#FFE080',
-  orange:        '#FF9800',
-  light_orange:  '#FFF3E0',
+  // Primary — deep indigo (matches web header gradient end)
+  primary:       '#3730A3',
+  // Slightly lighter for hover/active states
+  light_primary: '#EEF2FF',   // very light indigo tint (was white_primary)
+  white_primary: '#EEF2FF',
 
-  // Brand extras
-  purple:        '#9C27B0',
-  light_purple:  '#F3E5F5',
-  blue_black:    '#273469',
+  // Header gradient — used in broker dashboard banner etc.
+  headerGradientStart: '#1E2A5E',
+  headerGradientEnd:   '#3730A3',
+
+  // Accent — bright blue (web CTA buttons)
+  accent:        '#3B5BDB',
+
+  // Backgrounds
+  background:    '#F1F5F9',   // page background
+  surface:       '#FFFFFF',   // card surface
+
+  // Borders
+  border:        '#E2E8F0',
+  outline:       '#CBD5E1',
+
+  // Text
+  textBlack:     '#0F172A',
+  textGray:      '#64748B',
+  textLight:     '#94A3B8',
+
+  // Status colors — matches web badges
+  green:         '#16A34A',   // active / success
+  light_green:   '#DCFCE7',
+  yellow:        '#D97706',   // pending / warning (amber)
+  light_yellow:  '#FEF3C7',
+  red:           '#DC2626',
+  light_red:     '#FEE2E2',
+  blue:          '#2563EB',
+  light_blue:    '#DBEAFE',
+
+  // Legacy aliases (keep so existing code doesn't break)
+  light_pink:    '#FCE7F3',
+  blue_black:    '#1E2A5E',
   darkTransparent: 'rgba(0,0,0,0.2)',
-
-  // Aliases used by screens
-  light_pink:    '#FFcfe7',
-  bg:            '#F4F6FB',
 };
 
 export const textStyles = {

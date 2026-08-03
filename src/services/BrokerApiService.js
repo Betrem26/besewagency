@@ -23,6 +23,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL} from '../config/api';
 
+// ── Local worker storage helpers ──────────────────────────────────────────────
+const LOCAL_WORKERS_KEY = 'broker_local_workers';
+
+const saveWorkerLocally = async (worker) => {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+    const existing = raw ? JSON.parse(raw) : [];
+    const filtered = existing.filter(w => w.party_id !== worker.party_id);
+    await AsyncStorage.setItem(LOCAL_WORKERS_KEY, JSON.stringify([...filtered, worker]));
+  } catch (_) {}
+};
+
+const getLocalWorkers = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (_) { return []; }
+};
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 const getToken = () => AsyncStorage.getItem('userToken');
@@ -56,11 +75,10 @@ const parseResponse = async (res) => {
 export const getOpenWorkerRequests = async (filters = {}) => {
   const h = await headers();
   const params = new URLSearchParams();
-  if (filters.location) params.append('location', filters.location);
-  if (filters.service) params.append('service', filters.service);
-  if (filters.employment_type) params.append('employment_type', filters.employment_type);
+  if (filters.region) params.append('region', filters.region);
+  if (filters.subcity) params.append('subcity', filters.subcity);
   const query = params.toString() ? `?${params.toString()}` : '';
-  const res = await fetch(`${JOB_URL}/worker-requests${query}`, {headers: h});
+  const res = await fetch(`${PARTY_URL}/household-requests/available${query}`, {headers: h});
   return parseResponse(res);
 };
 
@@ -70,7 +88,7 @@ export const getOpenWorkerRequests = async (filters = {}) => {
  */
 export const getMyWorkerRequests = async () => {
   const h = await headers();
-  const res = await fetch(`${JOB_URL}/worker-requests/my-requests`, {headers: h});
+  const res = await fetch(`${PARTY_URL}/household-requests/mine`, {headers: h});
   return parseResponse(res);
 };
 
@@ -80,7 +98,7 @@ export const getMyWorkerRequests = async () => {
  */
 export const createWorkerRequest = async (dto) => {
   const h = await headers();
-  const res = await fetch(`${JOB_URL}/worker-requests`, {
+  const res = await fetch(`${PARTY_URL}/household-requests`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify(dto),
@@ -93,7 +111,7 @@ export const createWorkerRequest = async (dto) => {
  */
 export const getWorkerRequestById = async (id) => {
   const h = await headers();
-  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(id)}`, {headers: h});
+  const res = await fetch(`${PARTY_URL}/household-requests/${encodeURIComponent(id)}`, {headers: h});
   return parseResponse(res);
 };
 
@@ -104,30 +122,15 @@ export const getWorkerRequestById = async (id) => {
  * @param {string} workerPartyId
  * @param {string} brokerPartyId
  */
-export const assignWorkerToRequest = async (requestId, workerPartyId, brokerPartyId) => {
-  const h = await headers();
-  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/assign`, {
-    method: 'PATCH',
-    headers: h,
-    body: JSON.stringify({
-      worker_party_id: workerPartyId,
-      broker_party_id: brokerPartyId,
-    }),
-  });
-  return parseResponse(res);
+export const assignWorkerToRequest = async () => {
+  throw new Error('Direct assignment is disabled. Claim the request, send an anonymized Party Service proposal, then create a contract after household acceptance.');
 };
 
 /**
  * Household: close their own request
  */
-export const closeWorkerRequest = async (requestId) => {
-  const h = await headers();
-  const res = await fetch(`${JOB_URL}/worker-requests/${encodeURIComponent(requestId)}/close`, {
-    method: 'PATCH',
-    headers: h,
-    body: JSON.stringify({}),
-  });
-  return parseResponse(res);
+export const closeWorkerRequest = async () => {
+  throw new Error('Direct request closing is not supported by the household placement flow.');
 };
 
 // ── Household Assignments (job-service) ───────────────────────────────────────
@@ -142,14 +145,8 @@ export const closeWorkerRequest = async (requestId) => {
  * Optional: services, employment_type, salary, salary_currency, schedule,
  *           broker_commission_amount, accommodation_provided, meals_provided, end_date
  */
-export const createHouseholdAssignment = async (dto) => {
-  const h = await headers();
-  const res = await fetch(`${JOB_URL}/household-assignments`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(dto),
-  });
-  return parseResponse(res);
+export const createHouseholdAssignment = async () => {
+  throw new Error('Direct assignments are disabled. Use the Party Service contract flow.');
 };
 
 /**
@@ -241,32 +238,82 @@ export const deleteAssignment = async (id) => {
 // ── Workers / Employees (party-service) ───────────────────────────────────────
 
 /**
- * Broker: get all registered domestic workers
+ * Broker: get their available domestic-worker roster.
+ * Tries local party-service first, falls back to AsyncStorage.
  */
 export const getBrokerWorkers = async () => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/employer/employees`, {headers: h});
-  return parseResponse(res);
+  try {
+    const res = await fetch(`${PARTY_URL}/domestic-workers`, {headers: h});
+    if (res.ok) return parseResponse(res);
+  } catch (_) {}
+  // Fallback: locally stored workers
+  return getLocalWorkers();
 };
 
 /**
- * Register a new domestic worker profile
- * POST /domestic-workers (party-service)
- * Called by broker on behalf of worker — workers don't need accounts.
- * party_id is generated from broker_party_id + timestamp.
+ * Register a new domestic worker profile in Party Service.
+ *
+ * DTO fields (only party_id is required):
+ *   party_id, offered_services, employment_type, availability_status,
+ *   preferred_location, experience_years, salary_expectation, salary_currency,
+ *   accepts_live_in, broker_party_id
  */
 export const registerDomesticWorker = async (dto) => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/domestic-workers`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(dto),
+
+  // Only send fields the server's CreateDomesticWorkerProfileDto accepts
+  const servicePayload = {
+    party_id:            dto.party_id,
+    offered_services:    dto.offered_services,
+    employment_type:     dto.employment_type,
+    availability_status: dto.availability_status || 'available',
+    preferred_location:  dto.preferred_location,
+    experience_years:    dto.experience_years,
+    salary_expectation:  dto.salary_expectation,
+    salary_currency:     dto.salary_currency || 'ETB',
+    accepts_live_in:     dto.accepts_live_in,
+    special_skills:      dto.special_skills || [],
+    // Part-time schedule fields (now supported by server)
+    available_days:      dto.available_days,
+    available_slots:     dto.available_slots,
+    multi_household:     dto.multi_household,
+  };
+  Object.keys(servicePayload).forEach(k => {
+    if (servicePayload[k] === undefined) delete servicePayload[k];
   });
-  return parseResponse(res);
+
+  // 1. Try local party-service (has /domestic-workers endpoint)
+  try {
+    const res = await fetch(`${PARTY_URL}/domestic-workers`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify(servicePayload),
+    });
+    if (res.status === 409) {
+      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
+      return {...servicePayload, _note: 'already_registered'};
+    }
+    if (res.ok || res.status === 201) {
+      const data = await parseResponse(res);
+      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
+      return data;
+    }
+  } catch (_) {}
+
+  // 2. Fallback: save to AsyncStorage (works offline or when local service not running)
+  const localRecord = {
+    ...dto,
+    _source: 'local',
+    _id: dto.party_id,
+    createdAt: new Date().toISOString(),
+  };
+  await saveWorkerLocally(localRecord);
+  return localRecord;
 };
 
 /**
- * Search domestic workers
+ * Search verified domestic workers in Party Service.
  * GET /domestic-workers/search
  */
 export const searchDomesticWorkers = async (filters = {}) => {
@@ -282,7 +329,7 @@ export const searchDomesticWorkers = async (filters = {}) => {
 };
 
 /**
- * Get domestic worker profile by party ID
+ * Get domestic worker profile by party ID from Party Service.
  */
 export const getDomesticWorkerProfile = async (partyId) => {
   const h = await headers();
@@ -291,36 +338,40 @@ export const getDomesticWorkerProfile = async (partyId) => {
 };
 
 /**
- * Update domestic worker profile (availability, services etc.)
+ * Update domestic worker profile (availability, services, trust score etc.)
+ * PUT /domestic-workers/:partyId
  */
 export const updateDomesticWorkerProfile = async (partyId, dto) => {
   const h = await headers();
+  // Only send fields the UpdateDomesticWorkerProfileDto accepts
+  const allowed = ['offered_services','employment_type','availability_status',
+    'preferred_location','experience_years','salary_expectation','salary_currency',
+    'accepts_live_in','special_skills','trust_score','trust_tier',
+    'id_verified','health_verified','background_checked',
+    'available_days','available_slots','multi_household'];
+  const clean = {};
+  allowed.forEach(k => { if (dto[k] !== undefined) clean[k] = dto[k]; });
   const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {
-    method: 'PUT', headers: h, body: JSON.stringify(dto),
+    method: 'PUT', headers: h, body: JSON.stringify(clean),
   });
   return parseResponse(res);
 };
 
 /**
- * Rate a worker after assignment completes
+ * Rate a worker after assignment completes.
+ * PUT /domestic-workers/:partyId/rating
  */
-export const rateDomesticWorker = async (partyId, rating) => {
-  const h = await headers();
-  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}/rating`, {
-    method: 'PUT', headers: h, body: JSON.stringify({rating}),
-  });
-  return parseResponse(res);
+export const rateDomesticWorker = async () => {
+  throw new Error('Direct worker ratings are disabled. Households rate workers through their contract.');
 };
 
 /**
- * Broker: update a worker's availability status
- * @param {string} workerId  — worker's _id
- * @param {'available'|'assigned'|'unavailable'} status
+ * Broker: update a worker's availability status.
  */
 export const updateWorkerAvailability = async (workerId, status) => {
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/employer/employees/${encodeURIComponent(workerId)}`, {
-    method: 'PATCH',
+  const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(workerId)}`, {
+    method: 'PUT',
     headers: h,
     body: JSON.stringify({availability_status: status}),
   });
@@ -384,29 +435,173 @@ export const checkServiceHealth = async (url) => {
 };
 
 export const checkAllServices = async () => {
-  const [job, commission] = await Promise.all([
-    checkServiceHealth(JOB_URL),
-    checkServiceHealth(COMMISSION_URL),
-  ]);
-  return {job, commission, party: true, account: true}; // party/account are cloud — always assume up
+  const commission = await checkServiceHealth(COMMISSION_URL);
+  return {commission, party: true, account: true};
 };
 
 /**
- * Search brokers by company type and optional city
- * Used by households to find a licensed broker
+ * Register broker in party-service — TWO STEPS:
+ * 1. POST /party-profiles/simple-registration with party_type.id: 3 (BROKER, not 2=Agency)
+ * 2. POST /brokers → registers broker service profile with service areas
+ *
+ * CRITICAL: party_type.id MUST be 3 (BROKER) so broker appears in household directory.
+ * id:2 = corporate agency — do NOT use for individual licensed brokers.
  */
-export const searchBrokers = async (city = '') => {
+export const registerBrokerProfile = async ({
+  name, phone_number, email,
+  region, subcity, woreda,
+  commission_rate, license_number,
+}) => {
   const h = await headers();
-  const params = new URLSearchParams({company_type: 'Broker'});
-  if (city) params.append('city', city);
-  const res = await fetch(`${ACCOUNT_URL}/company-data?${params.toString()}`, {headers: h});
+
+  // Step 1 — Party profile with broker type
+  const partyRes = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({
+      name:         name.trim(),
+      ...(phone_number ? {phone_number: phone_number.trim()} : {}),
+      ...(email        ? {email: email.trim().toLowerCase()}  : {}),
+      party_type:   {id: 3, name: 'broker'},  // id:3 = BROKER
+      entity_type:  'BROKER',
+      country:      'Ethiopia',
+      ...(region   ? {region}   : {}),
+      ...(subcity  ? {subcity}  : {}),
+      ...(woreda   ? {woreda}   : {}),
+      specialized_in: 'Domestic Worker Placement',
+      verification_status: 'VERIFIED',
+      created_by:   '_self',
+    }),
+  });
+  const partyData = await parseResponse(partyRes);
+  const partyId = partyData?.party_id || partyData?._id;
+  if (!partyId) throw new Error('Could not create broker party profile');
+
+  // Step 2 — Register as broker (best-effort — party profile already created)
+  fetch(`${PARTY_URL}/brokers`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({
+      party_id:                    partyId,
+      company_id:                  partyId,  // fallback until company is set up
+      commission_rate:             commission_rate || 10,
+      commission_first_month_only: true,
+      service_areas:               [region, subcity].filter(Boolean),
+      max_workers_capacity:        50,
+    }),
+  }).catch(() => {});
+
+  return {party_id: partyId, ...partyData};
+};
+
+/**
+ * Register a party profile for a domestic worker (worker gets their own party_id).
+ * Uses individual type (id:1) — worker is a person, not a broker or agency.
+ */
+export const registerWorkerPartyProfile = async ({name, phone_number, id_number, id_type}) => {
+  const h = await headers();
+  const body = {
+    name:         name.trim(),
+    party_type:   {id: 1, name: 'Individual'},
+    country:      'Ethiopia',
+    ...(phone_number ? {phone_number: phone_number.trim()} : {}),
+    ...(id_number    ? {id_number: id_number.trim()}       : {}),
+    ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
+  };
+  const res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(body),
+  });
   return parseResponse(res);
 };
 
 /**
- * Get broker company profile by company ID
+ * Search brokers for household directory.
+ * Uses GET /brokers/search — returns only party_type=3 (BROKER) profiles.
+ * Falls back to /party-profiles/find-by-parytype/3 if brokers/search unavailable.
  */
-export const getBrokerProfile = async (companyId) => {
+export const searchBrokers = async (location = '') => {
+  const h = await headers();
+  try {
+    // Primary: /brokers/search (returns verified brokers)
+    const params = new URLSearchParams();
+    if (location) params.append('location', location);
+    params.append('is_verified', 'true');
+    const query = params.toString() ? `?${params.toString()}` : '';
+
+    const res = await fetch(`${PARTY_URL}/brokers/search${query}`, {headers: h});
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data) ? data : data?.data || data?.brokers || [];
+      if (list.length > 0) return list;
+    }
+  } catch (_) {}
+
+  // Fallback: /party-profiles/find-by-party-type/3 (broker type)
+  try {
+    const res = await fetch(
+      `${PARTY_URL}/party-profiles/find-by-party-type/3`,
+      {headers: h},
+    );
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data) ? data : data?.data || data?.profiles || [];
+      if (location) {
+        const loc = location.toLowerCase();
+        const filtered = list.filter(b =>
+          (b.region||'').toLowerCase().includes(loc) ||
+          (b.subcity||'').toLowerCase().includes(loc) ||
+          (b.city||'').toLowerCase().includes(loc),
+        );
+        return filtered.length > 0 ? filtered : list;
+      }
+      return list;
+    }
+  } catch (_) {}
+
+  // Last fallback: old agency endpoint
+  try {
+    const res = await fetch(`${PARTY_URL}/party-profiles/find-by-parytype/agency`, {headers: h});
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data) ? data : data?.data || [];
+  } catch (e) {
+    throw new Error('Could not load brokers. ' + (e?.message || ''));
+  }
+};
+
+/**
+ * Rank broker workers for a household request using the matching service.
+ * POST https://matching.besewonline.com/household-matching/rank-workers
+ * Falls back to local scoring if matching service is unavailable.
+ */
+export const rankWorkersForRequest = async (request, workerPartyIds) => {
+  const h = await headers();
+  try {
+    const res = await fetch(`${MATCHING_URL}/household-matching/rank-workers`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify({
+        request: {
+          job_type:        request.job_type || '',
+          required_services: request.required_services || [],
+          employment_type: request.employment_type || request.arrangement || '',
+          region:          request.region || '',
+          subcity:         request.subcity || '',
+          salary_budget:   request.salary_budget || request.offered_salary || 0,
+        },
+        worker_party_ids: workerPartyIds,
+        party_service_url: LOCAL_PARTY_URL, // use staging — has domestic-workers
+      }),
+    });
+    if (res.ok) {
+      const data = await parseResponse(res);
+      return {success: true, data: Array.isArray(data) ? data : []};
+    }
+  } catch (_) {}
+  return {success: false}; // caller falls back to local scoring
+};
   const h = await headers();
   const res = await fetch(`${ACCOUNT_URL}/company-data/${encodeURIComponent(companyId)}`, {headers: h});
   return parseResponse(res);

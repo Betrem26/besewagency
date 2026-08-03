@@ -19,6 +19,7 @@ import WorkerRatingScreen from '../../../screens/agent/feedback/WorkerRatingScre
 import FeedbackHistoryScreen from '../../../screens/agent/feedback/FeedbackHistoryScreen';
 import DisputeScreen from '../../../screens/agent/disputes/DisputeScreen';
 import PaymentPage from '../../../screens/agent/home/PaymentPage';
+import FindBrokerScreen from '../../../screens/household/FindBrokerScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -42,6 +43,7 @@ export default function HouseholdStack() {
       <Stack.Screen name="dispute" component={DisputeScreen} />
       <Stack.Screen name="payment" component={PaymentPage} />
       <Stack.Screen name="notification" component={RequestTracker} />
+      <Stack.Screen name="find-broker" component={FindBrokerScreen} />
     </Stack.Navigator>
   );
 }

@@ -37,45 +37,36 @@ const ROLES = [
     icon: 'handshake-outline',
     color: '#9C27B0',
     appRole: 'broker',
-    // Party /available accepts Account role employee|agency|admin (or app_role broker)
-    accountApiRole: 'employee',
-    partyType: 2,
-  },
-  {
-    id: 3,
-    key: 'household',
-    label: 'Household',
-    sub: 'Home employer hiring domestic workers',
-    icon: 'home-heart',
-    color: '#E91E63',
-    appRole: 'household',
-    accountApiRole: 'user',
-    partyType: 1,
+    accountApiRole: 'broker',  // account-service supports 'broker' as a distinct role
+    partyType: 3,              // party_type.id: 3 = BROKER
   },
 ];
 
-const STEPS = ['Role', 'Details', 'Security'];
+const STEPS = ['Account type', 'Details', 'Security', 'Verify Phone'];
 
-/** Must live outside SignUp — defining it inside remounts TextInputs every keystroke and drops letters. */
 function Field({
+  fieldKey,
   icon,
   placeholder,
   value,
   onChange,
-  secure,
-  keyboard,
-  half,
-  showPass,
+  secure = false,
+  showPass = false,
   onTogglePass,
-  fieldKey = 'field',
+  keyboard,
+  half = false,
 }) {
-  const hidden = !!(secure && !showPass);
+  const hidden = secure && !showPass;
+  const key = secure ? `${fieldKey}-${hidden ? 'hide' : 'show'}` : fieldKey;
   return (
-    <View style={[s.field, half && {flex: 1}]}>
-      <MaterialCommunityIcons name={icon} size={18} color="#9CA3AF" />
+    <View style={[s.field, half && s.halfField]}>
+      <MaterialCommunityIcons
+        name={icon}
+        size={18}
+        color="#9CA3AF"
+      />
       <TextInput
-        // Remount when show/hide toggles — Android often ignores secureTextEntry updates
-        key={secure ? `${fieldKey}-${hidden ? 'hide' : 'show'}` : fieldKey}
+        key={key}
         style={s.input}
         placeholder={placeholder}
         placeholderTextColor="#9CA3AF"
@@ -108,12 +99,14 @@ function Field({
 }
 
 export default function SignUp({navigation}) {
-  const {registerWithAPI} = useContext(AuthContext);
+  const {registerWithAPI, sendOTP, verifyOTP} = useContext(AuthContext);
 
   const [step, setStep] = useState(0);
   const [role, setRole] = useState(null);
   const [isLoading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   const [modal, setModal] = useState({
     visible: false,
     fail: false,
@@ -128,7 +121,8 @@ export default function SignUp({navigation}) {
     password: '',
     confirm: '',
     region: '',
-    city: '',
+    subcity: '',
+    woreda: '',
   });
 
   const fullPhone = () => {
@@ -210,16 +204,56 @@ export default function SignUp({navigation}) {
           partyType: role.partyType,
           name: form.name.trim(),
           region: form.region.trim(),
-          city: form.city.trim(),
+          subcity: form.subcity.trim(),
+          woreda: form.woreda.trim(),
         }),
       );
 
-      showOk(
-        'Account created. Sign in with your phone and password. Verify your phone anytime from Account / Profile.',
-        true,
-      );
+      // For brokers: immediately register party profile with party_type.id=3
+      if (role.key === 'broker') {
+        try {
+          const {registerBrokerProfile} = require('../../services/BrokerApiService');
+          const brokerResult = await registerBrokerProfile({
+            name:         form.name.trim(),
+            phone_number: phonenumber,
+            region:       form.region.trim() || undefined,
+            subcity:      form.subcity.trim() || undefined,
+            woreda:       form.woreda.trim()  || undefined,
+            commission_rate: 10,
+          });
+          if (brokerResult?.party_id) {
+            await AsyncStorage.setItem('pendingBrokerPartyId', brokerResult.party_id);
+          }
+        } catch (_) {}
+      }
+
+      // Send OTP to activate account then move to verification step
+      await sendOTP(phonenumber);
+      setOtpSent(true);
+      setStep(3); // OTP step
     } catch {
       showErr('Network error. Please check your connection.');
+    }
+    setLoading(false);
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!otp || otp.length < 4) {
+      showErr('Please enter the OTP code sent to your phone.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const phonenumber = fullPhone();
+      const result = await verifyOTP(phonenumber, otp);
+      if (!result.success) {
+        showErr(result.message || 'Invalid OTP. Please try again.');
+        setLoading(false);
+        return;
+      }
+      showOk('Phone verified! You can now sign in with your phone and password.', true);
+    } catch {
+      showErr('Network error. Please try again.');
     }
     setLoading(false);
   };
@@ -244,12 +278,12 @@ export default function SignUp({navigation}) {
           </TouchableOpacity>
           <View style={s.headerCenter}>
             <Text style={s.headerTitle}>
-              {role?.key === 'broker'
-                ? 'Register as Broker'
-                : role?.key === 'agency'
-                  ? 'Register as Agency'
-                  : role?.key === 'household'
-                    ? 'Register as Household'
+              {step === 3
+                ? 'Verify Phone'
+                : role?.key === 'broker'
+                  ? 'Register as Broker'
+                  : role?.key === 'agency'
+                    ? 'Register as Agency'
                     : 'Create Account'}
             </Text>
             <Text style={s.headerSub}>
@@ -296,8 +330,8 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Who are you?</Text>
               <Text style={s.cardSub}>
-                Agency uses Account role agency; Broker uses employee
-                (Party /available JWT). Household uses user. Hires go through brokers.
+                Agency (role: agency) and Broker (role: broker) are separate
+                account roles for the mobile app.
               </Text>
               {ROLES.map((r, i) => (
                 <TouchableOpacity
@@ -336,20 +370,16 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>{role.label} details</Text>
               <Text style={s.cardSub}>
-                {role.key === 'household'
-                  ? 'Enter household information'
-                  : role.key === 'broker'
-                    ? 'Enter broker / license holder details'
-                    : 'Enter agency organization details'}
+                {role.key === 'broker'
+                  ? 'Enter broker / license holder details'
+                  : 'Enter agency organization details'}
               </Text>
               <Field
                 icon="account-outline"
                 placeholder={
-                  role.key === 'household'
-                    ? 'Your full name'
-                    : role.key === 'broker'
-                      ? 'Broker full name'
-                      : 'Agency / organization name'
+                  role.key === 'broker'
+                    ? 'Broker full name'
+                    : 'Agency / organization name'
                 }
                 value={form.name}
                 onChange={v => updateForm('name', v)}
@@ -379,20 +409,32 @@ export default function SignUp({navigation}) {
               </View>
               <View style={{flexDirection: 'row', gap: 10}}>
                 <Field
+                  fieldKey="region"
                   icon="map-marker-outline"
-                  placeholder="Region"
+                  placeholder="Region (e.g. Addis Ababa)"
                   value={form.region}
                   onChange={v => updateForm('region', v)}
                   half
                 />
                 <Field
+                  fieldKey="subcity"
                   icon="city-variant-outline"
-                  placeholder="City"
-                  value={form.city}
-                  onChange={v => updateForm('city', v)}
+                  placeholder="Subcity / City (e.g. Bole)"
+                  value={form.subcity}
+                  onChange={v => {
+                    updateForm('subcity', v);
+                    updateForm('city', v);
+                  }}
                   half
                 />
               </View>
+              <Field
+                fieldKey="woreda"
+                icon="map-marker-radius-outline"
+                placeholder="Woreda (e.g. 03)"
+                value={form.woreda}
+                onChange={v => updateForm('woreda', v)}
+              />
             </>
           )}
 
@@ -400,8 +442,7 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Account security</Text>
               <Text style={s.cardSub}>
-                Phone + password only. After sign-in, verify your phone from
-                Account / Profile. Or use Continue with Google on Sign In.
+                Create a password for your account.
               </Text>
               <Field
                 fieldKey="password"
@@ -426,6 +467,37 @@ export default function SignUp({navigation}) {
             </>
           )}
 
+          {step === 3 && (
+            <>
+              <Text style={s.cardTitle}>Verify Phone</Text>
+              <Text style={s.cardSub}>
+                An OTP code was sent to {fullPhone()}.{'\n'}Enter it below to activate your account.
+              </Text>
+              <View style={s.field}>
+                <MaterialCommunityIcons name="message-text-outline" size={18} color="#9CA3AF"/>
+                <TextInput
+                  style={[s.input, {letterSpacing: 6, fontSize: scale(20), textAlign: 'center'}]}
+                  placeholder="000000"
+                  placeholderTextColor="#9CA3AF"
+                  value={otp}
+                  onChangeText={v => setOtp(v.replace(/\D/g,'').slice(0,6))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+              </View>
+              <TouchableOpacity
+                style={{alignSelf:'flex-end', marginBottom:8}}
+                onPress={async () => {
+                  setLoading(true);
+                  await sendOTP(fullPhone());
+                  setLoading(false);
+                  showOk('OTP resent to your phone.', false);
+                }}>
+                <Text style={[s.signinBlue, {fontSize: scale(12)}]}>Resend OTP</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
           <TouchableOpacity
             style={[
               s.actionBtn,
@@ -435,8 +507,10 @@ export default function SignUp({navigation}) {
             onPress={() => {
               if (step < 2) {
                 if (validateStep()) next();
-              } else {
+              } else if (step === 2) {
                 handleRegister();
+              } else if (step === 3) {
+                handleVerifyOtp();
               }
             }}
             disabled={isLoading}
@@ -446,11 +520,10 @@ export default function SignUp({navigation}) {
             ) : (
               <>
                 <Text style={s.actionText}>
-                  {step === 0
-                    ? 'Continue'
-                    : step === 1
-                      ? 'Continue'
-                      : 'Create Account'}
+                  {step === 0 ? 'Continue'
+                    : step === 1 ? 'Continue'
+                    : step === 2 ? 'Create Account'
+                    : 'Verify & Sign In'}
                 </Text>
                 <AntDesign name="arrowright" size={18} color="#fff" />
               </>
@@ -602,6 +675,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
     marginBottom: 14,
+  },
+  halfField: {
+    flex: 1,
   },
   input: {
     flex: 1,
