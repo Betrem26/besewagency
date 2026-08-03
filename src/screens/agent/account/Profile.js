@@ -180,7 +180,7 @@ export default function AgentProfile({navigation}) {
   const SOCIAL = [
     {name:'facebook', icon:'facebook', url:'https://www.facebook.com/', color:'#1877F2'},
     {name:'linkedin', icon:'linkedin',  url:'https://www.linkedin.com/', color:'#0A66C2'},
-    {name:'telegram', icon:'telegram',  url:'https://web.telegram.org/', color:'#2CA5E0'},
+    {name:'telegram', icon:'send',  url:'https://web.telegram.org/', color:'#2CA5E0'},
   ];
 
   return (

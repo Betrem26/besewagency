@@ -52,7 +52,8 @@ export default function IncomingJobRequests({navigation}) {
     claimedRequests,
     claimRequest,
     sendProposal,
-    loadBrokerRequests,
+    fetchBrokerRequests,
+    fetchBrokerRequestsServer,
     STATUS_META,
   } = useContext(JobRequestContext);
 
@@ -75,10 +76,36 @@ export default function IncomingJobRequests({navigation}) {
   });
   const [isLoading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Agent uses job-service worker-requests, broker uses Party household-requests
+  const [agentRequests, setAgentRequests] = useState([]);
 
   const refresh = useCallback(async () => {
-    await loadBrokerRequests();
-  }, [loadBrokerRequests]);
+    // Agent sees worker-requests from job-service (NOT Party household pipeline)
+    const result = await fetchBrokerRequestsServer({});
+    if (result?.success && result.data?.length > 0) {
+      setAgentRequests(result.data.map(r => ({
+        id: r._id || r.id,
+        household_id: r.household_party_id,
+        household_name: r.household_name || null,
+        job_type: r.required_services?.[0] || 'Worker Request',
+        arrangement: r.employment_type || '—',
+        salary_range: r.salary_budget ? `${r.salary_budget} ${r.salary_currency || 'ETB'}` : '—',
+        offered_salary: r.salary_budget,
+        region: r.location || 'Addis Ababa',
+        experience_level: r.experience_level || '—',
+        status: r.status === 'open' ? REQUEST_STATUS.PENDING :
+                r.status === 'assigned' ? REQUEST_STATUS.ASSIGNED :
+                r.status,
+        agency_id: r.broker_party_id || null,
+        agency_name: null,
+        created_at: r.created_at || r.createdAt || new Date().toISOString(),
+        notes: r.schedule || null,
+      })));
+    } else {
+      // Fallback: use availableRequests from context (Party API)
+      setAgentRequests([]);
+    }
+  }, [fetchBrokerRequestsServer]);
 
   useEffect(() => {
     refresh();
@@ -100,17 +127,19 @@ export default function IncomingJobRequests({navigation}) {
     if (view === 'match') loadCandidates();
   }, [view, loadCandidates]);
 
-  const openRequests = [
-    ...availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING),
-    ...claimedRequests.filter(
-      r =>
-        r.status === REQUEST_STATUS.ASSIGNED ||
-        r.status === REQUEST_STATUS.PROPOSAL_SENT,
-    ),
-  ].filter((r, i, arr) => {
-    const id = requestIdOf(r);
-    return id && arr.findIndex(x => requestIdOf(x) === id) === i;
-  });
+  const openRequests = agentRequests.length > 0
+    ? agentRequests
+    : [
+        ...availableRequests.filter(r => r.status === REQUEST_STATUS.PENDING),
+        ...claimedRequests.filter(
+          r =>
+            r.status === REQUEST_STATUS.ASSIGNED ||
+            r.status === REQUEST_STATUS.PROPOSAL_SENT,
+        ),
+      ].filter((r, i, arr) => {
+        const id = requestIdOf(r);
+        return id && arr.findIndex(x => requestIdOf(x) === id) === i;
+      });
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -583,7 +612,7 @@ export default function IncomingJobRequests({navigation}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="home" title="household_requests" />
+      <TransparentNav back backLabel="home" title="job_requests" />
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={

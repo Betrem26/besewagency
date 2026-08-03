@@ -397,7 +397,7 @@ export const AuthProvider = ({children}) => {
   const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/auth/login';
+      const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/accounts/login';
       const trimmed = String(identifier || '').trim();
       const forcePhone = options.forcePhone === true;
       const isPhone =
@@ -406,8 +406,8 @@ export const AuthProvider = ({children}) => {
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
       const loginIdentifier = isPhone ? trimmed : trimmed.toLowerCase();
       const body = isPhone
-        ? {phonenumber: normalizePhone(trimmed), password}
-        : {email: loginIdentifier, password};
+        ? {emailOrPhone: normalizePhone(trimmed), password}
+        : {emailOrPhone: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
@@ -468,7 +468,7 @@ export const AuthProvider = ({children}) => {
       const accountPhone =
         userObject.phonenumber ||
         userObject.phone_number ||
-        (isPhone ? body.phonenumber : null) ||
+        (isPhone ? normalizePhone(trimmed) : null) ||
         null;
 
       const loginResult = await login({
@@ -566,7 +566,7 @@ export const AuthProvider = ({children}) => {
   }) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
+      const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/accounts/create';
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
@@ -605,7 +605,7 @@ export const AuthProvider = ({children}) => {
   // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
-      const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/account/otp/send';
+      const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/accounts/send-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -621,7 +621,7 @@ export const AuthProvider = ({children}) => {
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
-      const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/account/otp/verify';
+      const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/accounts/verify-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -638,7 +638,7 @@ export const AuthProvider = ({children}) => {
   const resendOTP = async (phoneNumber) => {
     try {
       const phonenumber = normalizePhone(phoneNumber);
-      const res = await fetch('https://account.besewonline.com/account/otp/resend', {
+      const res = await fetch('https://account.besewonline.com/accounts/send-otp', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({phonenumber}),

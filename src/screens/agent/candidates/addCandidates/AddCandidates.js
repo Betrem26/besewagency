@@ -5,8 +5,8 @@
  * Registers to Party /employer/candidates/manual for broker matching.
  */
 import React, {useContext, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
-import {color} from '../../../../styles/Styles';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform} from 'react-native';
+import {color, textStyles} from '../../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -356,7 +356,7 @@ function AddCandidates({navigation}) {
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
         nestedScrollEnabled>
-        {renderStep()}
+        {STEP_VIEWS[step]}
 
         <View style={styles.navRow}>
           {step > 0 && (
@@ -397,6 +397,14 @@ function AddCandidates({navigation}) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: color.white},
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F0FE',
+    borderRadius: 8,
+    margin: 12,
+    padding: 10,
+  },
   stepBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',

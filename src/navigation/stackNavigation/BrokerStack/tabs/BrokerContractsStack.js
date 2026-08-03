@@ -13,6 +13,7 @@ export default function BrokerContractsStack() {
     <Stack.Navigator screenOptions={{headerShown:false}}>
       <Stack.Screen name="broker-comm-home"  component={Commisions}/>
       <Stack.Screen name="broker-commissions" component={Commisions}/>
+      <Stack.Screen name="commission-screen"  component={Commisions}/>
       <Stack.Screen name="commission-details" component={CommissionDetails}/>
       <Stack.Screen name="broker-contracts"  component={ContractDetailScreen}/>
       <Stack.Screen name="create-contract"   component={CreateContractScreen}/>
