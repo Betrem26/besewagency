@@ -379,8 +379,15 @@ export const JobRequestProvider = ({children}) => {
         location_summary: payload.location_summary || '',
         roles:            payload.roles || [mappedJobType],
         job_types:        payload.roles || [mappedJobType],
-        // Pre-selected broker
-        ...(payload.broker_party_id ? {broker_party_id: payload.broker_party_id} : {}),
+        // Pre-selected broker — send both field names so party-service accepts either
+        ...(payload.broker_party_id ? {
+          agency_id:        payload.broker_party_id,
+          broker_party_id:  payload.broker_party_id,
+        } : {}),
+        ...(payload.agency_id ? {
+          agency_id:        payload.agency_id,
+          broker_party_id:  payload.agency_id,
+        } : {}),
       });
       const res = await fetch(`${HH_URL}/household-requests`, {method: 'POST', headers: h, body});
       const data = await res.json().catch(() => ({}));
@@ -600,14 +607,15 @@ export const JobRequestProvider = ({children}) => {
         notes:            r.notes || r.special_instructions || '',
         required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
         employment_type:  r.arrangement || r.employment_type,
-        status:           r.status === 'pending'   ? REQUEST_STATUS.PENDING
-                        : r.status === 'claimed'   ? REQUEST_STATUS.ASSIGNED
-                        : r.status === 'proposal_received' ? REQUEST_STATUS.PROPOSAL_SENT
-                        : r.status === 'match_accepted' ? REQUEST_STATUS.MATCH_ACCEPTED
-                        : r.status === 'active'    ? REQUEST_STATUS.ACTIVE
-                        : r.status === 'completed' ? REQUEST_STATUS.COMPLETED
+        status:           r.status === 'pending'              ? REQUEST_STATUS.PENDING
+                        : r.status === 'assigned_to_agency'  ? REQUEST_STATUS.ASSIGNED
+                        : r.status === 'claimed'             ? REQUEST_STATUS.ASSIGNED
+                        : r.status === 'proposal_received'   ? REQUEST_STATUS.PROPOSAL_SENT
+                        : r.status === 'match_accepted'      ? REQUEST_STATUS.MATCH_ACCEPTED
+                        : r.status === 'active'              ? REQUEST_STATUS.ACTIVE
+                        : r.status === 'completed'           ? REQUEST_STATUS.COMPLETED
                         : r.status || REQUEST_STATUS.PENDING,
-        agency_id:        r.agency_id || null,
+        agency_id:        r.agency_id || r.broker_party_id || null,
         agency_name:      r.agency_name || null,
         created_at:       r.created_at || r.createdAt || new Date().toISOString(),
         updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
