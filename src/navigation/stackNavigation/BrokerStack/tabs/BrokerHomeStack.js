@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 
 // Broker core screens
@@ -13,7 +13,7 @@ import RegisterDomesticWorker from '../../../../screens/agent/household/Register
 import WorkerProfile         from '../../../../screens/agent/household/WorkerProfile';
 import EditWorkerScreen      from '../../../../screens/agent/household/EditWorkerScreen';
 
-// Incoming requests — broker sees these from BrokerRequestFeed
+// Incoming requests ΓÇö broker sees these from BrokerRequestFeed
 
 // Worker roster
 import Candidates    from '../../../../screens/agent/candidates/Candidates';
@@ -25,12 +25,13 @@ import TrustScoreDashboard   from '../../../../screens/agent/trustScore/TrustSco
 import WorkerVerification    from '../../../../screens/agent/verification/WorkerVerification';
 import ReferenceSystem       from '../../../../screens/agent/references/ReferenceSystem';
 import FeedbackHistoryScreen from '../../../../screens/agent/feedback/FeedbackHistoryScreen';
-import SalaryTrackerScreen  from '../../../../screens/agent/payments/SalaryTrackerScreen';
-import DisputeScreen        from '../../../../screens/agent/disputes/DisputeScreen';
-import TrainingScreen       from '../../../../screens/agent/training/TrainingScreen';
-import BrokerAddCandidate   from '../../../../screens/broker/BrokerAddCandidate';
-import CreateContractScreen from '../../../../screens/agent/contracts/CreateContractScreen';
-import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDetailScreen';
+
+// Contracts, salary, disputes, training
+import CreateContractScreen  from '../../../../screens/agent/contracts/CreateContractScreen';
+import ContractDetailScreen  from '../../../../screens/agent/contracts/ContractDetailScreen';
+import SalaryTrackerScreen   from '../../../../screens/agent/payments/SalaryTrackerScreen';
+import DisputeScreen         from '../../../../screens/agent/disputes/DisputeScreen';
+import TrainingScreen        from '../../../../screens/agent/training/TrainingScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -38,45 +39,45 @@ export default function BrokerHomeStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
 
-      {/* ── Main dashboard ── */}
+      {/* ΓöÇΓöÇ Main dashboard ΓöÇΓöÇ */}
       <Stack.Screen name="broker-home"       component={BrokerDashboard}/>
       <Stack.Screen name="broker-profile"    component={BrokerProfile}/>
       <Stack.Screen name="profile"           component={BrokerProfile}/>
       <Stack.Screen name="notification"      component={BrokerRequestFeed}/>
 
-      {/* ── Household placement requests ── */}
+      {/* ΓöÇΓöÇ Household placement requests ΓöÇΓöÇ */}
       <Stack.Screen name="broker-requests"         component={BrokerRequestFeed}/>
       <Stack.Screen name="household-requests-broker" component={BrokerRequestFeed}/>
 
-      {/* ── Domestic worker roster ── */}
+      {/* ΓöÇΓöÇ Domestic worker roster ΓöÇΓöÇ */}
       <Stack.Screen name="broker-candidates"       component={Candidates}/>
       <Stack.Screen name="broker-add-candidate"    component={AddCandidates}/>
       <Stack.Screen name="broker-commissions"      component={Commisions}/>
 
-      {/* ── Your household marketplace screens ── */}
+      {/* ΓöÇΓöÇ Your household marketplace screens ΓöÇΓöÇ */}
       <Stack.Screen name="my-domestic-workers"        component={MyWorkers}/>
       <Stack.Screen name="worker-profile"             component={WorkerProfile}/>
       <Stack.Screen name="edit-worker"               component={EditWorkerScreen}/>
       <Stack.Screen name="assign-worker"              component={AssignWorker}/>
       <Stack.Screen name="register-domestic-worker"   component={RegisterDomesticWorker}/>
 
-      {/* ── Worker verification & trust ── */}
+      {/* ΓöÇΓöÇ Worker verification & trust ΓöÇΓöÇ */}
       <Stack.Screen name="trust-score"          component={TrustScoreDashboard}/>
       <Stack.Screen name="worker-verification"  component={WorkerVerification}/>
       <Stack.Screen name="health-verification"  component={WorkerVerification}/>
       <Stack.Screen name="references"           component={ReferenceSystem}/>
 
-      {/* ── Feedback & ratings (handled in HouseholdStack / AgentStack) ── */}
+      {/* ΓöÇΓöÇ Feedback & ratings (handled in HouseholdStack / AgentStack) ΓöÇΓöÇ */}
       <Stack.Screen name="feedback-history"     component={FeedbackHistoryScreen}/>
 
-      {/* ── Contracts, salary, disputes, training ── */}
+      {/* ΓöÇΓöÇ Contracts, salary, disputes, training ΓöÇΓöÇ */}
       <Stack.Screen name="create-contract"      component={CreateContractScreen}/>
       <Stack.Screen name="contract-detail"      component={ContractDetailScreen}/>
       <Stack.Screen name="broker-contracts"     component={ContractDetailScreen}/>
       <Stack.Screen name="salary-tracker"       component={SalaryTrackerScreen}/>
       <Stack.Screen name="dispute"              component={DisputeScreen}/>
       <Stack.Screen name="training"             component={TrainingScreen}/>
-      <Stack.Screen name="broker-add-candidate" component={BrokerAddCandidate}/>
+
     </Stack.Navigator>
   );
 }

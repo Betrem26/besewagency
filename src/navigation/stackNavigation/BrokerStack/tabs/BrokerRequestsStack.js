@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import BrokerRequestFeed          from '../../../../screens/broker/BrokerRequestFeed';
 import CreateContractScreen       from '../../../../screens/agent/contracts/CreateContractScreen';
@@ -14,7 +14,7 @@ const Stack = createNativeStackNavigator();
 export default function BrokerRequestsStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
-      {/* Requests feed — claim → match → proposal */}
+      {/* Requests feed ΓÇö claim ΓåÆ match ΓåÆ proposal */}
       <Stack.Screen name="broker-req-home"          component={BrokerRequestFeed}/>
 
       {/* Contract creation after proposal accepted */}

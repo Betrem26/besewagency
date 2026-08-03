@@ -1,15 +1,15 @@
-/**
- * BrokerWorkersStack — "My Workers" tab
+﻿/**
+ * BrokerWorkersStack ΓÇö "My Workers" tab
  *
  * Broker workflow for building a worker roster:
- *  Step 1: Register worker        → RegisterDomesticWorker
- *  Step 2: View worker profile    → WorkerProfile (hub for all worker actions)
- *  Step 3: Verify identity        → WorkerVerification (ID tab)
- *  Step 3: Verify health          → WorkerVerification (Health tab)
- *  Step 4: Add references         → ReferenceSystem (4 layers)
- *  Step 5: Complete training      → TrainingScreen
- *  Step 6: View trust score       → TrustScoreDashboard
- *  Step 7: Assign to household    → navigate to HH Requests tab
+ *  Step 1: Register worker        ΓåÆ RegisterDomesticWorker
+ *  Step 2: View worker profile    ΓåÆ WorkerProfile (hub for all worker actions)
+ *  Step 3: Verify identity        ΓåÆ WorkerVerification (ID tab)
+ *  Step 3: Verify health          ΓåÆ WorkerVerification (Health tab)
+ *  Step 4: Add references         ΓåÆ ReferenceSystem (4 layers)
+ *  Step 5: Complete training      ΓåÆ TrainingScreen
+ *  Step 6: View trust score       ΓåÆ TrustScoreDashboard
+ *  Step 7: Assign to household    ΓåÆ navigate to HH Requests tab
  */
 import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
@@ -33,34 +33,34 @@ export default function BrokerWorkersStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
 
-      {/* ── Root: Broker's worker roster ── */}
+      {/* ΓöÇΓöÇ Root: Broker's worker roster ΓöÇΓöÇ */}
       <Stack.Screen name="my-domestic-workers"      component={MyWorkers} />
 
-      {/* ── Step 1: Register a new domestic worker ── */}
+      {/* ΓöÇΓöÇ Step 1: Register a new domestic worker ΓöÇΓöÇ */}
       <Stack.Screen name="register-domestic-worker" component={RegisterDomesticWorker} />
 
-      {/* ── Step 2: Worker hub (profile + all actions) ── */}
+      {/* ΓöÇΓöÇ Step 2: Worker hub (profile + all actions) ΓöÇΓöÇ */}
       <Stack.Screen name="worker-profile"           component={WorkerProfile} />
 
-      {/* ── Edit worker placement info ── */}
+      {/* ΓöÇΓöÇ Edit worker placement info ΓöÇΓöÇ */}
       <Stack.Screen name="edit-worker"              component={EditWorkerScreen} />
 
-      {/* ── Step 3: ID & Health Verification ── */}
+      {/* ΓöÇΓöÇ Step 3: ID & Health Verification ΓöÇΓöÇ */}
       <Stack.Screen name="worker-verification"      component={WorkerVerification} />
       <Stack.Screen name="health-verification"      component={WorkerVerification} />
 
-      {/* ── Step 4: References (family, employer, community, peer) ── */}
+      {/* ΓöÇΓöÇ Step 4: References (family, employer, community, peer) ΓöÇΓöÇ */}
       <Stack.Screen name="references"               component={ReferenceSystem} />
 
-      {/* ── Step 5: Training & Certification ── */}
+      {/* ΓöÇΓöÇ Step 5: Training & Certification ΓöÇΓöÇ */}
       <Stack.Screen name="training"                 component={TrainingScreen} />
 
-      {/* ── Step 6: Trust Score Dashboard ── */}
+      {/* ΓöÇΓöÇ Step 6: Trust Score Dashboard ΓöÇΓöÇ */}
       <Stack.Screen name="trust-score"              component={TrustScoreDashboard} />
 
-      {/* ── Post-assignment: Feedback, Ratings, Dispute, Contract ── */}
+      {/* ΓöÇΓöÇ Post-assignment: Feedback, Ratings, Dispute, Contract ΓöÇΓöÇ */}
       <Stack.Screen name="feedback-history"         component={FeedbackHistoryScreen} />
-      {/* household-rating & worker-rating are household/worker tasks — not exposed here */}
+      {/* household-rating & worker-rating are household/worker tasks ΓÇö not exposed here */}
       <Stack.Screen name="dispute"                  component={DisputeScreen} />
       <Stack.Screen name="contract-detail"          component={ContractDetailScreen} />
       <Stack.Screen name="create-contract"          component={CreateContractScreen} />

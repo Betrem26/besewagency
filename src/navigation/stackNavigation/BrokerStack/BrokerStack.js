@@ -1,5 +1,5 @@
-/**
- * Broker Stack — Root navigator for the Broker role
+﻿/**
+ * Broker Stack ΓÇö Root navigator for the Broker role
  * Wraps BottomTabBroker + global overlay screens
  */
 import React from 'react';
@@ -24,7 +24,7 @@ const Stack = createNativeStackNavigator();
 export default function BrokerStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown:false}} initialRouteName="broker-tabs">
-      {/* Root — bottom tab navigator */}
+      {/* Root ΓÇö bottom tab navigator */}
       <Stack.Screen name="broker-tabs"         component={BottomTabBroker}/>
 
       {/* Global overlays */}
@@ -45,7 +45,7 @@ export default function BrokerStack() {
       <Stack.Screen name="references"          component={ReferenceSystem}/>
       <Stack.Screen name="dispute"             component={DisputeScreen}/>
       <Stack.Screen name="salary-tracker"      component={SalaryTrackerScreen}/>
-      {/* Household rating is a household task — not exposed to brokers */}
+      {/* Household rating is a household task ΓÇö not exposed to brokers */}
     </Stack.Navigator>
   );
 }

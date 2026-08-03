@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {color, textStyles} from '../../styles/Styles';
@@ -8,7 +8,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 
 import BrokerHomeStack        from '../stackNavigation/BrokerStack/tabs/BrokerHomeStack';
 import BrokerRequestsStack    from '../stackNavigation/BrokerStack/tabs/BrokerRequestsStack';
-import BrokerCandidatesStack  from '../stackNavigation/BrokerStack/tabs/BrokerCandidatesStack';
+import BrokerWorkersStack     from '../stackNavigation/BrokerStack/tabs/BrokerWorkersStack';
 import BrokerContractsStack   from '../stackNavigation/BrokerStack/tabs/BrokerContractsStack';
 import BrokerAccountStack     from '../stackNavigation/BrokerStack/tabs/BrokerAccountStack';
 
@@ -37,12 +37,12 @@ export default function BottomTabBroker() {
             label="Home" focused={focused}/>)}}/>
       <Tab.Screen name="broker-req-tab" component={BrokerRequestsStack}
         options={{tabBarIcon:({focused})=>(
-          <NavItem icon={<MaterialCommunityIcons name="inbox-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
-            label="Requests" focused={focused}/>)}}/>
-      <Tab.Screen name="broker-cand-tab" component={BrokerCandidatesStack}
+          <NavItem icon={<MaterialCommunityIcons name="home-search-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
+            label="HH Requests" focused={focused}/>)}}/>
+      <Tab.Screen name="broker-cand-tab" component={BrokerWorkersStack}
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="account-group-outline" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
-            label="Candidates" focused={focused}/>)}}/>
+            label="My Workers" focused={focused}/>)}}/>
       <Tab.Screen name="broker-cont-tab" component={BrokerContractsStack}
         options={{tabBarIcon:({focused})=>(
           <NavItem icon={<MaterialCommunityIcons name="cash-check" size={24} color={focused?color.white:'rgba(255,255,255,0.6)'}/>}
