@@ -343,6 +343,8 @@ export default function AssignWorker({route, navigation}) {
           ) : (
             filteredWorkers.map((w, i) => {
               const selected = isSelected(w);
+              // Use server match result if available, otherwise calculate locally
+              const serverMatched = w._service_matched;
               const reqServNorm = (request.required_services||[]).map(s=>s.toLowerCase());
               const wServNorm   = (w.offered_services||[]).map(s=>s.toLowerCase());
               const jobTypeKey  = (request?.job_type||'').toLowerCase();
@@ -352,7 +354,9 @@ export default function AssignWorker({route, navigation}) {
               const allReqNorm = [...reqServNorm, JOB_MAP[jobTypeKey]||jobTypeKey].filter(Boolean);
               const matchCount = allReqNorm.filter(sv => wServNorm.includes(JOB_MAP[sv]||sv)).length;
               const totalNeeded = Math.max(allReqNorm.length, 1);
-              const isFullMatch = matchCount >= totalNeeded;
+              // If server says not matched, override local calculation
+              const isFullMatch = serverMatched === false ? false : matchCount >= totalNeeded;
+              const hasPartialMatch = serverMatched === false ? false : matchCount > 0;
               const tier = (w.trust_tier || 'probation').toLowerCase();
 
             return (
@@ -363,17 +367,22 @@ export default function AssignWorker({route, navigation}) {
                 {/* Selection indicator */}
                 <View style={styles.selectRow}>
                   <View style={[styles.matchBadge, {
-                    backgroundColor: isFullMatch ? color.light_green : matchCount > 0 ? '#FFF3E0' : color.white_primary,
+                    backgroundColor: isFullMatch ? color.light_green : hasPartialMatch ? '#FFF3E0' : color.white_primary,
                   }]}>
                     <MaterialCommunityIcons
-                      name={isFullMatch ? 'check-all' : matchCount > 0 ? 'check' : 'minus'}
+                      name={isFullMatch ? 'check-all' : hasPartialMatch ? 'check' : 'minus'}
                       size={12}
-                      color={isFullMatch ? color.green : matchCount > 0 ? '#FF9800' : color.textGray}
+                      color={isFullMatch ? color.green : hasPartialMatch ? '#FF9800' : color.textGray}
                     />
                     <Text style={{fontSize:scale(10),marginLeft:3,
-                      color:isFullMatch?color.green:matchCount>0?'#FF9800':color.textGray}}>
-                      {isFullMatch ? 'Full match' : matchCount>0 ? `${matchCount}/${totalNeeded} services` : 'No service match'}
+                      color:isFullMatch?color.green:hasPartialMatch?'#FF9800':color.textGray}}>
+                      {isFullMatch ? 'Full match' : hasPartialMatch ? `${matchCount}/${totalNeeded} services` : 'No service match'}
                     </Text>
+                    {w._score !== undefined && (
+                      <Text style={{fontSize:scale(9),marginLeft:6,color:'#6B7280',fontFamily:'Kanit-Regular'}}>
+                        Score: {w._score}
+                      </Text>
+                    )}
                   </View>
                   <View style={[styles.checkBox, selected && styles.checkBoxOn]}>
                     {selected && <AntDesign name="check" size={12} color="#fff"/>}
