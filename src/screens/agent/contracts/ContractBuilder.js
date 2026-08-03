@@ -150,7 +150,7 @@ export default function ContractBuilder({navigation, route}) {
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginLeft:8}]}>Contract Type</Text>
         </View>
         <CustomDropDown
-          label="contract_type"
+          label="Contract Type"
           data={CONTRACT_TYPES}
           currentSelected={form.contract_type}
           setSelected={val => set('contract_type', val)}
@@ -159,17 +159,17 @@ export default function ContractBuilder({navigation, route}) {
         />
         <View style={styles.rowHalf}>
           <View style={{flex:1}}>
-            <CustomTextInput label="start_date" placeholder="DD/MM/YYYY"
+            <CustomTextInput label="Start Date" placeholder="DD/MM/YYYY"
               input={form.start_date} setInput={v=>set('start_date',v)}
               keyboardType="numbers-and-punctuation" error={errors.start_date}/>
           </View>
           <View style={{flex:1}}>
-            <CustomTextInput label="end_date" placeholder="DD/MM/YYYY (optional)"
+            <CustomTextInput label="End Date" placeholder="DD/MM/YYYY (optional)"
               input={form.end_date} setInput={v=>set('end_date',v)}
               keyboardType="numbers-and-punctuation" optional/>
           </View>
         </View>
-        <CustomTextInput label="probation_period_days" placeholder="30"
+        <CustomTextInput label="Probation Period (Days)" placeholder="30"
           input={form.probation_days} setInput={v=>set('probation_days',v)}
           keyboardType="numeric"/>
       </View>
@@ -179,13 +179,13 @@ export default function ContractBuilder({navigation, route}) {
           <MaterialCommunityIcons name="account-hard-hat" size={20} color="#E91E63"/>
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginLeft:8, color:'#E91E63'}]}>Worker</Text>
         </View>
-        <CustomTextInput label="full_name" placeholder="enter_here"
+        <CustomTextInput label="Worker Full Name" placeholder="Enter worker's name..."
           input={form.worker_name} setInput={v=>set('worker_name',v)}
           autoCapitalize="words" error={errors.worker_name}/>
-        <CustomTextInput label="phone_number" placeholder="+251XXXXXXXXX"
+        <CustomTextInput label="Phone Number" placeholder="+251XXXXXXXXX"
           input={form.worker_phone} setInput={v=>set('worker_phone',v)}
           keyboardType="phone-pad" error={errors.worker_phone}/>
-        <CustomTextInput label="address" placeholder="Woreda / Kebele / City"
+        <CustomTextInput label="Address" placeholder="Woreda / Kebele / City"
           input={form.worker_address} setInput={v=>set('worker_address',v)} optional/>
       </View>
 
@@ -194,13 +194,13 @@ export default function ContractBuilder({navigation, route}) {
           <MaterialCommunityIcons name="home-account" size={20} color="#4CAF50"/>
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginLeft:8, color:'#4CAF50'}]}>Household / Employer</Text>
         </View>
-        <CustomTextInput label="household_name" placeholder="enter_here"
+        <CustomTextInput label="Household Name" placeholder="Enter household name..."
           input={form.household_name} setInput={v=>set('household_name',v)}
           autoCapitalize="words" error={errors.household_name}/>
-        <CustomTextInput label="phone_number" placeholder="+251XXXXXXXXX"
+        <CustomTextInput label="Phone Number" placeholder="+251XXXXXXXXX"
           input={form.household_phone} setInput={v=>set('household_phone',v)}
           keyboardType="phone-pad" error={errors.household_phone}/>
-        <CustomTextInput label="address" placeholder="enter_here"
+        <CustomTextInput label="Address" placeholder="Woreda / City..."
           input={form.household_address} setInput={v=>set('household_address',v)} optional/>
       </View>
 
@@ -209,10 +209,10 @@ export default function ContractBuilder({navigation, route}) {
           <MaterialCommunityIcons name="account-tie" size={20} color="#9C27B0"/>
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginLeft:8, color:'#9C27B0'}]}>Broker (Witness)</Text>
         </View>
-        <CustomTextInput label="broker_name" placeholder="enter_here (optional)"
+        <CustomTextInput label="Broker Name" placeholder="Enter broker name (optional)..."
           input={form.broker_name} setInput={v=>set('broker_name',v)}
           autoCapitalize="words" optional/>
-        <CustomTextInput label="broker_license_number" placeholder="enter_here (optional)"
+        <CustomTextInput label="Broker License Number" placeholder="License No. (optional)..."
           input={form.broker_license_no} setInput={v=>set('broker_license_no',v)} optional/>
       </View>
     </ScrollView>
@@ -234,7 +234,7 @@ export default function ContractBuilder({navigation, route}) {
           <MaterialCommunityIcons name="cash-multiple" size={20} color="#4CAF50"/>
           <Text style={[textStyles.text_Bold, {fontSize:scale(14), marginLeft:8}]}>Compensation</Text>
         </View>
-        <CustomTextInput label="monthly_salary_etb" placeholder="e.g. 3000"
+        <CustomTextInput label="Monthly Salary (ETB)" placeholder="e.g. 3500"
           input={form.salary} setInput={v=>set('salary',v)}
           keyboardType="numeric" error={errors.salary}/>
         {form.salary && +form.salary < law.min_salary && (
@@ -245,10 +245,10 @@ export default function ContractBuilder({navigation, route}) {
             </Text>
           </View>
         )}
-        <CustomDropDown label="payment_method" data={PAYMENT_METHODS}
+        <CustomDropDown label="Payment Method" data={PAYMENT_METHODS}
           currentSelected={form.payment_method} setSelected={v=>set('payment_method',v)}
           PlaceHolders="Select method" error={errors.payment_method}/>
-        <CustomDropDown label="payment_frequency" data={PAYMENT_FREQUENCIES}
+        <CustomDropDown label="Payment Frequency" data={PAYMENT_FREQUENCIES}
           currentSelected={form.payment_frequency} setSelected={v=>set('payment_frequency',v)}
           PlaceHolders="Select frequency" error={errors.payment_frequency}/>
       </View>
@@ -260,12 +260,12 @@ export default function ContractBuilder({navigation, route}) {
         </View>
         <View style={styles.rowHalf}>
           <View style={{flex:1}}>
-            <CustomTextInput label="hours_per_week" placeholder="48"
+            <CustomTextInput label="Hours Per Week" placeholder="48"
               input={form.hours_per_week} setInput={v=>set('hours_per_week',v)}
               keyboardType="numeric" error={errors.hours_per_week}/>
           </View>
           <View style={{flex:1}}>
-            <CustomTextInput label="rest_days_per_week" placeholder="1"
+            <CustomTextInput label="Rest Days Per Week" placeholder="1"
               input={form.rest_days} setInput={v=>set('rest_days',v)} keyboardType="numeric"/>
           </View>
         </View>
@@ -314,17 +314,17 @@ export default function ContractBuilder({navigation, route}) {
         </View>
         <View style={styles.rowHalf}>
           <View style={{flex:1}}>
-            <CustomTextInput label="annual_leave_days" placeholder="14"
+            <CustomTextInput label="Annual Leave Days" placeholder="14"
               input={form.annual_leave} setInput={v=>set('annual_leave',v)} keyboardType="numeric"/>
           </View>
           <View style={{flex:1}}>
-            <CustomTextInput label="sick_leave_days" placeholder="6"
+            <CustomTextInput label="Sick Leave Days" placeholder="6"
               input={form.sick_leave} setInput={v=>set('sick_leave',v)} keyboardType="numeric"/>
           </View>
         </View>
         <View style={styles.rowHalf}>
           <View style={{flex:1}}>
-            <CustomTextInput label="notice_period_days" placeholder="30"
+            <CustomTextInput label="Notice Period (Days)" placeholder="30"
               input={form.notice_period} setInput={v=>set('notice_period',v)} keyboardType="numeric"/>
           </View>
           <View style={{flex:1, justifyContent:'flex-end', paddingBottom:10}}>
@@ -396,11 +396,11 @@ export default function ContractBuilder({navigation, route}) {
 
         <View style={{marginTop:8}}>
           <Button theme="primary"
-            label={isLoading ? 'creating_contract...' : 'create_contract'}
+            label={isLoading ? 'Creating Contract...' : 'Create Contract'}
             onPress={handleSave} disabled={isLoading}/>
         </View>
         <View style={{marginTop:10}}>
-          <Button theme="secondary" label="edit_terms" onPress={() => setStep(1)}/>
+          <Button theme="secondary" label="Edit Terms" onPress={() => setStep(1)}/>
         </View>
         <View style={{height:30}}/>
       </ScrollView>
@@ -409,7 +409,7 @@ export default function ContractBuilder({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="new_contract"
+      <TransparentNav back backLabel="Back" title="New Contract"
         onPressBack={() => step === 0 ? navigation.goBack() : back()}/>
 
       {/* Step indicator */}
@@ -447,11 +447,11 @@ export default function ContractBuilder({navigation, route}) {
         <View style={styles.navRow}>
           {step > 0 && (
             <View style={{flex:1}}>
-              <Button theme="secondary" label="back" onPress={back}/>
+              <Button theme="secondary" label="Back" onPress={back}/>
             </View>
           )}
           <View style={{flex:1}}>
-            <Button theme="primary" label="next" onPress={next}/>
+            <Button theme="primary" label="Next" onPress={next}/>
           </View>
         </View>
       )}

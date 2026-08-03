@@ -1,6 +1,6 @@
 /**
  * LogIn Screen — phone + password + Continue with Google
- * Account API: POST /auth/login { phonenumber, password }
+ * Account API: POST /accounts/login { emailOrPhone, password }
  * Google:     GET /auth/google?prompt=select_account
  */
 import React, {useContext, useState} from 'react';

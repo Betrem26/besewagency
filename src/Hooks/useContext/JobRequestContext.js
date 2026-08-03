@@ -29,7 +29,7 @@ export const REQUEST_STATUS = {
 export const STATUS_META = {
   [REQUEST_STATUS.PENDING]:             {label:'Pending',             color:'#9E9E9E', bg:'#F5F5F5', icon:'clock-outline',             step:1},
   [REQUEST_STATUS.ASSIGNED]:            {label:'Assigned to Agency',  color:'#FF9800', bg:'#FFF3E0', icon:'briefcase-check-outline',   step:2},
-  [REQUEST_STATUS.PROPOSAL_SENT]:       {label:'Proposal Received',   color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',     step:3},
+  [REQUEST_STATUS.PROPOSAL_SENT]:       {label:'Proposal Sent',       color:'#3680E1', bg:'#E3F2FD', icon:'account-check-outline',     step:3},
   [REQUEST_STATUS.MATCH_ACCEPTED]:      {label:'Match Accepted',      color:'#9C27B0', bg:'#F3E5F5', icon:'handshake-outline',         step:4},
   [REQUEST_STATUS.INTERVIEW_SCHEDULED]: {label:'Interview Scheduled', color:'#00897B', bg:'#E0F2F1', icon:'calendar-check-outline',    step:5},
   [REQUEST_STATUS.CONTRACT_PENDING]:    {label:'Contract Pending',    color:'#E91E63', bg:'#FCE4EC', icon:'file-sign',                 step:6},
@@ -469,7 +469,11 @@ export const JobRequestProvider = ({children}) => {
         id_verified:          proposal.id_verified      || false,
         health_verified:      proposal.health_verified  || false,
         tb_tested:            proposal.tb_tested        || false,
-        languages:            proposal.languages        || 'Amharic',
+        languages:            Array.isArray(proposal.languages)
+                                ? proposal.languages
+                                : typeof proposal.languages === 'string'
+                                  ? proposal.languages.split(/[,|/]/).map(s => s.trim()).filter(Boolean)
+                                  : ['Amharic'],
         employer_rating:      proposal.employer_rating  || 0,
         proposed_salary:      proposal.proposed_salary  || '',
         proposed_salary_amount: proposal.proposed_salary_amount || proposal.salary || 0,

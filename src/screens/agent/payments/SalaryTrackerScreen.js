@@ -125,7 +125,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
 
   return (
     <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="salary_tracker" />
+      <TransparentNav back backLabel="Back" title="Salary Tracker" />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         {/* ── Stats overview ── */}
@@ -151,7 +151,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
               onPress={() => setActiveTab(t)}>
               <Text style={[textStyles.text_regular, {fontSize:scale(12), textTransform:'capitalize',
                 color: activeTab===t ? color.primary : color.textGray}]}>
-                {t}
+                {t === 'record' ? 'Record Payment' : t === 'history' ? 'Payment History' : 'Reports & Analytics'}
               </Text>
             </TouchableOpacity>
           ))}
@@ -195,7 +195,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
               <View style={{flexDirection:'row', gap:10}}>
                 <View style={{flex:2}}>
                   <CustomDropDown
-                    label="month"
+                    label="Month"
                     data={MONTHS.map((m,i) => ({id:i+1, name:m}))}
                     currentSelected={salaryForm.month ? {id:1, name:salaryForm.month} : null}
                     setSelected={v => setF('month', v.name)}
@@ -204,7 +204,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
                 </View>
                 <View style={{flex:1}}>
                   <CustomTextInput
-                    label="year"
+                    label="Year"
                     placeholder="2025"
                     input={salaryForm.year}
                     setInput={v => setF('year', v)}
@@ -218,7 +218,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
             <View style={styles.card}>
               <SectionLabel icon="cash-multiple" color="#4CAF50" label="Salary Details" />
               <CustomTextInput
-                label="gross_salary_etb"
+                label="Gross Salary (ETB)"
                 placeholder="Minimum 2,000 ETB"
                 input={salaryForm.gross_salary}
                 setInput={v => setF('gross_salary', v)}
@@ -226,7 +226,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
                 error={errors.gross_salary}
               />
               <CustomTextInput
-                label="bonus_etb"
+                label="Bonus / Allowance (ETB)"
                 placeholder="0"
                 input={salaryForm.bonus}
                 setInput={v => setF('bonus', v)}
@@ -266,7 +266,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
             <View style={styles.card}>
               <SectionLabel icon="minus-circle-outline" color={color.red} label="Deductions (Optional)" />
               <CustomDropDown
-                label="deduction_type"
+                label="Deduction Type"
                 data={DEDUCTION_TYPES}
                 currentSelected={salaryForm.deduction_type}
                 setSelected={v => setF('deduction_type', v)}
@@ -275,14 +275,14 @@ export default function SalaryTrackerScreen({navigation, route}) {
               {salaryForm.deduction_type && (
                 <>
                   <CustomTextInput
-                    label="deduction_amount_etb"
+                    label="Deduction Amount (ETB)"
                     placeholder="0"
                     input={salaryForm.deduction_amt}
                     setInput={v => setF('deduction_amt', v)}
                     keyboardType="numeric"
                   />
                   <CustomTextInput
-                    label="deduction_note"
+                    label="Deduction Reason / Note"
                     placeholder="Reason for deduction"
                     input={salaryForm.deduction_note}
                     setInput={v => setF('deduction_note', v)}
@@ -296,7 +296,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
             <View style={styles.card}>
               <SectionLabel icon="contactless-payment" color="#3680E1" label="Payment Method" />
               <CustomDropDown
-                label="payment_method"
+                label="Payment Method"
                 data={PAYMENT_METHODS}
                 currentSelected={salaryForm.payment_method}
                 setSelected={v => setF('payment_method', v)}
@@ -304,15 +304,15 @@ export default function SalaryTrackerScreen({navigation, route}) {
                 error={errors.payment_method}
               />
               <CustomTextInput
-                label="payment_date"
+                label="Payment Date"
                 placeholder="DD/MM/YYYY"
                 input={salaryForm.payment_date}
                 setInput={v => setF('payment_date', v)}
                 keyboardType="numbers-and-punctuation"
               />
               <CustomTextInput
-                label="notes"
-                placeholder="Any additional notes"
+                label="Additional Notes"
+                placeholder="Any additional notes..."
                 input={salaryForm.notes}
                 setInput={v => setF('notes', v)}
                 optional
@@ -321,7 +321,7 @@ export default function SalaryTrackerScreen({navigation, route}) {
 
             <Button
               theme="primary"
-              label={isLoading ? 'saving...' : 'record_payment'}
+              label={isLoading ? 'Saving...' : 'Record Payment'}
               onPress={handleRecord}
               disabled={isLoading}
             />

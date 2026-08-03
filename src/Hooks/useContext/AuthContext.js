@@ -323,17 +323,16 @@ export const AuthProvider = ({children}) => {
   const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/auth/login';
+      const url = REACT_NATIVE_AUTH_LOGIN || 'https://account.besewonline.com/accounts/login';
       const trimmed = String(identifier || '').trim();
       const forcePhone = options.forcePhone === true;
       const isPhone =
         forcePhone ||
         trimmed.startsWith('+') ||
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
-      const loginIdentifier = isPhone ? trimmed : trimmed.toLowerCase();
-      const body = isPhone
-        ? {phonenumber: normalizePhone(trimmed), password}
-        : {email: loginIdentifier, password};
+      const loginIdentifier = isPhone ? normalizePhone(trimmed) : trimmed.toLowerCase();
+      // New API uses "emailOrPhone" as the single identifier field
+      const body = {emailOrPhone: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
@@ -354,30 +353,29 @@ export const AuthProvider = ({children}) => {
       const statusResult = await getAccountStatus(accessToken);
       const accountInfo = statusResult?.success ? statusResult.data || {} : {};
 
-      // A login-screen choice or an explicit server app role is more reliable
-      // than the previous account's AsyncStorage appRole.
-      // NOTE: userObject.role can be 'broker' (account-service distinct role) — use it directly.
-      const explicitServerRole = [
-        userObject.app_role, userObject.appRole,
-        accountInfo.app_role, accountInfo.appRole,
-        userObject.role,     // account-service 'broker' role is reliable
-        accountInfo.role,
-      ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
+      // New API spec: use data.user.app_role directly — it's the authoritative routing field.
+      // Fallback chain: app_role → role → storedAppRole (for old devices)
+      // 'broker' from account-service is always trusted (distinct role, not ambiguous 'user').
       const storedAppRole = await AsyncStorage.getItem('appRole');
 
-      // Server role takes priority if it's an explicit non-user role.
-      // 'user' is ambiguous (both broker and household use it on account-service)
-      // so for 'user' we fall back to storedAppRole.
-      // For 'broker' / 'agency' the server is authoritative.
+      const explicitServerRole = [
+        userObject.app_role,   // primary — new API spec field
+        userObject.appRole,
+        accountInfo.app_role,
+        accountInfo.appRole,
+        userObject.role,       // account-service 'broker' role is reliable
+        accountInfo.role,
+      ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
+
       const serverRoleIsTrusted =
-        explicitServerRole && ['broker', 'agency', 'agent'].includes(
+        explicitServerRole && ['broker', 'agency', 'agent', 'broker'].includes(
           String(explicitServerRole).toLowerCase(),
         );
 
       let appRole = serverRoleIsTrusted
-        ? getRoleFromAccountType(explicitServerRole)          // server is authoritative
-        : getRoleFromAccountType(storedAppRole) ||            // stored signup choice
-          getRoleFromAccountType(explicitServerRole);         // fallback
+        ? getRoleFromAccountType(explicitServerRole)          // server app_role is authoritative
+        : getRoleFromAccountType(storedAppRole) ||            // stored signup choice fallback
+          getRoleFromAccountType(explicitServerRole);         // last resort
 
       // Clear storedAppRole after use — prevents leaking between accounts on same device
       await AsyncStorage.removeItem('appRole').catch(() => {});
@@ -394,7 +392,7 @@ export const AuthProvider = ({children}) => {
       const accountPhone =
         userObject.phonenumber ||
         userObject.phone_number ||
-        (isPhone ? body.phonenumber : null) ||
+        (isPhone ? loginIdentifier : null) ||
         null;
 
       const loginResult = await login({
@@ -492,7 +490,7 @@ export const AuthProvider = ({children}) => {
   }) => {
     setIsloading(true);
     try {
-      const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/auth/register';
+      const url = REACT_NATIVE_AUTH_REGISTER || 'https://account.besewonline.com/accounts/createJSON';
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
@@ -531,7 +529,7 @@ export const AuthProvider = ({children}) => {
   // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
-      const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/account/otp/send';
+      const url = REACT_NATIVE_OTP_SEND || 'https://account.besewonline.com/accounts/send-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -547,7 +545,7 @@ export const AuthProvider = ({children}) => {
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
-      const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/account/otp/verify';
+      const url = REACT_NATIVE_OTP_VERIFY || 'https://account.besewonline.com/accounts/verify-otp';
       const phonenumber = normalizePhone(phoneNumber);
       const res = await fetch(url, {
         method: 'POST',
@@ -564,7 +562,7 @@ export const AuthProvider = ({children}) => {
   const resendOTP = async (phoneNumber) => {
     try {
       const phonenumber = normalizePhone(phoneNumber);
-      const res = await fetch('https://account.besewonline.com/account/otp/resend', {
+      const res = await fetch('https://account.besewonline.com/accounts/resend-otp', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({phonenumber}),

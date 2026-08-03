@@ -197,7 +197,11 @@ export const candidateMatchesJobType = (candidate, jobType) => {
   if (!want) return true;
   const types = candidate?.job_types || [];
   if (!types.length) return true; // show all if roster has no tags
-  return types.includes(want);
+  const wantLower = want.toLowerCase();
+  return types.some(t => {
+    const tLower = (t || '').toLowerCase();
+    return tLower.includes(wantLower) || wantLower.includes(tLower);
+  });
 };
 
 export const agencyIdOf = userInfo =>

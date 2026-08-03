@@ -115,7 +115,7 @@ export default function BrokerProfile({navigation}) {
                   color: isActive ? color.green : '#F44336',
                   fontSize: scale(11), fontFamily: 'Kanit-Regular', marginLeft: 4,
                 }]}>
-                  {isActive ? 'Licensed Domestic Worker Broker' : `Account ${status}`}
+                  {isActive ? 'Verified Broker' : `Account ${status}`}
                 </Text>
               </View>
             </>
