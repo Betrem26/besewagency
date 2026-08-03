@@ -839,6 +839,42 @@ const setwellcomeShown = async (val) => {
   };
   // logout()
 
+  /**
+   * POST /accounts/refresh-token { refresh_token }
+   * Exchanges a valid refresh token for a new access token.
+   * Updates AsyncStorage and context state on success.
+   * Returns { success, access_token } or { success: false, message }.
+   */
+  const refreshAccessToken = async () => {
+    try {
+      const storedRefresh = await AsyncStorage.getItem('refreshToken');
+      if (!storedRefresh) return {success: false, message: 'No refresh token stored'};
+
+      const url = REACT_NATIVE_AUTH_REFRESH || 'https://account.besewonline.com/accounts/refresh-token';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({refresh_token: storedRefresh}),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        return {success: false, message: data.message || 'Token refresh failed'};
+      }
+
+      const newToken = data.access_token || data.token || data.accessToken;
+      if (newToken) {
+        await AsyncStorage.setItem('userToken', newToken);
+        setUserToken(newToken);
+      }
+      if (data.refresh_token) {
+        await AsyncStorage.setItem('refreshToken', data.refresh_token);
+      }
+      return {success: true, access_token: newToken};
+    } catch {
+      return {success: false, message: 'Network error during token refresh'};
+    }
+  };
 
   const isLoggedIn = async () => {
     try {
