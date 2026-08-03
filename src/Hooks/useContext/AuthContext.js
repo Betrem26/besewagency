@@ -397,9 +397,7 @@ export const AuthProvider = ({children}) => {
   const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
-      const url = (REACT_NATIVE_AUTH_LOGIN && !REACT_NATIVE_AUTH_LOGIN.includes('/auth/login'))
-        ? REACT_NATIVE_AUTH_LOGIN
-        : 'https://account.besewonline.com/accounts/login';
+      const url = 'https://account.besewonline.com/auth/login';
       const trimmed = String(identifier || '').trim();
       const forcePhone = options.forcePhone === true;
       const isPhone =
@@ -408,8 +406,8 @@ export const AuthProvider = ({children}) => {
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
       const loginIdentifier = isPhone ? trimmed : trimmed.toLowerCase();
       const body = isPhone
-        ? {emailOrPhone: normalizePhone(trimmed), password}
-        : {emailOrPhone: loginIdentifier, password};
+        ? {phonenumber: normalizePhone(trimmed), password}
+        : {email: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
@@ -471,9 +469,7 @@ export const AuthProvider = ({children}) => {
         userObject.phonenumber ||
         userObject.phone_number ||
         (isPhone ? normalizePhone(trimmed) : null) ||
-        null;
-
-      const loginResult = await login({
+        null;      const loginResult = await login({
         ...userObject,
         ...accountInfo,
         access_token: accessToken,
@@ -568,12 +564,15 @@ export const AuthProvider = ({children}) => {
   }) => {
     setIsloading(true);
     try {
-      // Use env var if set, otherwise fall back to the confirmed correct endpoint.
-      // NOTE: REACT_NATIVE_AUTH_REGISTER is baked at bundle time by react-native-dotenv.
-      // If the bundle is stale, the fallback string below is used.
-      const url = (REACT_NATIVE_AUTH_REGISTER && !REACT_NATIVE_AUTH_REGISTER.includes('/auth/register'))
-        ? REACT_NATIVE_AUTH_REGISTER
-        : 'https://account.besewonline.com/accounts/create';
+      // Always use the real endpoints from the live API docs (account.besewonline.com/api-docs):
+      //   POST /accounts       ← register (NOT /accounts/create)
+      //   POST /auth/login     ← login
+      //   POST /account/otp/send    ← send OTP (singular 'account')
+      //   POST /account/otp/verify  ← verify OTP
+      //   POST /account/otp/resend  ← resend OTP
+      //   POST /auth/refresh-token  ← refresh
+      const url = 'https://account.besewonline.com/accounts';
+
       const payload = {
         profile_name: String(profile_name || '').trim(),
         password,
@@ -583,17 +582,28 @@ export const AuthProvider = ({children}) => {
         ...(email ? {email: String(email).trim().toLowerCase()} : {}),
       };
 
+      console.log('[registerWithAPI] POST', url, 'role:', payload.role, 'phone:', payload.phonenumber);
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify(payload),
       });
       const data = await response.json();
+      console.log('[registerWithAPI] response', response.status, JSON.stringify(data).slice(0, 200));
       setIsloading(false);
       if (!response.ok) {
+        // 409 = phone already registered — guide user to login instead
+        if (response.status === 409) {
+          return {
+            success: false,
+            message: 'This phone number is already registered. Please sign in instead.',
+            data,
+          };
+        }
         return {
           success: false,
-          message: data.message || data.msg || data.error || 'Registration failed',
+          message: data.message || data.msg || data.error || `Registration failed (HTTP ${response.status})`,
           data,
         };
       }
@@ -603,19 +613,19 @@ export const AuthProvider = ({children}) => {
         JSON.stringify({...payload, ...data, appRole}),
       );
       return {success: true, data};
-    } catch {
+    } catch (err) {
+      console.log('[registerWithAPI] network error:', err);
       setIsloading(false);
-      return {success: false, message: 'Network error'};
+      return {success: false, message: 'Network error — check your connection and try again'};
     }
   };
 
   // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
-      const url = (REACT_NATIVE_OTP_SEND && !REACT_NATIVE_OTP_SEND.includes('/account/otp'))
-        ? REACT_NATIVE_OTP_SEND
-        : 'https://account.besewonline.com/accounts/send-otp';
+      const url = 'https://account.besewonline.com/account/otp/send';
       const phonenumber = normalizePhone(phoneNumber);
+      console.log('[sendOTP] POST', url, phonenumber);
       const res = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
@@ -630,10 +640,9 @@ export const AuthProvider = ({children}) => {
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
-      const url = (REACT_NATIVE_OTP_VERIFY && !REACT_NATIVE_OTP_VERIFY.includes('/account/otp'))
-        ? REACT_NATIVE_OTP_VERIFY
-        : 'https://account.besewonline.com/accounts/verify-otp';
+      const url = 'https://account.besewonline.com/account/otp/verify';
       const phonenumber = normalizePhone(phoneNumber);
+      console.log('[verifyOTP] POST', url, phonenumber);
       const res = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
@@ -649,7 +658,7 @@ export const AuthProvider = ({children}) => {
   const resendOTP = async (phoneNumber) => {
     try {
       const phonenumber = normalizePhone(phoneNumber);
-      const res = await fetch('https://account.besewonline.com/accounts/send-otp', {
+      const res = await fetch('https://account.besewonline.com/account/otp/resend', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({phonenumber}),
@@ -861,9 +870,7 @@ const setwellcomeShown = async (val) => {
       const storedRefresh = await AsyncStorage.getItem('refreshToken');
       if (!storedRefresh) return {success: false, message: 'No refresh token stored'};
 
-      const url = (REACT_NATIVE_AUTH_REFRESH && !REACT_NATIVE_AUTH_REFRESH.includes('/auth/refresh'))
-        ? REACT_NATIVE_AUTH_REFRESH
-        : 'https://account.besewonline.com/accounts/refresh-token';
+      const url = 'https://account.besewonline.com/auth/refresh-token';
       const res = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
