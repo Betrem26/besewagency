@@ -353,19 +353,44 @@ export const AuthProvider = ({children}) => {
       }
     } catch (_) {}
 
+    // Load previously saved userInfo — broker may have edited region/subcity/woreda/license
+    // We must NOT lose those fields on re-login since server doesn't return them
+    let savedUserInfo = {};
+    try {
+      const raw = await AsyncStorage.getItem('userInfo');
+      if (raw) savedUserInfo = JSON.parse(raw);
+    } catch (_) {}
+
     const normalizedUserInfo = {
+      // 1. Start with previously saved data (keeps region, subcity, woreda, license etc.)
+      ...savedUserInfo,
+      // 2. Overwrite with fresh server data (keeps auth fields current)
       ...data,
+      // 3. Force correct role and account type
       appRole: role,
       app_role: role,
       account_type: role === 'broker' ? 2 : role === 'household' ? 4 : 1,
-      phonenumber: data.phonenumber || data.phone_number || null,
-      phone_number: data.phone_number || data.phonenumber || null,
-      ...(accountId      ? {account_id: accountId}        : {}),
-      ...(resolvedPartyId ? {party_id: resolvedPartyId}   : {}),
-      ...(pendingRegion  ? {region:  pendingRegion}        : {}),
-      ...(pendingSubcity ? {subcity: pendingSubcity}       : {}),
-      ...(pendingWoreda  ? {woreda:  pendingWoreda}        : {}),
+      // 4. Normalize phone — prefer server value, fall back to saved
+      phonenumber:  data.phonenumber  || data.phone_number  || savedUserInfo.phonenumber  || null,
+      phone_number: data.phone_number || data.phonenumber   || savedUserInfo.phone_number || null,
+      // 5. IDs
+      ...(accountId       ? {account_id: accountId}      : {}),
+      ...(resolvedPartyId ? {party_id: resolvedPartyId}  : {}),
+      // 6. Location — only overwrite if we have new data (pending signup or server returned it)
+      region:  data.region  || pendingRegion  || savedUserInfo.region  || null,
+      subcity: data.subcity || pendingSubcity || savedUserInfo.subcity || null,
+      woreda:  data.woreda  || pendingWoreda  || savedUserInfo.woreda  || null,
+      // 7. Broker fields — always keep saved values if server didn't return them
+      license_number:  data.license_number  || savedUserInfo.license_number  || savedUserInfo.liscence_number || null,
+      liscence_number: data.liscence_number || savedUserInfo.liscence_number || savedUserInfo.license_number  || null,
+      commission_rate: data.commission_rate || savedUserInfo.commission_rate || 10,
+      tin_number:      data.tin_number      || savedUserInfo.tin_number      || null,
     };
+
+    // Remove null values to keep storage clean
+    Object.keys(normalizedUserInfo).forEach(k => {
+      if (normalizedUserInfo[k] === null) delete normalizedUserInfo[k];
+    });
 
     setUserInfo(normalizedUserInfo);
     await AsyncStorage.setItem('userInfo', JSON.stringify(normalizedUserInfo));

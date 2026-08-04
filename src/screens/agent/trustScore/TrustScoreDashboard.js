@@ -12,6 +12,7 @@ import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustSc
 import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
+import {getUnifiedTrustScore, getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
 
 // ── Expiry check ─────────────────────────────────────────────────────────────
 const getExpiryStatus = (dateStr) => {
@@ -35,9 +36,11 @@ export default function TrustScoreDashboard({navigation, route}) {
     if (candidateId) loadScoreData(candidateId);
   }, [candidateId]);
 
-  const {total, breakdown} = getScore(candidateId || 'demo');
-  const tier      = getTrustTier(total);
   const scoreData = getScoreData(candidateId || 'demo');
+  const unifiedScore = getUnifiedTrustScore({trust_score: getScore(candidateId || 'demo').total}, scoreData);
+  const {breakdown} = getScore(candidateId || 'demo');
+  const total = unifiedScore;
+  const tier = getUnifiedTrustTier(total);
 
   // Check expiry on documents
   const idExpiry     = getExpiryStatus(scoreData.id_expiry_date);
@@ -138,7 +141,7 @@ export default function TrustScoreDashboard({navigation, route}) {
 
         {/* Hero */}
         <View style={[s.hero, {borderColor: tier.color}]}>
-          <TrustScoreBadge score={total} size="lg"/>
+          <TrustScoreBadge score={unifiedScore} size="lg"/>
           <View style={{flex:1, marginLeft:14}}>
             <Text style={s.heroName}>{candidateName || 'Worker'}</Text>
             <View style={[s.tierChip, {backgroundColor:tier.bg, borderColor:tier.color}]}>

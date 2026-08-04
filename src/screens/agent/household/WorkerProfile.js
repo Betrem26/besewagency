@@ -26,6 +26,7 @@ import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustSc
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import {getAssignmentsByWorker, updateWorkerAvailability, updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
 import {getProposalCoverageItems} from './proposalCoverage';
+import {getUnifiedTrustScore, getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
 
 const TIER_COLORS = {Gold: '#FFD700', Silver: '#A8A9AD', Bronze: '#CD7F32', Probation: '#F44336'};
 const TIER_BG     = {Gold: '#FFF9E6', Silver: '#F5F5F5', Bronze: '#FBF0E6', Probation: '#FFEBEE'};
@@ -39,17 +40,19 @@ export default function WorkerProfile({navigation, route}) {
   const [assignments, setAssignments] = useState([]);
   const [loadingAssign, setLoadingAssign] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [scoreLoaded, setScoreLoaded] = useState(false);
 
   const workerPartyId   = worker.party_id || worker._id;
   const workerName      = worker.full_name || worker.name || 'Worker';
-  const tier            = (worker.trust_tier || 'probation');
-  const tierLabel       = tier.charAt(0).toUpperCase() + tier.slice(1);
-  const tierColor       = TIER_COLORS[tierLabel] || color.outline;
-  const tierBg          = TIER_BG[tierLabel]    || '#F5F5F5';
+  const scoreData = getScoreData(workerPartyId || 'unknown');
+  const unifiedScore = getUnifiedTrustScore(worker, scoreData);
+  const unifiedTier = getUnifiedTrustTier(unifiedScore);
+  const tierLabel = unifiedTier.label;
+  const tierColor = unifiedTier.color;
+  const tierBg = unifiedTier.bg;
 
   const scoreResult = getScore(workerPartyId || 'unknown');
   const {total, breakdown} = scoreResult;
-  const scoreData = getScoreData(workerPartyId || 'unknown');
 
   const load = useCallback(async () => {
     if (!workerPartyId) return;
@@ -75,6 +78,7 @@ export default function WorkerProfile({navigation, route}) {
 
     // Step 3: Save merged data back into context (triggers re-render with correct score)
     updateScoreData(workerPartyId, merged);
+    setScoreLoaded(true);
 
     setLoadingAssign(true);
     try {
@@ -140,19 +144,10 @@ export default function WorkerProfile({navigation, route}) {
   const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
   const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
 
-  // Primary Actions — clean & non-redundant
+  // Primary Actions — keep only broker-relevant actions
   const ACTIONS = [
-    {label: 'Trust Score',  icon: 'shield-star-outline',          color: '#FF9800', bg: '#FFF3E0',
-     onPress: () => navigation.navigate('trust-score', {candidateId: workerPartyId, candidateName: workerName})},
-    {label: 'Edit Info',    icon: 'pencil-outline',               color: '#3680E1', bg: '#E3F2FD',
-     onPress: () => navigation.navigate('edit-worker', {worker})},
-    {label: 'Assign',       icon: 'home-search-outline',          color: '#3680E1', bg: '#E3F2FD',
-     onPress: () => navigation.navigate('broker-requests')},
     {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
      onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
-    // Rate Worker: only visible to household users
-    ...(userInfo?.appRole === 'household' ? [{label: 'Rate Worker',  icon: 'star-circle-outline',          color: '#4CAF50', bg: '#E8F5E9',
-      onPress: () => navigation.navigate('worker-rating', {candidateId: workerPartyId, candidateName: workerName})}] : []),
     {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
      onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
   ];
@@ -181,7 +176,7 @@ export default function WorkerProfile({navigation, route}) {
 
         {/* ── Hero card ── */}
         <View style={s.heroCard}>
-          <TrustScoreBadge score={worker.trust_score ?? total ?? 0} size="lg" />
+          <TrustScoreBadge score={unifiedScore} size="lg" />
           <View style={{flex: 1, marginLeft: 14}}>
             <Text style={s.heroName}>{workerName}</Text>
             <Text style={s.heroSub}>📍 {worker.preferred_location || worker.region || 'Location not set'}</Text>

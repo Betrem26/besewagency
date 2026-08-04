@@ -10,9 +10,6 @@ export function getProposalCoverageItems({worker = {}, scoreData = {}, assignmen
   const trainingDone = Boolean(
     scoreData?.training_completed || (scoreData?.completed_courses || []).length > 0
   );
-  const contractDone = Boolean(
-    worker?.contract_status || worker?.contract_signed || worker?.active_contract_id || worker?.current_contract_id || completedAssignments > 0
-  );
   const feedbackDone = Boolean(
     worker?.average_rating || scoreData?.avg_rating || completedAssignments > 0
   );
@@ -43,28 +40,12 @@ export function getProposalCoverageItems({worker = {}, scoreData = {}, assignmen
       color: '#FF7043',
     },
     {
-      key: 'contract',
-      label: 'Contract & Pay',
-      description: 'Employment terms and salary tracking',
-      done: contractDone,
-      icon: 'file-document-outline',
-      color: '#4CAF50',
-    },
-    {
       key: 'feedback',
       label: 'Feedback',
-      description: 'Monthly ratings and trust updates',
+      description: 'Ratings and placement history',
       done: feedbackDone,
       icon: 'star-circle-outline',
       color: '#FF9800',
-    },
-    {
-      key: 'support',
-      label: 'Support',
-      description: 'Dispute handling and issue resolution',
-      done: true,
-      icon: 'alert-circle-outline',
-      color: '#F44336',
     },
   ];
 }

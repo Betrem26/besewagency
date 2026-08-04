@@ -9,6 +9,7 @@ import BrokerProfile         from '../../../../screens/broker/BrokerProfile';
 // Domestic worker management (broker side)
 import MyWorkers              from '../../../../screens/agent/household/MyWorkers';
 import AssignWorker           from '../../../../screens/agent/household/AssignWorker';
+import ProposalReview         from '../../../../screens/agent/household/ProposalReview';
 import RegisterDomesticWorker from '../../../../screens/agent/household/RegisterDomesticWorker';
 import WorkerProfile         from '../../../../screens/agent/household/WorkerProfile';
 import EditWorkerScreen      from '../../../../screens/agent/household/EditWorkerScreen';
@@ -59,6 +60,7 @@ export default function BrokerHomeStack() {
       <Stack.Screen name="worker-profile"             component={WorkerProfile}/>
       <Stack.Screen name="edit-worker"               component={EditWorkerScreen}/>
       <Stack.Screen name="assign-worker"              component={AssignWorker}/>
+      <Stack.Screen name="proposal-review"            component={ProposalReview}/>
       <Stack.Screen name="register-domestic-worker"   component={RegisterDomesticWorker}/>
 
       {/* ΓöÇΓöÇ Worker verification & trust ΓöÇΓöÇ */}

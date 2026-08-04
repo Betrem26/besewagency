@@ -30,6 +30,93 @@ describe('JobRequestContext proposal handoff', () => {
     jest.clearAllMocks();
   });
 
+  it('preserves broker proposal state when broker request feed refreshes', async () => {
+    let ctx;
+
+    const Consumer = () => {
+      ctx = useContext(JobRequestContext);
+      return null;
+    };
+
+    await act(async () => {
+      TestRenderer.create(
+        <JobRequestProvider>
+          <Consumer />
+        </JobRequestProvider>,
+      );
+    });
+
+    let createdRequest;
+    await act(async () => {
+      createdRequest = await ctx.postJobRequest('household-1', {
+        job_type: 'Housemaid / General Help',
+        arrangement: 'Full-time',
+        salary_range: '3000-4000 ETB',
+        region: 'Bole',
+        experience_level: '2-3 years experience',
+      });
+    });
+
+    await act(async () => {
+      await ctx.claimRequest(createdRequest.id, 'broker-1', 'Broker One');
+    });
+
+    await act(async () => {
+      await ctx.sendProposal(createdRequest.id, {
+        reference_code: 'CAND-001',
+        experience_summary: '3 years housekeeping',
+        trust_score: 84,
+        trust_tier: 'Gold',
+        id_verified: true,
+        health_verified: true,
+        tb_tested: true,
+        languages: ['Amharic', 'English'],
+        proposed_salary: '3500 ETB/month',
+        proposed_salary_amount: 3500,
+        proposed_start_date: 'Within 7 days',
+        agent_note: 'Strong fit',
+        worker_party_id: 'worker-001',
+        household_party_id: 'household-1',
+        broker_party_id: 'broker-1',
+        broker_company_id: 'broker-1',
+        household_company_id: 'household-1',
+      });
+    });
+
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([
+          {
+            _id: createdRequest.id,
+            household_id: 'household-1',
+            household_name: 'My Home',
+            job_type: 'Housemaid / General Help',
+            arrangement: 'Full-time',
+            offered_salary: 3500,
+            currency: 'ETB',
+            location_summary: 'Bole',
+            experience_level: '2-3 years experience',
+            status: 'pending',
+            agency_id: 'broker-1',
+            agency_name: 'Broker One',
+          },
+        ]),
+      }),
+    );
+
+    await act(async () => {
+      await ctx.fetchBrokerRequests({location: 'Bole'});
+    });
+
+    const refreshed = ctx.availableRequests.find(r => r.id === createdRequest.id);
+    expect(refreshed).toBeTruthy();
+    expect(refreshed.status).toBe(REQUEST_STATUS.PROPOSAL_SENT);
+    expect(refreshed.proposal?.reference_code).toBe('CAND-001');
+    expect(refreshed.proposals?.[0]?.reference_code).toBe('CAND-001');
+  });
+
   it(
     'moves a request through the full broker-mediated pipeline',
     async () => {

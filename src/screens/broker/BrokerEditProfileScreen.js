@@ -138,7 +138,7 @@ export default function BrokerEditProfileScreen({navigation}) {
           license_number:  form.license_number.trim() || undefined,
         }).then(result => {
           if (result?.party_id) {
-            const updated = {...(mergedInfo || {}), party_id: result.party_id};
+            const updated = {...(userInfo || {}), party_id: result.party_id};
             setUserInfo(updated);
             AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
           }
