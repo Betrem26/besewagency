@@ -33,7 +33,7 @@ const ROLES = [
     id: 2,
     key: 'broker',
     label: 'Broker',
-    sub: 'Licensed domestic worker broker',
+    sub: 'Verified domestic placement broker',
     icon: 'handshake-outline',
     color: '#9C27B0',
     appRole: 'broker',

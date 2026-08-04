@@ -15,54 +15,33 @@ import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 const TABS = ['id_verification', 'health_verification'];
 
 export default function WorkerVerification({navigation, route}) {
-  const {candidateId, candidateName} = route?.params || {};
+  const {candidateId, candidateName, initialTab, hideTabs} = route?.params || {};
   const {getScore, loadScoreData} = useContext(TrustScoreContext);
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState(
+    typeof initialTab === 'number'
+      ? initialTab
+      : initialTab === 'health'
+      ? 1
+      : 0
+  );
 
   useEffect(() => {
     if (candidateId) loadScoreData(candidateId);
   }, [candidateId]);
 
   const {total} = getScore(candidateId || 'demo');
+  const titleText = activeTab === 0 ? 'Identity Verification' : 'Health & Safety Verification';
 
   return (
     <View style={styles.container}>
       <TransparentNav
         back
         backLabel="back"
-        title="worker_verification"
+        title={titleText}
         rightBtns={
           <TrustScoreBadge score={total} size="sm" />
         }
       />
-
-      {/* Tab bar */}
-      <View style={styles.tabBar}>
-        {TABS.map((tab, i) => (
-          <TouchableOpacity
-            key={i}
-            style={[styles.tab, activeTab === i && styles.tabActive]}
-            onPress={() => setActiveTab(i)}>
-            <MaterialCommunityIcons
-              name={i === 0 ? 'card-account-details-outline' : 'heart-pulse'}
-              size={18}
-              color={activeTab === i ? color.primary : color.textGray}
-            />
-            <Text
-              style={[
-                textStyles.text_regular,
-                {
-                  fontSize: scale(11),
-                  marginLeft: 4,
-                  color: activeTab === i ? color.primary : color.textGray,
-                  textTransform: 'capitalize',
-                },
-              ]}>
-              {tab.replace(/_/g, ' ')}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
 
       {/* Content */}
       {activeTab === 0 ? (

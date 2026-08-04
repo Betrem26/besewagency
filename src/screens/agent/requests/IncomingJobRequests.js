@@ -28,6 +28,8 @@ import {
   REQUEST_STATUS,
 } from '../../../Hooks/useContext/JobRequestContext';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
+import {rankCandidates} from '../../../services/MatchingService';
+import {getUnifiedTrustScore} from '../../../utils/trustScoreCalculator';
 import {PartyContext} from '../../../Hooks/useContext/PartyContext';
 import {
   agencyIdOf,
@@ -252,9 +254,7 @@ export default function IncomingJobRequests({navigation}) {
   };
 
   if (view === 'match' && selectedRequest) {
-    const matchedCandidates = candidates.filter(c =>
-      candidateMatchesJobType(c, selectedRequest.job_type),
-    );
+    const displayCandidates = rankCandidates(candidates, selectedRequest);
 
     return (
       <View style={{flex: 1, backgroundColor: color.white}}>
@@ -262,6 +262,7 @@ export default function IncomingJobRequests({navigation}) {
           back
           backLabel="requests"
           title={`Match: ${selectedRequest.job_type}`}
+          onBack={() => setView('list')}
         />
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.requestSummary}>
@@ -308,7 +309,7 @@ export default function IncomingJobRequests({navigation}) {
               textStyles.text_Bold,
               {fontSize: scale(14), marginBottom: 10},
             ]}>
-            Select a Verified Candidate
+            Ranked Candidate Matches ({displayCandidates.length})
           </Text>
           <View style={styles.privacyNote}>
             <MaterialCommunityIcons
@@ -333,26 +334,32 @@ export default function IncomingJobRequests({navigation}) {
 
           {candidatesLoading ? (
             <ActivityIndicator color={color.primary} style={{marginVertical: 20}} />
-          ) : matchedCandidates.length === 0 ? (
+          ) : candidates.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text
                 style={[
                   textStyles.text_regular_gray,
                   {textAlign: 'center', fontSize: scale(13)},
                 ]}>
-                {candidates.length === 0
-                  ? 'No candidates in your roster. Register one first.'
-                  : 'No verified candidates match this job type yet.'}
+                No candidates in your roster. Register one first.
               </Text>
             </View>
           ) : (
-            matchedCandidates.map(c => {
-              const isSelected =
-                selectedCandidate?.candidate_party_id === c.candidate_party_id;
+            displayCandidates.map(c => {
+              const matchScore = c.matchScore || 0;
+              const details = c.matchDetails || {};
+              const isTopMatch = details.isTopMatch;
+              const candId = c.candidate_party_id || c.party_id || c._id || c.id;
+              const selId = selectedCandidate ? (selectedCandidate.candidate_party_id || selectedCandidate.party_id || selectedCandidate._id || selectedCandidate.id) : null;
+              const isSelected = !!selId && selId === candId;
+              const computedScore = getUnifiedTrustScore(c);
               const tc = TIER_COLORS[c.trust_tier] || color.outline;
+              const badgeBg = isTopMatch ? '#E8F5E9' : matchScore >= 60 ? '#FFF3E0' : '#F5F5F5';
+              const badgeColor = isTopMatch ? '#2E7D32' : matchScore >= 60 ? '#E65100' : color.textGray;
+
               return (
                 <TouchableOpacity
-                  key={c.candidate_party_id}
+                  key={candId}
                   style={[
                     styles.candidateCard,
                     isSelected && {
@@ -361,6 +368,15 @@ export default function IncomingJobRequests({navigation}) {
                     },
                   ]}
                   onPress={() => setCandidate(c)}>
+                  {/* Match Score Badge */}
+                  <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6}}>
+                    <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: badgeBg, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6}}>
+                      <AntDesign name={isTopMatch ? "star" : "checkcircleo"} size={12} color={badgeColor} />
+                      <Text style={{fontSize: scale(11), color: badgeColor, fontFamily: 'Nunito-Bold', marginLeft: 4}}>
+                        {matchScore}% Match {isTopMatch ? '★ Recommended Match' : ''}
+                      </Text>
+                    </View>
+                  </View>
                   <View style={styles.candTop}>
                     <View
                       style={[
@@ -404,7 +420,7 @@ export default function IncomingJobRequests({navigation}) {
                             textStyles.text_Bold,
                             {fontSize: scale(16), color: tc},
                           ]}>
-                          {c.trust_score}
+                          {computedScore}
                         </Text>
                       </View>
                       <Text
@@ -417,6 +433,20 @@ export default function IncomingJobRequests({navigation}) {
                       </Text>
                     </View>
                   </View>
+
+                  {/* Match Reasons Pills */}
+                  {details.badges && details.badges.length > 0 && (
+                    <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6, marginBottom: 4}}>
+                      {details.badges.map((b, idx) => (
+                        <View key={idx} style={{backgroundColor: color.light_primary, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4}}>
+                          <Text style={{fontSize: scale(9), color: color.primary, fontFamily: 'Kanit-Regular'}}>
+                            ✓ {b}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
                   <View style={styles.verifyBadges}>
                     {[
                       {
@@ -476,114 +506,115 @@ export default function IncomingJobRequests({navigation}) {
                       </Text>
                     </View>
                   )}
+
+                  {/* Inline Proposal Details for Selected Candidate */}
+                  {isSelected && (
+                    <View style={[styles.proposalFormCard, {marginTop: 12, borderColor: color.primary, borderWidth: 1.5, backgroundColor: '#FAFAFA'}]}>
+                      <Text
+                        style={[
+                          textStyles.text_Bold,
+                          {fontSize: scale(14), marginBottom: 12, color: color.primary},
+                        ]}>
+                        Proposal Details
+                      </Text>
+                      <View style={{marginBottom: 10}}>
+                        <Text
+                          style={[
+                            textStyles.text_regular_gray,
+                            {
+                              fontSize: scale(12),
+                              marginBottom: 4,
+                              textTransform: 'capitalize',
+                            },
+                          ]}>
+                          Proposed salary (ETB/month) *
+                        </Text>
+                        <View style={styles.inputBox}>
+                          <TextInput
+                            style={[
+                              textStyles.text_regular,
+                              {flex: 1, fontSize: scale(13)},
+                            ]}
+                            placeholder="e.g. 3500"
+                            placeholderTextColor={color.outline}
+                            value={proposedSalary}
+                            onChangeText={setProposedSalary}
+                            keyboardType="numeric"
+                          />
+                        </View>
+                      </View>
+                      <View style={{marginBottom: 10}}>
+                        <Text
+                          style={[
+                            textStyles.text_regular_gray,
+                            {
+                              fontSize: scale(12),
+                              marginBottom: 4,
+                              textTransform: 'capitalize',
+                            },
+                          ]}>
+                          Proposed start date
+                        </Text>
+                        <View style={styles.inputBox}>
+                          <TextInput
+                            style={[
+                              textStyles.text_regular,
+                              {flex: 1, fontSize: scale(13)},
+                            ]}
+                            placeholder="DD/MM/YYYY or 'As soon as possible'"
+                            placeholderTextColor={color.outline}
+                            value={proposedStart}
+                            onChangeText={setProposedStart}
+                          />
+                        </View>
+                      </View>
+                      <View style={{marginBottom: 14}}>
+                        <Text
+                          style={[
+                            textStyles.text_regular_gray,
+                            {
+                              fontSize: scale(12),
+                              marginBottom: 4,
+                              textTransform: 'capitalize',
+                            },
+                          ]}>
+                          Agent note to household
+                        </Text>
+                        <View style={[styles.inputBox, {minHeight: 80}]}>
+                          <TextInput
+                            style={[
+                              textStyles.text_regular,
+                              {
+                                flex: 1,
+                                fontSize: scale(13),
+                                textAlignVertical: 'top',
+                              },
+                            ]}
+                            placeholder="Brief note about this candidate's suitability..."
+                            placeholderTextColor={color.outline}
+                            value={proposalNote}
+                            onChangeText={v => v.length <= 300 && setProposalNote(v)}
+                            multiline
+                          />
+                        </View>
+                      </View>
+                      <Button
+                        theme="primary"
+                        label={isLoading ? 'Sending Proposal...' : 'Send Proposal to Household'}
+                        onPress={handleSendProposal}
+                        disabled={isLoading}
+                      />
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })
           )}
 
-          {selectedCandidate && (
-            <View style={styles.proposalFormCard}>
-              <Text
-                style={[
-                  textStyles.text_Bold,
-                  {fontSize: scale(14), marginBottom: 12},
-                ]}>
-                Proposal Details
-              </Text>
-              <View style={{marginBottom: 10}}>
-                <Text
-                  style={[
-                    textStyles.text_regular_gray,
-                    {
-                      fontSize: scale(12),
-                      marginBottom: 4,
-                      textTransform: 'capitalize',
-                    },
-                  ]}>
-                  Proposed salary (ETB/month) *
-                </Text>
-                <View style={styles.inputBox}>
-                  <TextInput
-                    style={[
-                      textStyles.text_regular,
-                      {flex: 1, fontSize: scale(13)},
-                    ]}
-                    placeholder="e.g. 3500"
-                    placeholderTextColor={color.outline}
-                    value={proposedSalary}
-                    onChangeText={setProposedSalary}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-              <View style={{marginBottom: 10}}>
-                <Text
-                  style={[
-                    textStyles.text_regular_gray,
-                    {
-                      fontSize: scale(12),
-                      marginBottom: 4,
-                      textTransform: 'capitalize',
-                    },
-                  ]}>
-                  Proposed start date
-                </Text>
-                <View style={styles.inputBox}>
-                  <TextInput
-                    style={[
-                      textStyles.text_regular,
-                      {flex: 1, fontSize: scale(13)},
-                    ]}
-                    placeholder="DD/MM/YYYY or 'As soon as possible'"
-                    placeholderTextColor={color.outline}
-                    value={proposedStart}
-                    onChangeText={setProposedStart}
-                  />
-                </View>
-              </View>
-              <View style={{marginBottom: 14}}>
-                <Text
-                  style={[
-                    textStyles.text_regular_gray,
-                    {
-                      fontSize: scale(12),
-                      marginBottom: 4,
-                      textTransform: 'capitalize',
-                    },
-                  ]}>
-                  Agent note to household
-                </Text>
-                <View style={[styles.inputBox, {minHeight: 80}]}>
-                  <TextInput
-                    style={[
-                      textStyles.text_regular,
-                      {
-                        flex: 1,
-                        fontSize: scale(13),
-                        textAlignVertical: 'top',
-                      },
-                    ]}
-                    placeholder="Brief note about this candidate's suitability..."
-                    placeholderTextColor={color.outline}
-                    value={proposalNote}
-                    onChangeText={v => v.length <= 300 && setProposalNote(v)}
-                    multiline
-                  />
-                </View>
-              </View>
-              <Button
-                theme="primary"
-                label={isLoading ? 'sending...' : 'send_proposal_to_household'}
-                onPress={handleSendProposal}
-                disabled={isLoading}
-              />
-            </View>
-          )}
-
           <View style={{marginTop: 10}}>
             <Button
               theme="secondary"
-              label="back_to_requests"
+              label="Back to Requests"
               onPress={() => setView('list')}
             />
           </View>

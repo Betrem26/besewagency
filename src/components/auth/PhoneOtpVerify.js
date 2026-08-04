@@ -1,6 +1,6 @@
 /**
  * Phone OTP verify — Account/Profile after sign-in
- * Account API: POST /account/otp/send|resend|verify
+ * Account API: POST /accounts/send-otp | POST /accounts/resend-otp | POST /accounts/verify-otp
  */
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {

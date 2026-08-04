@@ -6,14 +6,19 @@ import {useNavigation} from '@react-navigation/native';
 import {scale} from 'react-native-size-matters';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 
-const TransparentNav = ({back, backLabel, rightBtns, title}) => {
+const TransparentNav = ({back, backLabel, rightBtns, title, onBack, onPressBack}) => {
   const navigation = useNavigation();
   const {translate} = useContext(PreferenceContext);
+  const backHandler = onBack || onPressBack;
   const canGoBack =
     typeof navigation.canGoBack === 'function' && navigation.canGoBack();
-  const showBack = !!back && canGoBack;
+  const showBack = !!back && (canGoBack || !!backHandler);
 
   const handleBack = () => {
+    if (backHandler) {
+      backHandler();
+      return;
+    }
     if (canGoBack) {
       navigation.goBack();
       return;
@@ -44,15 +49,15 @@ const TransparentNav = ({back, backLabel, rightBtns, title}) => {
         }}>
         {showBack ? (
           <TouchableOpacity
-            style={{flexDirection: 'row', alignItems: 'center', flex: 1, paddingVertical: 2, marginLeft: -4}}
+            style={{flexDirection: 'row', alignItems: 'center', paddingVertical: 2, marginLeft: -4, marginRight: 8}}
             onPress={handleBack}>
             <Entypo name="chevron-left" size={20} color={color.textBlack} />
             <Text
+              numberOfLines={1}
               style={[
                 textStyles.text_Bold,
                 {
-                  fontSize: scale(14),
-                  flex: 1,
+                  fontSize: scale(13),
                   color: color.textBlack,
                   textTransform: 'capitalize',
                 },
