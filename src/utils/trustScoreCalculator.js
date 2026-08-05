@@ -78,7 +78,7 @@ export function calculateTrustScore(data = {}) {
  * then calculate score. Use this everywhere to get consistent results.
  */
 export function getUnifiedTrustScore(worker = {}, savedScoreData = {}) {
-  const hasSavedData = Object.keys(savedScoreData).length > 0;
+  const hasSavedData = savedScoreData._hasLocalData === true;
 
   // If server-side trust_score exists AND no saved score data locally — trust the server
   if (
