@@ -16,8 +16,24 @@ import {PreferenceContext} from '../../Hooks/useContext/Preference';
 const {width, height} = Dimensions.get('window');
 
 export default function Wellcome({navigation}) {
-  const {setLanguage, language, translate} = useContext(PreferenceContext);
-  const t = (k) => translate(`auth.${k}`);
+  const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const t = (k) => {
+    const val = translate(`auth.${k}`);
+    if (typeof val === 'string') return val;
+    // fallback map for missing keys
+    const fallbacks = {
+      'auth.feature_verified':  'Verified Workers',
+      'auth.feature_fees':      'Lower Fees',
+      'auth.feature_placement': 'Fast Placement',
+      'auth.feature_contracts': 'Digital Contracts',
+      'auth.welcome_title':     'Find Trusted Workers',
+      'auth.welcome_sub':       'Connect with verified domestic workers through licensed brokers',
+      'auth.stat_households':   'Households',
+      'auth.stat_workers':      'Workers',
+      'auth.stat_market':       'Market Size',
+    };
+    return fallbacks[`auth.${k}`] || k;
+  };
   const [langOpen, setLangOpen] = useState(false);
 
   const langs = [
@@ -49,11 +65,11 @@ export default function Wellcome({navigation}) {
             <MaterialCommunityIcons name="translate" size={16} color={color.white}/>
             <Text style={styles.langText}>{currentLang.name}</Text>
             <AntDesign name={langOpen?'up':'down'} size={12} color={color.white}/>
-          </TouchableOpacity>          {langOpen && (
+          </TouchableOpacity>{langOpen && (
             <View style={styles.langDropdown}>
               {langs.map((l,i)=>(
                 <TouchableOpacity key={i} style={styles.langOption}
-                  onPress={()=>{setLanguage(l.code); setLangOpen(false);}}>
+                  onPress={()=>{SetLanguage(JSON.stringify({name: l.name, code: l.code})); setLangOpen(false);}}>
                   <Text style={[styles.langOptionText,
                     currentLang.code===l.code && {color:color.primary, fontFamily:'Nunito-Bold'}]}>
                     {l.name}
@@ -96,7 +112,7 @@ export default function Wellcome({navigation}) {
           style={styles.primaryBtn}
           onPress={()=>navigation.navigate('login')}
           activeOpacity={0.88}>
-          <Text style={styles.primaryBtnText}>{translate('sign_in')}</Text>
+          <Text style={styles.primaryBtnText}>{String(translate('sign_in') || 'Sign In')}</Text>
           <AntDesign name="arrowright" size={18} color={color.white}/>
         </TouchableOpacity>
 
@@ -104,7 +120,7 @@ export default function Wellcome({navigation}) {
           style={styles.secondaryBtn}
           onPress={()=>navigation.navigate('terms')}
           activeOpacity={0.88}>
-          <Text style={styles.secondaryBtnText}>{translate('create_an_account')}</Text>
+          <Text style={styles.secondaryBtnText}>{String(translate('create_an_account') || 'Create Account')}</Text>
         </TouchableOpacity>
 
         {/* Market stats */}

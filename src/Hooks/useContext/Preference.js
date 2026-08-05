@@ -15,10 +15,16 @@ export const PreferenceProvider = ({children}) => {
    i18n.locale =   JSON.parse(language).code;
   //  i18n.locale = 'en'
   const translate = val => {
-    if (i18n.t(val)[0] == '[') {
+    try {
+      const result = i18n.t(val);
+      // i18n-js returns object if key is a nested object, or [missing...] string
+      if (typeof result === 'string') {
+        if (result.startsWith('[missing')) return val.replace(/_/g, ' ');
+        return result;
+      }
       return val.replace(/_/g, ' ');
-    } else {
-      return i18n.t(val);
+    } catch {
+      return val.replace(/_/g, ' ');
     }
   };
 

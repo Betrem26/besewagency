@@ -649,7 +649,7 @@ export default function RegisterDomesticWorker({navigation}) {
         'Worker Registered ✓',
         `${fullName} has been added to your roster.\n\nServices: ${services.join(', ')}.\n\nNext: Add references and complete training to increase their trust score.`,
         [
-          {text: 'View My Workers', onPress: () => navigation.goBack()},
+          {text: 'View My Workers', onPress: () => navigation.navigate('my-domestic-workers')},
           {text: 'Add Another', style: 'cancel'},
         ],
       );
