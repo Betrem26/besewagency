@@ -92,10 +92,8 @@
   "age": "العمر",
   "male": "ذكر",
   "female": "أنثى",
-  "other": "آخر"
-}
-
-  ,"auth": {
+  "other": "آخر",
+  "auth": {
     "welcome_back": "مرحباً بعودتك",
     "sign_in_subtitle": "سجّل الدخول برقم هاتفك",
     "phone_number": "رقم الهاتف",
@@ -155,3 +153,4 @@
     "feature_contracts": "عقود قانون العمل الإثيوبي",
     "language_label": "اللغة"
   }
+}

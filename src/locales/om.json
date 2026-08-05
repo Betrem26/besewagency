@@ -190,10 +190,8 @@
       "technology": "Teeknooloojii",
       "mining": "Qotuu"
     }
-  }
-}
-
-  ,"auth": {
+  },
+  "auth": {
     "welcome_back": "Baga nagaan deebitani",
     "sign_in_subtitle": "Lakkoofsa bilbilaan seeni",
     "phone_number": "Lakkoofsa Bilbilaa",
@@ -253,3 +251,4 @@
     "feature_contracts": "Seera Hojii Itoophiyaa",
     "language_label": "Afaan"
   }
+}

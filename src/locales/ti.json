@@ -134,10 +134,8 @@
       "technology": "ቴክኖሎጂ",
       "mining": "ማዕድን ምንሻፍ"
     }
-  }
-}
-
-  ,"auth": {
+  },
+  "auth": {
     "welcome_back": "እንቋዕ ብደሓን ተመለስካ",
     "sign_in_subtitle": "ብቁጽሪ ተሌፎን እቶ",
     "phone_number": "ቁጽሪ ተሌፎን",
@@ -197,3 +195,4 @@
     "feature_contracts": "ናይ ኢትዮጵያ ሕጊ ስርሓት ውዕላት",
     "language_label": "ቋንቋ"
   }
+}

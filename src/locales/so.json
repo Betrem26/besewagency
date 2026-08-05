@@ -92,10 +92,8 @@
   "age": "Da'da",
   "male": "Lab",
   "female": "Dheddig",
-  "other": "Kale"
-}
-
-  ,"auth": {
+  "other": "Kale",
+  "auth": {
     "welcome_back": "Ku soo dhawow dib",
     "sign_in_subtitle": "Gal lambarka telefoonkaaga",
     "phone_number": "Lambarka Telefoonka",
@@ -155,3 +153,4 @@
     "feature_contracts": "Xeerarka Shaqada Itoobiya",
     "language_label": "Luqad"
   }
+}
