@@ -90,11 +90,22 @@ const COURSES = [
 
 export default function TrainingScreen({navigation, route}) {
   const {workerId, workerName} = route?.params || {};
-  const {updateScoreData, getScoreData} = useContext(TrustScoreContext);
+  const {updateScoreData, getScoreData, loadScoreData} = useContext(TrustScoreContext);
 
   const existing    = getScoreData(workerId || 'demo');
   const [enrolled, setEnrolled]   = useState(existing.enrolled_courses || []);
   const [completed, setCompleted] = useState(existing.completed_courses || []);
+
+  React.useEffect(() => {
+    if (workerId) {
+      loadScoreData(workerId).catch(() => {});
+    }
+  }, [workerId, loadScoreData]);
+
+  React.useEffect(() => {
+    setEnrolled(existing.enrolled_courses || []);
+    setCompleted(existing.completed_courses || []);
+  }, [workerId, existing.enrolled_courses, existing.completed_courses]);
   const [activeTab, setActiveTab] = useState('all');
   const [modal, setModal]         = useState({visible:false, fail:false, title:'', message:''});
   const [expandedId, setExpandedId] = useState(null);

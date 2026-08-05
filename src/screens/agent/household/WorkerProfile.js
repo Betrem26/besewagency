@@ -136,7 +136,7 @@ export default function WorkerProfile({navigation, route}) {
     {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: 'worker-verification', routeParams: {initialTab: 1}, icon: 'heart-pulse',                   color: '#E91E63'},
     {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'shield-check-outline',         color: '#4CAF50'},
     {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', routeParams: {}, icon: 'account-multiple-check',  color: '#9C27B0'},
-    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   routeParams: {}, icon: 'school-outline',           color: '#FF7043'},
+    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   routeParams: {workerId: workerPartyId, workerName}, icon: 'school-outline',           color: '#FF7043'},
   ];
 
   const completedChecks = checks.filter(c => c.done).length;
