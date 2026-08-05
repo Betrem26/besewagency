@@ -2,6 +2,7 @@ import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Alert, ActivityIndicator, Image,
+  StatusBar, SafeAreaView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {color, textStyles} from '../../styles/Styles';
@@ -177,6 +178,7 @@ export default function BrokerEditProfileScreen({navigation}) {
 
   return (
     <View style={styles.root}>
+      <StatusBar barStyle="dark-content" backgroundColor="#F4F6FB"/>
       <TransparentNav back title="edit_profile" />
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color={color.primary} /></View>

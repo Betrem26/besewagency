@@ -1,4 +1,4 @@
-import {View, Text, TouchableOpacity} from 'react-native';
+import {View, Text, TouchableOpacity, StatusBar, Platform} from 'react-native';
 import React, {useContext} from 'react';
 import Entypo from 'react-native-vector-icons/Entypo';
 import {color, textStyles} from '../../../styles/Styles';
@@ -30,14 +30,18 @@ const TransparentNav = ({back, backLabel, rightBtns, title, onBack, onPressBack}
     }
   };
 
+  const statusBarHeight = Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0;
+
   return (
     <View
       style={{
+        paddingTop: statusBarHeight,
         paddingHorizontal: 12,
-        paddingVertical: 4,
+        paddingBottom: 4,
         borderColor: color.light_primary,
         borderBottomWidth: 1,
-        minHeight: 48,
+        minHeight: 48 + statusBarHeight,
+        backgroundColor: '#F4F6FB',
       }}>
       <View
         style={{
