@@ -23,24 +23,56 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL, MATCHING_URL} from '../config/api';
 
-const LOCAL_PARTY_URL = PARTY_URL; // production party-service
+const LOCAL_PARTY_URL = 'https://stage-party.besewonline.com'; // staging fallback
 
 // ── Local worker storage helpers ──────────────────────────────────────────────
 const LOCAL_WORKERS_KEY = 'broker_local_workers';
 
+// Per-broker storage key — prevents workers from leaking between accounts
+const getBrokerWorkersKey = async () => {
+  try {
+    const partyId = await AsyncStorage.getItem('partyId');
+    return partyId ? `broker_local_workers_${partyId}` : LOCAL_WORKERS_KEY;
+  } catch (_) { return LOCAL_WORKERS_KEY; }
+};
+
 const saveWorkerLocally = async (worker) => {
   try {
-    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+    const key = await getBrokerWorkersKey();
+    const raw = await AsyncStorage.getItem(key);
     const existing = raw ? JSON.parse(raw) : [];
     const filtered = existing.filter(w => w.party_id !== worker.party_id);
-    await AsyncStorage.setItem(LOCAL_WORKERS_KEY, JSON.stringify([...filtered, worker]));
+    await AsyncStorage.setItem(key, JSON.stringify([...filtered, worker]));
   } catch (_) {}
 };
 
 const getLocalWorkers = async () => {
   try {
-    const raw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const key = await getBrokerWorkersKey();
+    const raw = await AsyncStorage.getItem(key);
+    const workers = raw ? JSON.parse(raw) : [];
+
+    // Migrate old shared key data to per-broker key (one-time, silent)
+    if (key !== LOCAL_WORKERS_KEY) {
+      const oldRaw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
+      if (oldRaw) {
+        const oldWorkers = JSON.parse(oldRaw);
+        if (oldWorkers.length > 0) {
+          // Merge old workers into per-broker key
+          const merged = {...Object.fromEntries(workers.map(w => [w.party_id||w._id, w]))};
+          oldWorkers.forEach(w => {
+            const id = w.party_id || w._id;
+            if (id && !merged[id]) merged[id] = w;
+          });
+          const mergedList = Object.values(merged);
+          await AsyncStorage.setItem(key, JSON.stringify(mergedList));
+          // Remove old shared key after migration
+          await AsyncStorage.removeItem(LOCAL_WORKERS_KEY);
+          return mergedList;
+        }
+      }
+    }
+    return workers;
   } catch (_) { return []; }
 };
 
@@ -243,14 +275,64 @@ export const deleteAssignment = async (id) => {
  * Broker: get their available domestic-worker roster.
  * Tries local party-service first, falls back to AsyncStorage.
  */
+/**
+ * getBrokerWorkers — fast: show local cache first, then sync from network in background.
+ * Returns locally stored workers immediately (no waiting for network).
+ */
 export const getBrokerWorkers = async () => {
-  const h = await headers();
-  try {
-    const res = await fetch(`${PARTY_URL}/domestic-workers`, {headers: h});
-    if (res.ok) return parseResponse(res);
-  } catch (_) {}
-  // Fallback: locally stored workers
-  return getLocalWorkers();
+  // Always return local cache immediately for fast UI
+  const local = await getLocalWorkers();
+
+  // Kick off background sync — updates AsyncStorage silently
+  (async () => {
+    try {
+      const h = await headers();
+      const brokerPartyId = await AsyncStorage.getItem('partyId');
+
+      // Try production party service — filter by broker_party_id if possible
+      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
+      const res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
+      if (res.ok) {
+        const data = await parseResponse(res);
+        const allList = Array.isArray(data) ? data : data?.data || [];
+        // Filter to only this broker's workers
+        const list = brokerPartyId
+          ? allList.filter(w => !w.broker_party_id || w.broker_party_id === brokerPartyId)
+          : allList;
+        if (list.length > 0) {
+          const localMap = {};
+          local.forEach(w => { localMap[w.party_id || w._id] = w; });
+          list.forEach(w => { localMap[w.party_id || w._id] = {...(localMap[w.party_id || w._id] || {}), ...w}; });
+          const key = await getBrokerWorkersKey();
+          await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
+        }
+        return;
+      }
+    } catch (_) {}
+    // Staging fallback (best-effort, non-blocking)
+    try {
+      const h = await headers();
+      const brokerPartyId = await AsyncStorage.getItem('partyId');
+      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
+      const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers${query}`, {headers: h});
+      if (res.ok) {
+        const data = await parseResponse(res);
+        const allList = Array.isArray(data) ? data : data?.data || [];
+        const list = brokerPartyId
+          ? allList.filter(w => !w.broker_party_id || w.broker_party_id === brokerPartyId)
+          : allList;
+        if (list.length > 0) {
+          const localMap = {};
+          local.forEach(w => { localMap[w.party_id || w._id] = w; });
+          list.forEach(w => { localMap[w.party_id || w._id] = {...(localMap[w.party_id || w._id] || {}), ...w}; });
+          const key = await getBrokerWorkersKey();
+          await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
+        }
+      }
+    } catch (_) {}
+  })();
+
+  return local;
 };
 
 /**
@@ -350,6 +432,8 @@ export const updateDomesticWorkerProfile = async (partyId, dto) => {
     'preferred_location','experience_years','salary_expectation','salary_currency',
     'accepts_live_in','special_skills','trust_score','trust_tier',
     'id_verified','health_verified','background_checked',
+    'family_refs_verified','employer_refs_positive','community_ref_verified','peer_refs_verified',
+    'family_references','employer_references','community_reference','training_reference','peer_references',
     'available_days','available_slots','multi_household'];
   const clean = {};
   allowed.forEach(k => { if (dto[k] !== undefined) clean[k] = dto[k]; });
@@ -605,11 +689,11 @@ export const rankWorkersForRequest = async (request, workerPartyIds) => {
   return {success: false}; // caller falls back to local scoring
 };
 
-/**
- * Get broker company profile by company ID
- */
-export const getBrokerProfile = async (companyId) => {
+export const getCompanyData = async (companyId) => {
   const h = await headers();
   const res = await fetch(`${ACCOUNT_URL}/company-data/${encodeURIComponent(companyId)}`, {headers: h});
   return parseResponse(res);
 };
+
+// Alias for backward compatibility
+export const getBrokerProfile = getCompanyData;

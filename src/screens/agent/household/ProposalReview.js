@@ -16,11 +16,15 @@ import {scale} from 'react-native-size-matters';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {JobRequestContext} from '../../../Hooks/useContext/JobRequestContext';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
+import {updateWorkerAvailability, updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
 
 export default function ProposalReview({route, navigation}) {
   const {request, workers} = route.params || {};
   const {sendProposal} = useContext(JobRequestContext);
+  const {userInfo} = useContext(AuthContext);
+  const brokerId = userInfo?.party_id || userInfo?._id || userInfo?.sub || '';
 
   // Each entry: { worker, editedData }
   const [proposals, setProposals] = useState(
@@ -29,7 +33,11 @@ export default function ProposalReview({route, navigation}) {
       name:         w.full_name || w.name || 'Worker',
       age:          w.age ? String(w.age) : '',
       experience:   String(w.experience_years || 0),
-      languages:    Array.isArray(w.languages) ? w.languages.join(', ') : (w.languages || 'Amharic'),
+      location:     w.preferred_location || w.region || '',
+      // Keep languages as array internally — join only for display/editing
+      languages:    Array.isArray(w.languages)
+                      ? w.languages
+                      : String(w.languages || 'Amharic').split(',').map(l => l.trim()).filter(Boolean),
       salary:       String(w.salary_expectation || w.expected_salary || ''),
       note:         '',
       score:        w._unifiedScore || 0,
@@ -68,8 +76,11 @@ export default function ProposalReview({route, navigation}) {
         const res = await sendProposal(requestId, {
           candidate_party_id:     workerPartyId,
           reference_code:         workerPartyId,
+          broker_party_id:        brokerId,
+          agency_id:              brokerId,
           worker_name:            p.name,
           worker_age:             p.age ? Number(p.age) : null,
+          worker_location:        p.location || '',
           job_type:               request?.job_type || p.services || 'Household services',
           experience_summary:     `${p.experience} years · ${p.services}`,
           trust_score:            p.score,
@@ -77,7 +88,9 @@ export default function ProposalReview({route, navigation}) {
           id_verified:            p.id_verified,
           health_verified:        p.health_verified,
           tb_tested:              p.health_verified,
-          languages:              p.languages,
+          languages:              Array.isArray(p.languages)
+                                  ? p.languages
+                                  : String(p.languages || 'Amharic').split(',').map(l => l.trim()).filter(Boolean),
           employer_rating:        p.worker.average_rating,
           proposed_salary:        salary ? `${Number(salary).toLocaleString()} ${request?.salary_currency||'ETB'}/month` : 'Negotiable',
           proposed_salary_amount: salary,
@@ -85,6 +98,12 @@ export default function ProposalReview({route, navigation}) {
           agent_note:             p.note,
         });
         results.push({name: p.name, success: !!res?.success, message: res?.message});
+        // Lock worker — cannot be sent to another household while proposal is pending
+        if (res?.success) {
+          updateWorkerAvailability(workerPartyId, 'pending_proposal').catch(() => {});
+          // Also update local worker cache so MyWorkers roster shows correct status
+          updateDomesticWorkerProfile(workerPartyId, {availability_status: 'pending_proposal'}).catch(() => {});
+        }
       } catch (e) {
         results.push({name: p.name, success: false, message: e?.message});
       }
@@ -125,7 +144,9 @@ export default function ProposalReview({route, navigation}) {
         title={modal.title} message={modal.message} fail={modal.fail}
         handleClose={() => {
           setModal(p=>({...p,visible:false}));
-          if (!modal.fail) navigation.popToTop?.() || navigation.goBack();
+          if (!modal.fail) {
+            navigation.navigate('broker-requests', {initialTab: 'proposals'});
+          }
         }}
       />
       <TransparentNav back backLabel="Select Workers" />
@@ -166,7 +187,27 @@ export default function ProposalReview({route, navigation}) {
                 <View style={{flex:1, marginLeft:10}}>
                   <Text style={s.workerName}>{p.name}{p.age ? `  ·  Age ${p.age}` : ''}</Text>
                   <Text style={s.workerMeta}>{p.experience} yrs · {p.services || '—'}</Text>
-                  <Text style={s.workerMeta}>{p.languages}</Text>
+                  {/* Matched services badges: show which request services this proposal covers */}
+                  {(() => {
+                    const reqSV = (request?.required_services || []).map(sv => String(sv).toLowerCase());
+                    const pSV = (p.services || '').split(',').map(s => s.trim()).filter(Boolean).map(s => s.toLowerCase());
+                    const fromMatcher = p.matchDetails && p.matchDetails.badges && p.matchDetails.badges.length ? p.matchDetails.badges : null;
+                    const matched = fromMatcher && fromMatcher.length
+                      ? fromMatcher
+                      : reqSV.filter(sv => pSV.includes(sv)).map(sv => sv.charAt(0).toUpperCase() + sv.slice(1));
+
+                    return matched && matched.length > 0 ? (
+                      <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6}}>
+                        {matched.map((m, i) => (
+                          <View key={i} style={{backgroundColor: color.light_primary, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, marginRight: 6}}>
+                            <Text style={{fontSize: scale(10), color: color.primary, fontFamily: 'Kanit-Regular'}}>✓ {m}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null;
+                  })()}
+                  <Text style={s.workerMeta}>{Array.isArray(p.languages) ? p.languages.join(', ') : p.languages}</Text>
+                  {p.location ? <Text style={s.workerMeta}>📍 {p.location}</Text> : null}
                   {p.salary ? (
                     <Text style={s.salaryText}>Salary: {Number(p.salary).toLocaleString()} ETB/mo</Text>
                   ) : (
@@ -210,8 +251,12 @@ export default function ProposalReview({route, navigation}) {
                   <Text style={s.formTitle}>Edit proposal info</Text>
                   <EditRow label="Full Name" value={p.name} onChangeText={v=>update(idx,'name',v)}/>
                   <EditRow label="Age" value={p.age} onChangeText={v=>update(idx,'age',v)} keyboard="numeric" placeholder="e.g. 28"/>
+                  <EditRow label="Location (general area)" value={p.location} onChangeText={v=>update(idx,'location',v)} placeholder="e.g. Bole, Addis Ababa"/>
                   <EditRow label="Experience (years)" value={p.experience} onChangeText={v=>update(idx,'experience',v)} keyboard="numeric"/>
-                  <EditRow label="Languages" value={p.languages} onChangeText={v=>update(idx,'languages',v)} placeholder="e.g. Amharic, English"/>
+                  <EditRow label="Languages" 
+                    value={Array.isArray(p.languages) ? p.languages.join(', ') : p.languages} 
+                    onChangeText={v=>update(idx,'languages', v.split(',').map(l=>l.trim()).filter(Boolean))} 
+                    placeholder="e.g. Amharic, English"/>
                   <EditRow label="Expected Salary (ETB)" value={p.salary} onChangeText={v=>update(idx,'salary',v)} keyboard="numeric" placeholder="e.g. 3500"/>
                   <EditRow label="Services" value={p.services} onChangeText={v=>update(idx,'services',v)} placeholder="e.g. cooking, cleaning"/>
                   <View style={{marginTop:6}}>

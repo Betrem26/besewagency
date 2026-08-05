@@ -25,17 +25,14 @@ export default function BrokerRequestFeed({navigation, route}) {
   const {availableRequests, claimRequest, sendProposal, loadRequests, STATUS_META,
     fetchBrokerRequests} = useContext(JobRequestContext);
 
-  const brokerId   = userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || '';
+  const brokerId   = String(userInfo?.party_id || userInfo?.sub || userInfo?.uid || userInfo?._id || userInfo?.agency_id || '');
   const brokerName = userInfo?.agency_name || userInfo?.agencyName || userInfo?.name || '';
 
   const [view, setView]             = useState('list');
   const [selected, setSelected]     = useState(null);
-  const [candidate, setCandidate]   = useState(null);
-  const [proposedSalary, setSalary] = useState('');
-  const [note, setNote]             = useState('');
-  const [isLoading, setLoading]     = useState(false);
   const [modal, setModal]           = useState({visible:false,fail:false,title:'',message:''});
-  const [activeTab, setActiveTab]   = useState(route?.params?.initialTab || 'open');  const [myWorkers, setMyWorkers]   = useState([]);
+  const [activeTab, setActiveTab]   = useState(route?.params?.initialTab || 'open');
+  const [myWorkers, setMyWorkers]   = useState([]);
 
   useEffect(() => {
     if (route?.params?.initialTab && route.params.initialTab !== activeTab) {
@@ -64,7 +61,13 @@ export default function BrokerRequestFeed({navigation, route}) {
   const orderedOpen  = [...targetedReqs, ...generalReqs];
 
   // Claimed = assigned to this broker. agency_id may be string or object — normalise.
-  const isMineReq = (r) => String(r.agency_id ?? '') === String(brokerId) && brokerId !== '';
+  const isMineReq = (r) => {
+    const agencyValue = r?.agency_id ?? r?.broker_party_id ?? r?.agency?.id ?? r?.agency?.party_id ?? '';
+    const agencyIdText = typeof agencyValue === 'object'
+      ? String(agencyValue?._id || agencyValue?.party_id || '')
+      : String(agencyValue ?? '');
+    return brokerId !== '' && agencyIdText === brokerId;
+  };
   const claimedReqs = dataSource.filter(r =>
     isMineReq(r) &&
     [REQUEST_STATUS.ASSIGNED, 'claimed', 'assigned_to_agency'].includes(r.status),
@@ -98,386 +101,11 @@ export default function BrokerRequestFeed({navigation, route}) {
            setModal({visible:true, fail:true, title:'Could not claim request', message:result?.message || 'Please try again.'});
            return;
          }
-         setSelected({...req,status:REQUEST_STATUS.ASSIGNED,agency_id:brokerId,agency_name:brokerName});
-         setView('match');
+         const claimedReq = {...req, status:REQUEST_STATUS.ASSIGNED, agency_id:brokerId, agency_name:brokerName};
+         navigation.navigate('assign-worker', {request: claimedReq});
        }}]);
   };
 
-  const handleSendProposal = async () => {
-    if (!candidate || !proposedSalary) {
-      setModal({visible:true,fail:true,title:'Missing Info',message:'Please select a domestic worker and enter proposed salary.'});
-      return;
-    }
-    setLoading(true);
-    try {
-      const workerPartyId   = candidate.party_id || candidate._id || candidate.id || '';
-      const brokerCompanyId = userInfo?.company_id || userInfo?.companyId || userInfo?.party_id || brokerId;
-      const householdId     = selected.household_id || selected.household_party_id || '';
-      const householdCompId = selected.household_company_id || householdId;
-      const salary          = Number(proposedSalary) || 0;
-      const commission      = Math.round(salary * 0.10);
-
-      // Build full assignment DTO — all required fields
-      const assignmentDto = {
-        worker_party_id:          workerPartyId,
-        household_party_id:       householdId,
-        // company IDs: use party_id as fallback (valid non-empty string)
-        household_company_id:     householdCompId || householdId,
-        broker_party_id:          brokerId,
-        broker_company_id:        brokerCompanyId,
-        services:                 candidate.offered_services || selected.required_services || [],
-        employment_type:          selected.employment_type || candidate.employment_type || 'full-time',
-        salary,
-        salary_currency:          'ETB',
-        schedule:                 selected.schedule || '',
-        start_date:               new Date().toISOString(),
-        broker_commission_amount: commission,
-        accommodation_provided:   selected.accommodation_provided || false,
-        meals_provided:           selected.meals_provided || false,
-        worker_request_id:        selected.id,
-      };
-
-      // Party Service owns the anonymized household proposal workflow.
-      // Use actual worker verification data from their profile.
-      const proposalResult = await sendProposal(selected.id, {
-        ...assignmentDto,
-        // Anonymized fields — household sees these only
-        reference_code:         workerPartyId,
-        experience_summary:     `${candidate.experience_years || 0} years experience · ${(candidate.offered_services || []).join(', ')}`,
-        trust_score:            candidate.trust_score  || 0,
-        trust_tier:             candidate.trust_tier   || 'probation',
-        id_verified:            candidate.id_verified  || false,
-        health_verified:        candidate.health_verified || false,
-        tb_tested:              candidate.health_verified || false,
-        background_checked:     candidate.background_checked || false,
-        languages:              Array.isArray(candidate.languages)
-                                  ? candidate.languages
-                                  : typeof candidate.languages === 'string'
-                                    ? candidate.languages.split(/[,|/]/).map(s => s.trim()).filter(Boolean)
-                                    : ['Amharic'],
-        proposed_salary:        `${salary.toLocaleString()} ETB/month`,
-        proposed_salary_amount: salary,
-        proposed_start_date:    'Within 7 days',
-        agent_note:             note,
-        candidate_party_id:     workerPartyId,
-        // Pass IDs so sendProposal's best-effort server call works
-        worker_party_id:        workerPartyId,
-        household_party_id:     householdId,
-        broker_party_id:        brokerId,
-        broker_company_id:      brokerCompanyId,
-        household_company_id:   householdCompId || householdId,
-      });
-      if (!proposalResult?.success) {
-        throw new Error(proposalResult?.message || 'The proposal was not sent.');
-      }
-
-      // Auto-create commission order so it appears in Commissions screen.
-      // This is a best-effort call — failure should NOT block the proposal success.
-      try {
-        // First calculate the commission amount from the commission-service
-        const calcResult = await calculateCommission({
-          salary_amount:   salary,
-          currency:        'ETB',
-          commission_rate: 0.10,
-          placement_type:  'domestic_worker',
-        }).catch(() => null);
-
-        const commissionAmount = calcResult?.commission_amount
-          ?? calcResult?.amount
-          ?? commission; // fallback to local calculation
-
-        await createCommissionOrder({
-          amount:          commissionAmount,
-          currency:        'ETB',
-          description:     `Broker commission — ${candidate.party_id || 'Worker'} → ${selected.household_name || 'Household'}`,
-          order_type:      'commission',
-          worker_party_id: workerPartyId,
-          broker_party_id: brokerId,
-          request_id:      selected.id,
-          status:          'pending', // pending until household pays
-          customer_info: {
-            name:  selected.household_name || 'Household',
-            phone: selected.household_phone || '',
-          },
-          payment_details: {payment_method: 'telebirr'},
-        });
-      } catch (_) {
-        // Commission order creation failed — not critical, broker can still collect later
-      }
-
-      setModal({visible:true,fail:false,
-        title:'Proposal Sent!',
-        message:`Worker matched to household. Your commission: ${commission.toLocaleString()} ETB (10% first month).`});
-    } catch (e) {
-      setModal({visible:true,fail:true,title:'Error',message:e?.message || 'Could not send proposal. Check your connection.'});
-    } finally { setLoading(false); }
-  };
-
-  if (view==='match' && selected) {
-    // Normalize job_type → service key mapping
-    const JOB_TO_SERVICE = {
-      'driver': 'driving', 'driving': 'driving',
-      'cook': 'cooking', 'cooking': 'cooking',
-      'housemaid': 'cleaning', 'cleaner': 'cleaning', 'cleaning': 'cleaning',
-      'nanny': 'childcare', 'childcare': 'childcare',
-      'elderly care': 'eldercare', 'eldercare': 'eldercare',
-      'gardener': 'gardening', 'gardening': 'gardening',
-      'security guard': 'security', 'security': 'security',
-      'laundry': 'laundry',
-    };
-
-    const reqJobNorm = (selected.job_type || '').toLowerCase().trim();
-    const mappedReqJob = JOB_TO_SERVICE[reqJobNorm] || reqJobNorm;
-    const reqServicesNorm = (selected.required_services || [reqJobNorm])
-      .map(s => JOB_TO_SERVICE[s.toLowerCase()] || s.toLowerCase());
-
-    const workerMatchScore = (w) => {
-      const wServNorm = (w.offered_services || []).map(s => s.toLowerCase());
-      // Direct service match
-      const hits = reqServicesNorm.filter(sv => wServNorm.includes(sv)).length;
-      // job_type → service key match
-      const jobHit = wServNorm.includes(mappedReqJob) ? 1 : 0;
-      return Math.max(hits, jobHit);
-    };
-
-    // Sort: service match is MANDATORY gate — workers with 0 service match go to bottom
-    // Within matched group: employment type → location → schedule → trust score
-    // Rank candidates using algorithmic Matching Service (0-100% score)
-    const displayWorkers = rankCandidates(myWorkers, selected);
-
-    return (
-      <View style={{flex:1,backgroundColor:color.white}}>
-        <TransparentNav back backLabel="requests" title="Select Domestic Worker" onBack={()=>setView('list')}/>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Request summary — full detail from household */}
-          <View style={[styles.card,{borderLeftWidth:4,borderLeftColor:color.primary}]}>
-            <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:8}]}>Household Request Details</Text>
-            {[
-              ['Job Type',         selected.job_type],
-              ['Arrangement',      selected.arrangement || selected.employment_type],
-              ['Salary Budget',    selected.salary_range || (selected.salary_budget ? `${selected.salary_budget} ${selected.salary_currency||'ETB'}/mo` : null)],
-              ['Region',           selected.region],
-              ['Woreda / Area',    selected.woreda || selected.location_summary],
-              ['Working Days',     selected.schedule],
-              ['Experience',       selected.experience_level],
-              ['Language',         selected.preferred_language],
-              ['Accommodation',    selected.accommodation_provided ? 'Provided' : null],
-              ['Meals',            selected.meals_provided ? 'Provided' : null],
-            ].filter(([,v]) => v).map(([l,v],i)=>(
-              <View key={i} style={styles.detailRow}>
-                <Text style={[textStyles.text_regular_gray,{fontSize:scale(11),flex:1}]}>{l}</Text>
-                <Text style={[textStyles.text_Bold,{fontSize:scale(11),flex:2,textAlign:'right'}]}>{v}</Text>
-              </View>
-            ))}
-            {/* Special instructions from household */}
-            {selected.notes && (
-              <View style={{marginTop:8,backgroundColor:color.light_primary,borderRadius:8,padding:8}}>
-                <Text style={[textStyles.text_regular_gray,{fontSize:scale(10),marginBottom:2}]}>Special instructions:</Text>
-                <Text style={[textStyles.text_regular,{fontSize:scale(11),color:color.textBlack}]}>{selected.notes}</Text>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.privacyNote}>
-            <MaterialCommunityIcons name="shield-lock-outline" size={14} color="#FF9800"/>
-            <Text style={[textStyles.text_regular,{fontSize:scale(11),flex:1,marginLeft:6,color:color.textGray}]}>
-              Only Trust Score, verification status, and experience are sent. Worker name and contact remain hidden.
-            </Text>
-          </View>
-
-          <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10}]}>
-            Ranked Candidate Matches ({displayWorkers.length})
-          </Text>
-          {myWorkers.length===0 && (
-            <View style={[styles.card,{alignItems:'center',padding:30}]}>
-              <MaterialCommunityIcons name="account-search-outline" size={40} color={color.outline}/>
-              <Text style={[textStyles.text_regular_gray,{textAlign:'center',marginTop:8}]}>
-                No verified workers found in your roster.
-              </Text>
-              <TouchableOpacity style={styles.addBtn} onPress={()=>navigation.navigate('register-domestic-worker')}>
-                <AntDesign name="pluscircleo" size={16} color={color.primary}/>
-                <Text style={[textStyles.text_regular,{color:color.primary,marginLeft:6,fontSize:scale(13)}]}>
-                  Register a Domestic Worker
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {displayWorkers.map((w,i)=>{
-            const matchScore = w.matchScore || 0;
-            const details = w.matchDetails || {};
-            const isTopMatch = details.isTopMatch;
-            const computedScore = getUnifiedTrustScore(w);
-            const tier = (w.trust_tier||'probation');
-            const tierLabel = tier.charAt(0).toUpperCase()+tier.slice(1);
-            const tc = TIER_COLORS[tierLabel]||color.outline;
-            const wId = w.party_id || w._id || w.id || `worker_${i}`;
-            const candId = candidate ? (candidate.party_id || candidate._id || candidate.id) : null;
-            const isSelected = !!candId && candId === wId;
-            const badgeBg = isTopMatch ? '#E8F5E9' : matchScore >= 60 ? '#FFF3E0' : '#F5F5F5';
-            const badgeColor = isTopMatch ? '#2E7D32' : matchScore >= 60 ? '#E65100' : color.textGray;
-
-            return (
-              <TouchableOpacity key={wId}
-                style={[styles.candCard, isSelected&&{borderColor:color.primary,borderWidth:2}]}
-                onPress={()=>{
-                  setCandidate(w);
-                  const sal = w.salary_expectation || w.expected_salary || w.salary || selected?.offered_salary || selected?.salary_budget || '';
-                  if (sal) setSalary(String(sal));
-                }}>
-                {/* Match Score Badge */}
-                <View style={{flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom:6}}>
-                  <View style={{flexDirection:'row', alignItems:'center', backgroundColor:badgeBg, paddingHorizontal:8, paddingVertical:4, borderRadius:6}}>
-                    <AntDesign name={isTopMatch ? "star" : "checkcircleo"} size={12} color={badgeColor} />
-                    <Text style={{fontSize:scale(11), color:badgeColor, fontFamily:'Nunito-Bold', marginLeft:4}}>
-                      {matchScore}% Match {isTopMatch ? '★ Recommended Match' : ''}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.candTop}>
-                  <View style={[styles.candAvatar,{backgroundColor:tc+'20'}]}>
-                    <MaterialCommunityIcons name="account-outline" size={26} color={tc}/>
-                  </View>
-                  <View style={{flex:1,marginLeft:10}}>
-                    <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>
-                      {w.full_name || w.name || w.party_id || 'Worker'}
-                    </Text>
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-                      {w.experience_years || 0} yrs · {(w.offered_services||[]).join(', ')||'—'}
-                    </Text>
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
-                      {Array.isArray(w.languages) ? w.languages.join(', ') : (w.languages||'Amharic')}
-                    </Text>
-                  </View>
-                  <TrustScoreBadge score={computedScore} size="sm"/>
-                </View>
-
-                {/* Match Reasons Pills */}
-                {details.badges && details.badges.length > 0 && (
-                  <View style={{flexDirection:'row', flexWrap:'wrap', gap:4, marginTop:6, marginBottom:4}}>
-                    {details.badges.map((b, idx) => (
-                      <View key={idx} style={{backgroundColor:color.light_primary, paddingHorizontal:6, paddingVertical:2, borderRadius:4}}>
-                        <Text style={{fontSize:scale(9), color:color.primary, fontFamily:'Kanit-Regular'}}>
-                          ✓ {b}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                <View style={styles.verBadges}>
-                  {[{icon:'card-account-details-outline',label:'ID',done:w.id_verified || w.national_id_verified},
-                    {icon:'heart-pulse',label:'Health',done:w.health_verified || w.medical_cert_valid},
-                    {icon:'shield-check-outline',label:'Background',done:w.background_checked || w.criminal_record_clean}].map((b,j)=>(
-                    <View key={j} style={[styles.vChip,{backgroundColor:b.done?color.light_green:'#F5F5F5'}]}>
-                      <MaterialCommunityIcons name={b.icon} size={11} color={b.done?color.green:color.outline}/>
-                      <Text style={[{fontSize:scale(9),marginLeft:2,fontFamily:'Kanit-Regular',
-                        color:b.done?color.green:color.textGray}]}>{b.label}</Text>
-                    </View>
-                  ))}
-                </View>
-                {isSelected&&(
-                  <View style={styles.selectedRow}>
-                    <AntDesign name="checkcircle" size={14} color={color.primary}/>
-                    <Text style={[textStyles.text_regular,{color:color.primary,marginLeft:6,fontSize:scale(12)}]}>
-                      Selected for proposal
-                    </Text>
-                  </View>
-                )}
-
-                {/* Inline Proposal Details for Selected Candidate */}
-                {isSelected && (
-                  <View style={[styles.card, {marginTop: 12, borderColor: color.primary, borderWidth: 1.5, backgroundColor: '#FAFAFA'}]}>
-                    <Text style={[textStyles.text_Bold,{fontSize:scale(14),marginBottom:10,color:color.primary}]}>
-                      Proposal Details
-                    </Text>
-
-                    {/* Salary benchmarks */}
-                    <View style={{backgroundColor:'#F0FDF4',borderRadius:8,padding:8,marginBottom:10}}>
-                      <Text style={{fontSize:scale(10),color:color.green,fontFamily:'Nunito-Bold',marginBottom:3}}>
-                        Average salaries in Addis Ababa:
-                      </Text>
-                      <Text style={{fontSize:scale(10),color:color.textGray,fontFamily:'Kanit-Regular',lineHeight:15}}>
-                        Housemaid 2,500–4,000 · Nanny 3,000–4,500 · Cook 3,000–5,000{'\n'}
-                        Driver 4,000–7,000 · Elderly Care 3,500–5,000 ETB/mo
-                      </Text>
-                      <Text style={{fontSize:scale(10),color:'#D97706',fontFamily:'Kanit-Regular',marginTop:3}}>
-                        Min. 2,000 ETB per Labour Law
-                      </Text>
-                    </View>
-
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,textTransform:'capitalize'}]}>
-                      Proposed salary (ETB/month) *
-                    </Text>
-                    <View style={styles.inputBox}>
-                      <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13)}]}
-                        placeholder="e.g. 3500" placeholderTextColor={color.outline}
-                        value={proposedSalary} onChangeText={setSalary} keyboardType="numeric"/>
-                    </View>
-
-                    {/* Fee breakdown when salary is entered */}
-                    {proposedSalary && !isNaN(Number(proposedSalary)) && Number(proposedSalary) > 0 && (() => {
-                      const sal = Number(proposedSalary);
-                      const brokerComm = Math.round(sal * 0.10);
-                      const platformFee = Math.round(sal * 0.05);
-                      return (
-                        <View style={{backgroundColor:'#EEF2FF',borderRadius:8,padding:10,marginBottom:8,marginTop:8}}>
-                          <Text style={{fontSize:scale(11),fontFamily:'Nunito-Bold',color:color.primary,marginBottom:6}}>
-                            Cost breakdown for household:
-                          </Text>
-                          {[
-                            ['Worker salary',       `${sal.toLocaleString()} ETB/mo`,     color.textBlack],
-                            ['Platform fee (5%)',   `${platformFee.toLocaleString()} ETB/mo`, '#DC2626'],
-                            ['Your commission (10%)', `${brokerComm.toLocaleString()} ETB`, '#16A34A'],
-                          ].map(([l,v,c],i) => (
-                            <View key={i} style={{flexDirection:'row',justifyContent:'space-between',marginBottom:3}}>
-                              <Text style={{fontSize:scale(11),color:color.textGray,fontFamily:'Kanit-Regular'}}>{l}</Text>
-                              <Text style={{fontSize:scale(11),color:c,fontFamily:'Nunito-Bold'}}>{v}</Text>
-                            </View>
-                          ))}
-                          <View style={{borderTopWidth:1,borderColor:'#C7D2FE',marginTop:4,paddingTop:4}}>
-                            <View style={{flexDirection:'row',justifyContent:'space-between'}}>
-                              <Text style={{fontSize:scale(11),color:color.textBlack,fontFamily:'Nunito-Bold'}}>Household pays/mo</Text>
-                              <Text style={{fontSize:scale(11),color:color.primary,fontFamily:'Nunito-Bold'}}>
-                                {(sal + platformFee).toLocaleString()} ETB
-                              </Text>
-                            </View>
-                            <Text style={{fontSize:scale(9),color:color.textGray,fontFamily:'Kanit-Regular',marginTop:2}}>
-                              Your commission is paid once (first month only), not monthly
-                            </Text>
-                          </View>
-                        </View>
-                      );
-                    })()}
-
-                    <Text style={[textStyles.text_regular_gray,{fontSize:scale(12),marginBottom:4,marginTop:4,textTransform:'capitalize'}]}>
-                      Note to household (optional)
-                    </Text>
-                    <View style={[styles.inputBox,{minHeight:70}]}>
-                      <TextInput style={[textStyles.text_regular,{flex:1,fontSize:scale(13),textAlignVertical:'top'}]}
-                        placeholder="Brief note about suitability..." placeholderTextColor={color.outline}
-                        value={note} onChangeText={v=>v.length<=300&&setNote(v)} multiline/>
-                    </View>
-                    <View style={{marginTop:10}}>
-                      <Button theme="primary"
-                        label={isLoading?'Sending...':'Send Worker Proposal to Household'}
-                        onPress={handleSendProposal} disabled={isLoading}/>
-                    </View>
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-          <View style={{height:30}}/>
-        </ScrollView>
-        <SuccessFailModal
-          modalVisibility={modal.visible} setModalVisibility={v=>setModal(p=>({...p,visible:v}))}
-          fail={modal.fail} title={modal.title} message={modal.message}
-          handleClose={()=>{setModal(p=>({...p,visible:false})); if(!modal.fail){setView('list');setSelected(null);setCandidate(null);}}}
-        />
-      </View>
-    );
-  }
 
   // ── Request list ────────────────────────────────────────────────────────
   return (
@@ -515,6 +143,7 @@ export default function BrokerRequestFeed({navigation, route}) {
               label: req.status || 'Unknown',
               color: color.textGray,
               bg: '#F5F5F5',
+              icon: 'help-circle-outline',
             };
             const isMine = isMineReq(req);
             return (
@@ -570,7 +199,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                   )}
                   {isMine && req.status===REQUEST_STATUS.ASSIGNED && (
                     <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#9C27B0'}]}
-                      onPress={()=>{setSelected(req);setView('match');}}>
+                      onPress={()=>navigation.navigate('assign-worker', {request: req})}>
                       <MaterialCommunityIcons name="account-search-outline" size={14} color={color.white}/>
                       <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>
                         Select Worker
@@ -582,10 +211,125 @@ export default function BrokerRequestFeed({navigation, route}) {
                       {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
                         <View style={{backgroundColor:'#F3E5F5', padding:8, borderRadius:6, marginBottom:4}}>
                           <Text style={{fontSize:scale(11), color:'#7B1FA2', fontFamily:'Nunito-Bold'}}>
-                            ✓ Household accepted: {req.worker_name || req.candidate_name || 'Selected Domestic Worker'}
+                            ✓ Household accepted a proposal
                           </Text>
+                          {(() => {
+                            const allP = Array.isArray(req.proposals) ? req.proposals : (req.proposal ? [req.proposal] : []);
+                            if (allP.length === 0) return (
+                              <Text style={{fontSize:scale(11), color:'#9C27B0', fontFamily:'Kanit-Regular', marginTop:4}}>
+                                Worker details not available — proposal was sent before worker tracking was added.{'\n'}Check your worker roster for who was assigned.
+                              </Text>
+                            );
+                            return allP.map((p, pi) => (
+                              <View key={pi} style={{flexDirection:'row', alignItems:'flex-start', gap:6, marginTop:6, backgroundColor:'#F3E5F5', borderRadius:8, padding:8}}>
+                                <MaterialCommunityIcons name="account-check" size={16} color="#7B1FA2"/>
+                                <View style={{flex:1}}>
+                                  <Text style={{fontSize:scale(12), color:'#4A148C', fontFamily:'Nunito-Bold'}}>
+                                    {p.worker_name || p.reference_code || `Worker ${pi+1}`}
+                                    {p.worker_age ? `  ·  Age ${p.worker_age}` : ''}
+                                  </Text>
+                                  {p.experience_summary ? <Text style={{fontSize:scale(10), color:'#7B1FA2', fontFamily:'Kanit-Regular', marginTop:2}}>{p.experience_summary}</Text> : null}
+                                  {p.proposed_salary ? <Text style={{fontSize:scale(10), color:'#16A34A', fontFamily:'Nunito-Bold', marginTop:2}}>Salary: {p.proposed_salary}</Text> : null}
+                                  <View style={{flexDirection:'row', gap:8, marginTop:4}}>
+                                    <Text style={{fontSize:scale(9), color: p.id_verified ? '#2E7D32' : '#9CA3AF', fontFamily:'Kanit-Regular'}}>
+                                      {p.id_verified ? '✓ ID' : '✗ ID'}
+                                    </Text>
+                                    <Text style={{fontSize:scale(9), color: p.health_verified ? '#2E7D32' : '#9CA3AF', fontFamily:'Kanit-Regular'}}>
+                                      {p.health_verified ? '✓ Health' : '✗ Health'}
+                                    </Text>
+                                    <Text style={{fontSize:scale(9), color:'#3730A3', fontFamily:'Kanit-Regular'}}>
+                                      Trust: {p.trust_score ?? 0}
+                                    </Text>
+                                  </View>
+                                </View>
+                              </View>
+                            ));
+                          })()}
                         </View>
                       )}
+                      {/* Proposal details — all workers sent */}
+                      {(() => {
+                        const allProposals = Array.isArray(req.proposals) && req.proposals.length > 0
+                          ? req.proposals
+                          : (req.proposal ? [req.proposal] : []);
+                        if (allProposals.length === 0) return null;
+                        return (
+                          <View style={{marginBottom: 6}}>
+                            <View style={{flexDirection:'row', alignItems:'center', gap:5, marginBottom:6}}>
+                              <MaterialCommunityIcons name="send-check-outline" size={13} color="#3730A3"/>
+                              <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(11), color:'#3730A3'}}>
+                                {allProposals.length} worker{allProposals.length > 1 ? 's' : ''} proposed to household
+                              </Text>
+                            </View>
+                            {allProposals.map((p, pidx) => (
+                              <View key={pidx} style={{
+                                backgroundColor:'#F8F7FF', borderRadius:10, padding:10,
+                                marginBottom:6, borderWidth:1, borderColor:'#C7D2FE',
+                              }}>
+                                {/* Worker header */}
+                                <View style={{flexDirection:'row', alignItems:'center', gap:8, marginBottom:8}}>
+                                  <View style={{width:32, height:32, borderRadius:16,
+                                    backgroundColor:'#EEF2FF', alignItems:'center', justifyContent:'center'}}>
+                                    <MaterialCommunityIcons name="account" size={18} color="#3730A3"/>
+                                  </View>
+                                  <View style={{flex:1}}>
+                                    <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#111827'}}>
+                                      {p.worker_name || `Candidate ${pidx + 1}`}
+                                      {p.worker_age ? `  ·  Age ${p.worker_age}` : ''}
+                                    </Text>
+                                    <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#6B7280'}}>
+                                      {p.experience_summary || '—'}
+                                    </Text>
+                                  </View>
+                                  {/* Trust score */}
+                                  <View style={{
+                                    backgroundColor: p.trust_score >= 70 ? '#E8F5E9' : p.trust_score >= 55 ? '#FFEDD5' : '#FEE2E2',
+                                    borderRadius:8, paddingHorizontal:8, paddingVertical:4, alignItems:'center',
+                                  }}>
+                                    <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(13),
+                                      color: p.trust_score >= 70 ? '#2E7D32' : p.trust_score >= 55 ? '#B45309' : '#DC2626'}}>
+                                      {p.trust_score ?? 0}
+                                    </Text>
+                                    <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(8),
+                                      color: p.trust_score >= 70 ? '#2E7D32' : p.trust_score >= 55 ? '#B45309' : '#DC2626',
+                                      textTransform:'capitalize'}}>
+                                      {p.trust_tier || 'probation'}
+                                    </Text>
+                                  </View>
+                                </View>
+                                {/* Key fields */}
+                                {[
+                                  ['Languages',       Array.isArray(p.languages) ? p.languages.join(', ') : p.languages],
+                                  ['Location',        p.worker_location],
+                                  ['Proposed salary', p.proposed_salary],
+                                  ['ID verified',     p.id_verified != null ? (p.id_verified ? '✓ Yes' : '✗ No') : null],
+                                  ['Health verified', p.health_verified != null ? (p.health_verified ? '✓ Yes' : '✗ No') : null],
+                                  ['Start date',      p.proposed_start_date],
+                                  ['Note',            p.agent_note],
+                                ].filter(([,v]) => v != null && v !== '').map(([l,v], idx) => (
+                                  <View key={idx} style={{flexDirection:'row', justifyContent:'space-between',
+                                    paddingVertical:3, borderBottomWidth:1, borderColor:'#E0E7FF'}}>
+                                    <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#6B7280', flex:1}}>{l}</Text>
+                                    <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(10), color:'#111827', flex:2, textAlign:'right'}}>{String(v)}</Text>
+                                  </View>
+                                ))}
+                                {p.sent_at && (
+                                  <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(9), color:color.textGray, marginTop:5}}>
+                                    Sent: {new Date(p.sent_at).toLocaleString()}
+                                  </Text>
+                                )}
+                              </View>
+                            ))}
+                            <View style={{flexDirection:'row', alignItems:'center', gap:4,
+                              backgroundColor:'#F3E5F5', borderRadius:6, padding:6}}>
+                              <MaterialCommunityIcons name="shield-lock-outline" size={11} color="#9C27B0"/>
+                              <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(9), color:'#9C27B0', flex:1}}>
+                                Worker contact details hidden until household accepts and contract is signed
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })()}
                       <View style={{flexDirection:'row', justifyContent:'space-between', alignItems:'center'}}>
                         <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}>
                           <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
@@ -639,20 +383,24 @@ export default function BrokerRequestFeed({navigation, route}) {
 const styles = StyleSheet.create({
   container:  {flex:1,backgroundColor:color.white},
   scroll:     {padding:16,paddingBottom:40,backgroundColor:'#F4F6FB'},
-  tabBar:     {flexDirection:'row',backgroundColor:color.white,borderRadius:12,padding:4,marginBottom:14,elevation:1},
-  tab:        {flex:1,alignItems:'center',paddingVertical:8,borderRadius:10},
-  tabActive:  {backgroundColor:color.light_primary},
+  tabBar:     {flexDirection:'row',backgroundColor:'#EEF2FF',borderRadius:14,padding:4,marginBottom:16,
+    borderWidth:1,borderColor:'#D7E1FF',elevation:1},
+  tab:        {flex:1,alignItems:'center',justifyContent:'center',paddingVertical:10,borderRadius:10,
+    minHeight:40},
+  tabActive:  {backgroundColor:'#DCE7FF',borderWidth:1,borderColor:'#B6C8FF'},
   card:       {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2},
   detailRow:  {flexDirection:'row',justifyContent:'space-between',paddingVertical:5,
     borderBottomWidth:1,borderColor:'#F8F9FA'},
   privacyNote:{flexDirection:'row',alignItems:'flex-start',backgroundColor:'#FFF3E0',
     borderRadius:10,padding:10,marginBottom:14},
-  reqCard:    {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2},
+  reqCard:    {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:12,elevation:2,
+    borderWidth:1,borderColor:'#E6ECF5'},
   targetedBadge: {
     position:'absolute', top:-8, right:12, zIndex:2,
     flexDirection:'row', alignItems:'center',
-    backgroundColor:color.primary, borderRadius:999,
+    backgroundColor:'#1D4ED8', borderRadius:999,
     paddingHorizontal:8, paddingVertical:3,
+    shadowColor:'#1D4ED8', shadowOpacity:0.25, shadowRadius:4, shadowOffset:{width:0,height:2},
   },
   targetedCount: {
     position:'absolute', top:-6, right:-6,
@@ -662,11 +410,11 @@ const styles = StyleSheet.create({
   },
   reqTop:     {flexDirection:'row',alignItems:'flex-start'},
   reqIcon:    {width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center'},
-  statusChip: {paddingHorizontal:8,paddingVertical:3,borderRadius:8},
-  reqFooter:  {flexDirection:'row',justifyContent:'space-between',alignItems:'center',
+  statusChip: {paddingHorizontal:9,paddingVertical:4,borderRadius:8,borderWidth:1,borderColor:'#D7E1FF'},
+  reqFooter:  {flexDirection:'column',alignItems:'stretch',gap:10,
     marginTop:10,paddingTop:8,borderTopWidth:1,borderColor:color.light_primary},
-  claimBtn:   {flexDirection:'row',alignItems:'center',backgroundColor:color.primary,
-    borderRadius:10,paddingHorizontal:12,paddingVertical:6},
+  claimBtn:   {flexDirection:'row',alignItems:'center',justifyContent:'center',backgroundColor:color.primary,
+    borderRadius:10,paddingHorizontal:12,paddingVertical:8},
   candCard:   {backgroundColor:color.white,borderRadius:14,padding:14,marginBottom:10,
     elevation:2,borderWidth:1.5,borderColor:color.outline},
   candTop:    {flexDirection:'row',alignItems:'center',marginBottom:10},

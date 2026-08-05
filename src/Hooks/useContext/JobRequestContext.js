@@ -7,6 +7,7 @@
 import React, {createContext, useState, useCallback} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {PARTY_URL} from '../../config/api';
+import {updateWorkerAvailability} from '../../services/BrokerApiService';
 
 // The Party Service is the sole source of truth for the household placement lifecycle.
 const HH_URL = PARTY_URL;
@@ -194,22 +195,38 @@ export const JobRequestProvider = ({children}) => {
       return {success: false, message: 'A verified worker is required to send a proposal.'};
     }
 
+    const existingRequest = availableRequests.find(r => r.id === requestId || r._id === requestId);
+    const ownerAgencyId = proposal.broker_party_id || proposal.agency_id || proposal.brokerId || proposal.agentId || existingRequest?.agency_id || existingRequest?.broker_party_id || null;
+    const ownerAgencyName = proposal.broker_name || proposal.agency_name || proposal.brokerName || existingRequest?.agency_name || null;
+
     const safeProposal = {
-      reference_code: proposal.reference_code,
-      job_type: proposal.job_type,
-      experience_summary: proposal.experience_summary,
-      trust_score: proposal.trust_score,
-      trust_tier: proposal.trust_tier,
-      id_verified: proposal.id_verified,
-      health_verified: proposal.health_verified,
-      tb_tested: proposal.tb_tested,
-      languages: proposal.languages,
-      employer_rating: proposal.employer_rating,
-      proposed_salary: proposal.proposed_salary,
+      broker_party_id:        ownerAgencyId,
+      agency_id:             ownerAgencyId,
+      broker_name:           ownerAgencyName,
+      agency_name:           ownerAgencyName,
+      reference_code:        proposal.reference_code,
+      job_type:               proposal.job_type,
+      // worker display fields — shown to broker on proposals tab
+      worker_name:            proposal.worker_name,
+      worker_age:             proposal.worker_age,
+      worker_location:        proposal.worker_location,
+      experience_summary:     proposal.experience_summary,
+      trust_score:            proposal.trust_score,
+      trust_tier:             proposal.trust_tier,
+      id_verified:            proposal.id_verified,
+      health_verified:        proposal.health_verified,
+      tb_tested:              proposal.tb_tested,
+      languages:              Array.isArray(proposal.languages)
+                                ? proposal.languages
+                                : typeof proposal.languages === 'string'
+                                  ? proposal.languages.split(',').map(s => s.trim()).filter(Boolean)
+                                  : ['Amharic'],
+      employer_rating:        proposal.employer_rating,
+      proposed_salary:        proposal.proposed_salary,
       proposed_salary_amount: proposal.proposed_salary_amount,
-      proposed_start_date: proposal.proposed_start_date,
-      agent_note: proposal.agent_note,
-      sent_at: new Date().toISOString(),
+      proposed_start_date:    proposal.proposed_start_date,
+      agent_note:             proposal.agent_note,
+      sent_at:                new Date().toISOString(),
     };
 
     try {
@@ -230,15 +247,57 @@ export const JobRequestProvider = ({children}) => {
         return {success: false, message: data?.message || `HTTP ${res.status}`};
       }
 
-      updateCachedRequest(requestId, {
-        status: REQUEST_STATUS.PROPOSAL_SENT,
-        proposal: {...safeProposal, ...(data?.proposal || data?.data?.proposal || {})},
+      const serverProposal = data?.proposal || data?.data?.proposal || {};
+      const finalProposal  = {...safeProposal, ...serverProposal};
+      const now            = new Date().toISOString();
+
+      // Update both broker feed cache and household cache so the proposal state survives later refreshes.
+      setAvailableRequests(prev => {
+        const next = prev.map(req => {
+          if (req.id !== requestId && req._id !== requestId) return req;
+          const existing = Array.isArray(req.proposals) ? req.proposals : (req.proposal ? [req.proposal] : []);
+          const deduped = existing.filter(p => p.reference_code !== finalProposal.reference_code);
+          return {
+            ...req,
+            status:             REQUEST_STATUS.PROPOSAL_SENT,
+            agency_id:          ownerAgencyId || req.agency_id || null,
+            agency_name:        ownerAgencyName || req.agency_name || null,
+            proposals:          [...deduped, finalProposal],
+            proposal:           finalProposal,
+            updated_at:         now,
+          };
+        });
+        AsyncStorage.setItem('available_job_requests', JSON.stringify(next)).catch(() => {});
+        return next;
       });
+
+      setHouseholdRequests(prev => {
+        const next = {};
+        Object.keys(prev).forEach(householdId => {
+          next[householdId] = prev[householdId].map(req => {
+            if (req.id !== requestId && req._id !== requestId) return req;
+            const existing = Array.isArray(req.proposals) ? req.proposals : (req.proposal ? [req.proposal] : []);
+            const deduped = existing.filter(p => p.reference_code !== finalProposal.reference_code);
+            return {
+              ...req,
+              status:             REQUEST_STATUS.PROPOSAL_SENT,
+              agency_id:          ownerAgencyId || req.agency_id || null,
+              agency_name:        ownerAgencyName || req.agency_name || null,
+              proposals:          [...deduped, finalProposal],
+              proposal:           finalProposal,
+              updated_at:         now,
+            };
+          });
+          AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
+        });
+        return next;
+      });
+
       return {success: true, data: data?.data || data};
     } catch {
       return {success: false, message: 'Network error'};
     }
-  }, [updateCachedRequest]);
+  }, [availableRequests]);
 
   const mutateHouseholdRequest = useCallback(async (requestId, action, body = {}) => {
     try {
@@ -261,9 +320,19 @@ export const JobRequestProvider = ({children}) => {
     const result = await mutateHouseholdRequest(requestId, 'accept-proposal');
     if (result.success) {
       updateCachedRequest(requestId, {status: REQUEST_STATUS.MATCH_ACCEPTED});
+      // Set the accepted worker to 'assigned', release others back to 'available'
+      const req = availableRequests.find(r => r.id === requestId || r._id === requestId);
+      if (req) {
+        const allProposals = Array.isArray(req.proposals) ? req.proposals : (req.proposal ? [req.proposal] : []);
+        
+        allProposals.forEach(p => {
+          const wid = p.reference_code || p.candidate_party_id;
+          if (wid) updateWorkerAvailability(wid, 'assigned').catch(() => {});
+        });
+      }
     }
     return result;
-  }, [mutateHouseholdRequest, updateCachedRequest]);
+  }, [mutateHouseholdRequest, updateCachedRequest, availableRequests]);
 
   // ── Household: Reject proposal ───────────────────────────────────────────
   const rejectProposal = useCallback(async requestId => {
@@ -273,9 +342,19 @@ export const JobRequestProvider = ({children}) => {
         status: REQUEST_STATUS.ASSIGNED,
         proposal: null,
       });
+      // Release all proposed workers back to available
+      const req = availableRequests.find(r => r.id === requestId || r._id === requestId);
+      if (req) {
+        const allProposals = Array.isArray(req.proposals) ? req.proposals : (req.proposal ? [req.proposal] : []);
+        
+        allProposals.forEach(p => {
+          const wid = p.reference_code || p.candidate_party_id;
+          if (wid) updateWorkerAvailability(wid, 'available').catch(() => {});
+        });
+      }
     }
     return result;
-  }, [mutateHouseholdRequest, updateCachedRequest]);
+  }, [mutateHouseholdRequest, updateCachedRequest, availableRequests]);
 
   // ── Update request status (broker: contract_pending, active, etc.) ───────
   const updateRequestStatus = useCallback(async (requestId, status) => {
@@ -422,17 +501,37 @@ export const JobRequestProvider = ({children}) => {
   const fetchBrokerRequestsServer = useCallback(async (filters = {}) => {
     try {
       const h = await buildHeaders();
-      // GET /household-requests/available — party-service returns:
-      // - Pending requests with no broker assigned (open to all brokers)
-      // - Pending requests assigned to this broker specifically
       const params = new URLSearchParams();
       if (filters.location) params.append('location', filters.location);
       if (filters.service)  params.append('service', filters.service);
       const query = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${HH_URL}/household-requests/available${query}`, {headers: h});
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return {success: false, message: data?.message || `HTTP ${res.status}`};
-      const requests = Array.isArray(data) ? data : data?.requests || data?.data || [];
+
+      // Fetch both available (open) and claimed (broker's own requests including proposal_sent)
+      const [availRes, claimedRes] = await Promise.allSettled([
+        fetch(`${HH_URL}/household-requests/available${query}`, {headers: h}),
+        fetch(`${HH_URL}/household-requests/claimed`, {headers: h}),
+      ]);
+
+      let requests = [];
+
+      if (availRes.status === 'fulfilled' && availRes.value.ok) {
+        const data = await availRes.value.json().catch(() => ({}));
+        const list = Array.isArray(data) ? data : data?.requests || data?.data || [];
+        requests = [...requests, ...list];
+      }
+
+      if (claimedRes.status === 'fulfilled' && claimedRes.value.ok) {
+        const data = await claimedRes.value.json().catch(() => ({}));
+        const list = Array.isArray(data) ? data : data?.requests || data?.data || [];
+        // Merge — avoid duplicates by id
+        const existingIds = new Set(requests.map(r => r._id || r.id));
+        list.forEach(r => { if (!existingIds.has(r._id || r.id)) requests.push(r); });
+      }
+
+      if (requests.length === 0 && availRes.status === 'rejected') {
+        return {success: false, message: 'Network error'};
+      }
+
       return {success: true, data: requests};
     } catch {
       return {success: false, message: 'Network error'};
@@ -587,43 +686,100 @@ export const JobRequestProvider = ({children}) => {
     const resolvedFilters = typeof filters === 'string' ? {location: filters} : filters;
     const result = await fetchBrokerRequestsServer(resolvedFilters);
     if (result.success) {
-      // Normalize party-service /household-requests/available response
-      const normalized = result.data.map(r => ({
-        id:               r._id || r.id,
-        household_id:     r.household_id,
-        household_name:   r.household_name || null,
-        job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
-        arrangement:      r.arrangement || r.employment_type || '—',
-        salary_range:     r.offered_salary
-                            ? `${r.offered_salary} ${r.currency || 'ETB'}`
-                            : r.salary_range || '—',
-        salary_budget:    r.offered_salary,
-        salary_currency:  r.currency || 'ETB',
-        region:           r.location_summary || r.subcity || r.region || 'Addis Ababa',
-        subcity:          r.subcity,
-        woreda:           r.woreda,
-        location_summary: r.location_summary,
-        experience_level: r.experience_level || '—',
-        preferred_language: r.languages?.[0] || r.preferred_language,
-        schedule:         r.working_days?.join(', ') || r.schedule,
-        accommodation_provided: r.accommodation_provided || false,
-        meals_provided:   r.meals_provided || false,
-        notes:            r.notes || r.special_instructions || '',
-        required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
-        employment_type:  r.arrangement || r.employment_type,
-        status:           r.status === 'pending'              ? REQUEST_STATUS.PENDING
-                        : r.status === 'assigned_to_agency'  ? REQUEST_STATUS.ASSIGNED
-                        : r.status === 'claimed'             ? REQUEST_STATUS.ASSIGNED
-                        : r.status === 'proposal_received'   ? REQUEST_STATUS.PROPOSAL_SENT
-                        : r.status === 'match_accepted'      ? REQUEST_STATUS.MATCH_ACCEPTED
-                        : r.status === 'active'              ? REQUEST_STATUS.ACTIVE
-                        : r.status === 'completed'           ? REQUEST_STATUS.COMPLETED
-                        : r.status || REQUEST_STATUS.PENDING,
-        agency_id:        r.agency_id || r.broker_party_id || null,
-        agency_name:      r.agency_name || null,
-        created_at:       r.created_at || r.createdAt || new Date().toISOString(),
-        updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
-      }));
+      // Normalize party-service /household-requests/available response.
+      // Preserve any broker-side local proposal state already cached in AsyncStorage,
+      // otherwise a later refresh can clear the visible "Proposal Sent" badge.
+      const cachedRaw = await AsyncStorage.getItem('available_job_requests');
+      const cached = cachedRaw ? JSON.parse(cachedRaw) : [];
+
+      const normalized = result.data.map(r => {
+        const serverId = r._id || r.id;
+        const localMatch = cached.find(item => (item.id === serverId || item._id === serverId));
+        const normalizedReq = {
+          id:               serverId,
+          household_id:     r.household_id,
+          household_name:   r.household_name || null,
+          job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
+          arrangement:      r.arrangement || r.employment_type || '—',
+          salary_range:     r.offered_salary
+                              ? `${r.offered_salary} ${r.currency || 'ETB'}`
+                              : r.salary_range || '—',
+          salary_budget:    r.offered_salary,
+          salary_currency:  r.currency || 'ETB',
+          region:           r.location_summary || r.subcity || r.region || 'Addis Ababa',
+          subcity:          r.subcity,
+          woreda:           r.woreda,
+          location_summary: r.location_summary,
+          experience_level: r.experience_level || '—',
+          preferred_language: r.languages?.[0] || r.preferred_language,
+          schedule:         r.working_days?.join(', ') || r.schedule,
+          accommodation_provided: r.accommodation_provided || false,
+          meals_provided:   r.meals_provided || false,
+          notes:            r.notes || r.special_instructions || '',
+          required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
+          employment_type:  r.arrangement || r.employment_type,
+          status:           r.status === 'pending'             ? REQUEST_STATUS.PENDING
+                          : r.status === 'assigned_to_agency'  ? REQUEST_STATUS.ASSIGNED
+                          : r.status === 'claimed'             ? REQUEST_STATUS.ASSIGNED
+                          : r.status === 'proposal_received'   ? REQUEST_STATUS.PROPOSAL_SENT
+                          : r.status === 'match_accepted'      ? REQUEST_STATUS.MATCH_ACCEPTED
+                          : r.status === 'active'              ? REQUEST_STATUS.ACTIVE
+                          : r.status === 'completed'           ? REQUEST_STATUS.COMPLETED
+                          : r.status || REQUEST_STATUS.PENDING,
+          agency_id:        r.agency_id || r.broker_party_id || null,
+          agency_name:      r.agency_name || null,
+          created_at:       r.created_at || r.createdAt || new Date().toISOString(),
+          updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
+        };
+
+        if (!localMatch) return normalizedReq;
+
+        const keepLocalState = [
+          REQUEST_STATUS.ASSIGNED,
+          REQUEST_STATUS.PROPOSAL_SENT,
+          REQUEST_STATUS.MATCH_ACCEPTED,
+          REQUEST_STATUS.INTERVIEW_SCHEDULED,
+          REQUEST_STATUS.CONTRACT_PENDING,
+          REQUEST_STATUS.ACTIVE,
+          REQUEST_STATUS.COMPLETED,
+        ].includes(localMatch.status);
+
+        return {
+          ...normalizedReq,
+          ...localMatch,
+          id: normalizedReq.id,
+          household_id: normalizedReq.household_id || localMatch.household_id,
+          household_name: normalizedReq.household_name || localMatch.household_name,
+          job_type: normalizedReq.job_type || localMatch.job_type,
+          arrangement: normalizedReq.arrangement || localMatch.arrangement,
+          salary_range: normalizedReq.salary_range || localMatch.salary_range,
+          salary_budget: normalizedReq.salary_budget ?? localMatch.salary_budget,
+          salary_currency: normalizedReq.salary_currency || localMatch.salary_currency,
+          region: normalizedReq.region || localMatch.region,
+          subcity: normalizedReq.subcity || localMatch.subcity,
+          woreda: normalizedReq.woreda || localMatch.woreda,
+          location_summary: normalizedReq.location_summary || localMatch.location_summary,
+          experience_level: normalizedReq.experience_level || localMatch.experience_level,
+          preferred_language: normalizedReq.preferred_language || localMatch.preferred_language,
+          schedule: normalizedReq.schedule || localMatch.schedule,
+          accommodation_provided: normalizedReq.accommodation_provided ?? localMatch.accommodation_provided,
+          meals_provided: normalizedReq.meals_provided ?? localMatch.meals_provided,
+          notes: normalizedReq.notes || localMatch.notes,
+          required_services: normalizedReq.required_services || localMatch.required_services,
+          employment_type: normalizedReq.employment_type || localMatch.employment_type,
+          status: keepLocalState ? localMatch.status : normalizedReq.status,
+          agency_id: localMatch.agency_id ?? normalizedReq.agency_id,
+          agency_name: localMatch.agency_name ?? normalizedReq.agency_name,
+          created_at: localMatch.created_at || normalizedReq.created_at,
+          updated_at: localMatch.updated_at || normalizedReq.updated_at,
+          proposals: Array.isArray(localMatch.proposals) && localMatch.proposals.length > 0
+            ? localMatch.proposals
+            : (Array.isArray(normalizedReq.proposals) && normalizedReq.proposals.length > 0
+              ? normalizedReq.proposals
+              : (normalizedReq.proposal ? [normalizedReq.proposal] : [])),
+          proposal: localMatch.proposal || normalizedReq.proposal || null,
+        };
+      });
       setAvailableRequests(normalized);
       AsyncStorage.setItem('available_job_requests', JSON.stringify(normalized)).catch(()=>{});
     } else {

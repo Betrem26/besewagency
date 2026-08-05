@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, {createContext, useState, useEffect} from 'react';
+import React, {createContext, useState, useEffect, useContext} from 'react';
 import i18n from '../../language/i18n';
 
 
@@ -57,4 +57,15 @@ export const PreferenceProvider = ({children}) => {
       {children}
     </PreferenceContext.Provider>
   );
+};
+
+// Convenience hook for components expecting a `useLocalization` hook
+export const useLocalization = () => {
+  const ctx = useContext(PreferenceContext);
+  if (!ctx) return {translate: v => v.replace(/_/g, ' '), language: JSON.stringify({name: 'English', code: 'en'}), SetLanguage: async () => {}};
+  return {
+    translate: ctx.translate,
+    language: ctx.language,
+    SetLanguage: ctx.SetLanguage,
+  };
 };
