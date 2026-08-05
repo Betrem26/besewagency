@@ -63,8 +63,12 @@ export default function AccountType({navigation}) {
   });
   const [dropLang, setdropLang] = useState(false);
   const langData = [
-    {name: 'english', code: 'en'},
-    {name: 'amharic', code: 'am'},
+    {name: 'English',      code: 'en'},
+    {name: 'አማርኛ',        code: 'am'},
+    {name: 'Afaan Oromoo', code: 'om'},
+    {name: 'ትግርኛ',        code: 'ti'},
+    {name: 'العربية',      code: 'ar'},
+    {name: 'Soomaali',     code: 'so'},
   ];
 
   const [currentLanguage, setCurrentLanguage] = useState(
@@ -204,7 +208,7 @@ export default function AccountType({navigation}) {
                       changeLan(index);
                     }}
                     style={[{padding: 5}]}>
-                    <Text>{lang.name=='english'?'English':lang.name=='amharic'?"አማርኛ":null} </Text>
+                    <Text>{lang.name}</Text>
                   </TouchableOpacity>
                 );
               })}

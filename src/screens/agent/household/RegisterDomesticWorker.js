@@ -478,6 +478,27 @@ export default function RegisterDomesticWorker({navigation}) {
     if (step === 2) {
       if (!idType)   { Alert.alert('Required', 'Select ID type'); return false; }
       if (!idNumber) { Alert.alert('Required', 'Enter ID number'); return false; }
+      if (idType === 'National ID') {
+        const cleanId = idNumber.trim();
+        if (!/^[0-9]{10}$/.test(cleanId)) {
+          Alert.alert('Invalid National ID', 'Enter a valid 10-digit national ID number.');
+          return false;
+        }
+      }
+      if (idType === 'Kebele ID') {
+        const cleanId = idNumber.trim();
+        if (!/^[0-9]{5,12}$/.test(cleanId)) {
+          Alert.alert('Invalid Kebele ID', 'Enter a valid Kebele ID using only digits.');
+          return false;
+        }
+      }
+      if (idType === 'Passport' || idType === 'Driving Licence') {
+        const cleanId = idNumber.trim();
+        if (!/^[A-Za-z0-9\-\s]{5,20}$/.test(cleanId)) {
+          Alert.alert('Invalid ID Number', 'Enter a valid passport or driving licence number.');
+          return false;
+        }
+      }
       if (!idFront)  { Alert.alert('Required', 'Upload front of ID'); return false; }
     }
     if (step === 3) {
