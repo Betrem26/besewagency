@@ -1,8 +1,47 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {createContext, useState, useEffect, useContext} from 'react';
 import i18n from '../../language/i18n';
+import * as RNLocalize from 'react-native-localize';
 
-
+// Language configuration with flags and RTL support
+const SUPPORTED_LANGUAGES = {
+  en: { 
+    name: 'English', 
+    nativeName: 'English',
+    flag: '🇺🇸', 
+    rtl: false 
+  },
+  am: { 
+    name: 'Amharic', 
+    nativeName: 'አማርኛ',
+    flag: '🇪🇹', 
+    rtl: false 
+  },
+  om: { 
+    name: 'Oromo', 
+    nativeName: 'Afaan Oromoo',
+    flag: '🇪🇹', 
+    rtl: false 
+  },
+  ti: { 
+    name: 'Tigrinya', 
+    nativeName: 'ትግርኛ',
+    flag: '🇪🇹', 
+    rtl: false 
+  },
+  ar: { 
+    name: 'Arabic', 
+    nativeName: 'العربية',
+    flag: '🇸🇦', 
+    rtl: true 
+  },
+  so: { 
+    name: 'Somali', 
+    nativeName: 'Soomaali',
+    flag: '🇸🇴', 
+    rtl: false 
+  }
+};
 
 export const PreferenceContext = createContext();
 
@@ -10,62 +49,191 @@ export const PreferenceProvider = ({children}) => {
   const [language, setLanguage] = useState(
     JSON.stringify({name: 'English', code: 'en'})
   );
-  // console.log(JSON.parse(language).code);
- 
-   i18n.locale =   JSON.parse(language).code;
-  //  i18n.locale = 'en'
-  const translate = val => {
+  const [isRTL, setIsRTL] = useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  // Get current language info
+  const getCurrentLanguage = () => {
     try {
-      const result = i18n.t(val);
-      // i18n-js returns object if key is a nested object, or [missing...] string
-      if (typeof result === 'string') {
-        if (result.startsWith('[missing')) return val.replace(/_/g, ' ');
-        return result;
-      }
-      return val.replace(/_/g, ' ');
+      return JSON.parse(language);
     } catch {
-      return val.replace(/_/g, ' ');
+      return {name: 'English', code: 'en'};
     }
   };
 
-  const fetchLang = async () => {
-    let language = await AsyncStorage.getItem('language');
+  // Set i18n locale and RTL direction
+  const updateLocale = (langCode) => {
+    i18n.locale = langCode;
+    const langInfo = SUPPORTED_LANGUAGES[langCode];
+    setIsRTL(langInfo?.rtl || false);
+  };
 
-    if (language) {
-      setLanguage(language);
+  // Enhanced translation function with fallbacks
+  const translate = (key, options = {}) => {
+    try {
+      let translation = i18n.t(key, options);
+      
+      // Check if translation is missing (returns key wrapped in brackets)
+      if (translation.startsWith('[') && translation.endsWith(']')) {
+        // Fallback to key formatted as readable text
+        return key.replace(/_/g, ' ').replace(/([A-Z])/g, ' $1').trim();
+      }
+      
+      return translation;
+    } catch (error) {
+      console.warn('Translation error for key:', key, error);
+      return key.replace(/_/g, ' ');
     }
   };
+
+  // Get translation with pluralization support
+  const translatePlural = (key, count = 1, options = {}) => {
+    return translate(key, { count, ...options });
+  };
+
+  // Format currency based on locale
+  const formatCurrency = (amount, currency = 'ETB') => {
+    const currentLang = getCurrentLanguage();
+    try {
+      return new Intl.NumberFormat(currentLang.code === 'am' ? 'am-ET' : 'en-ET', {
+        style: 'currency',
+        currency: currency,
+        minimumFractionDigits: 2
+      }).format(amount);
+    } catch {
+      return `${currency} ${amount.toFixed(2)}`;
+    }
+  };
+
+  // Format date based on locale
+  const formatDate = (date, options = {}) => {
+    const currentLang = getCurrentLanguage();
+    try {
+      return new Intl.DateTimeFormat(currentLang.code === 'am' ? 'am-ET' : 'en-ET', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        ...options
+      }).format(new Date(date));
+    } catch {
+      return new Date(date).toLocaleDateString();
+    }
+  };
+
+  // Fetch saved language from storage
+  const fetchLanguage = async () => {
+    try {
+      const savedLanguage = await AsyncStorage.getItem('besew_language');
+      
+      if (savedLanguage) {
+        const parsed = JSON.parse(savedLanguage);
+        setLanguage(savedLanguage);
+        updateLocale(parsed.code);
+      } else {
+        // Auto-detect device language
+        const deviceLocales = RNLocalize.getLocales();
+        const deviceLang = deviceLocales[0]?.languageCode || 'en';
+        
+        if (SUPPORTED_LANGUAGES[deviceLang]) {
+          const langInfo = SUPPORTED_LANGUAGES[deviceLang];
+          const langString = JSON.stringify({
+            name: langInfo.name,
+            code: deviceLang,
+            nativeName: langInfo.nativeName,
+            flag: langInfo.flag
+          });
+          setLanguage(langString);
+          updateLocale(deviceLang);
+        }
+      }
+    } catch (error) {
+      console.warn('Error fetching language:', error);
+    } finally {
+      setIsInitialized(true);
+    }
+  };
+
   useEffect(() => {
-    // SetLanguage(JSON.stringify({name: 'English', code: 'en'}));
-    // SetLanguage('en');
-
-    fetchLang();
+    fetchLanguage();
   }, []);
 
-  const SetLanguage = async lang => {
-    setLanguage(lang);
-    await AsyncStorage.setItem('language', lang);
+  useEffect(() => {
+    if (isInitialized) {
+      const currentLang = getCurrentLanguage();
+      updateLocale(currentLang.code);
+    }
+  }, [language, isInitialized]);
+
+  // Set language with persistence
+  const setLanguagePreference = async (langCode) => {
+    try {
+      const langInfo = SUPPORTED_LANGUAGES[langCode];
+      
+      if (!langInfo) {
+        console.warn('Unsupported language:', langCode);
+        return;
+      }
+
+      const langString = JSON.stringify({
+        name: langInfo.name,
+        code: langCode,
+        nativeName: langInfo.nativeName,
+        flag: langInfo.flag
+      });
+
+      setLanguage(langString);
+      await AsyncStorage.setItem('besew_language', langString);
+      updateLocale(langCode);
+    } catch (error) {
+      console.error('Error setting language:', error);
+    }
+  };
+
+  // Get available languages
+  const getAvailableLanguages = () => {
+    return Object.entries(SUPPORTED_LANGUAGES).map(([code, info]) => ({
+      code,
+      ...info
+    }));
+  };
+
+  const contextValue = {
+    // Language state
+    language,
+    currentLanguage: getCurrentLanguage(),
+    isRTL,
+    isInitialized,
+    
+    // Language management
+    setLanguage: setLanguagePreference,
+    getAvailableLanguages,
+    
+    // Translation functions
+    translate,
+    t: translate, // Shorthand alias
+    translatePlural,
+    tp: translatePlural, // Shorthand alias
+    
+    // Formatting functions
+    formatCurrency,
+    formatDate,
+    
+    // Utility
+    getSupportedLanguages: () => SUPPORTED_LANGUAGES
   };
 
   return (
-    <PreferenceContext.Provider
-      value={{
-        SetLanguage,
-        language,
-        translate,
-      }}>
+    <PreferenceContext.Provider value={contextValue}>
       {children}
     </PreferenceContext.Provider>
   );
 };
 
-// Convenience hook for components expecting a `useLocalization` hook
+// Custom hook for using localization
 export const useLocalization = () => {
-  const ctx = useContext(PreferenceContext);
-  if (!ctx) return {translate: v => v.replace(/_/g, ' '), language: JSON.stringify({name: 'English', code: 'en'}), SetLanguage: async () => {}};
-  return {
-    translate: ctx.translate,
-    language: ctx.language,
-    SetLanguage: ctx.SetLanguage,
-  };
+  const context = useContext(PreferenceContext);
+  if (!context) {
+    throw new Error('useLocalization must be used within PreferenceProvider');
+  }
+  return context;
 };
