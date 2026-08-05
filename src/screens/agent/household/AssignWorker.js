@@ -236,23 +236,43 @@ export default function AssignWorker({route, navigation}) {
 
                 {/* Top row: checkbox + match badge */}
                 <View style={s.cardTopRow}>
-                  <View style={[s.matchBadge,{backgroundColor:hits>0?'#E8F5E9':'#F3F4F6'}]}>
-                    <MaterialCommunityIcons name={hits>0?'check-all':'minus'} size={11} color={hits>0?color.green:color.textGray}/>
-                    <Text style={[s.matchText,{color:hits>0?color.green:color.textGray}]}>
-                      {hits>0?`${hits} service match`:'No match'}
-                    </Text>
-                    {w._score != null && <Text style={s.serverScore}>· Server: {w._score}</Text>}
-                    {/* Show percentage match: prefer server score, otherwise local computed score */}
-                    <Text style={s.serverScore}>· {Math.round(w._score != null ? w._score : (local.matchScore || 0))}%</Text>
-                    {matchedServices && matchedServices.length > 0 ? (
-                      <View style={{marginLeft:8, flexDirection:'row', alignItems:'center'}}>
-                        {matchedServices.map((m, mi) => (
-                          <View key={mi} style={{backgroundColor:'#E8F5E9', paddingHorizontal:6, paddingVertical:3, borderRadius:6, marginLeft:6}}>
-                            <Text style={{fontSize:10, color:color.green, fontFamily:'Kanit-Regular'}}>{m.charAt(0).toUpperCase() + m.slice(1)}</Text>
+                  <View style={{flex:1}}>
+                    {/* Match percentage + breakdown */}
+                    <View style={[s.matchBadge,{backgroundColor:hits>0?'#E8F5E9':'#F3F4F6', marginBottom:4}]}>
+                      <MaterialCommunityIcons name={hits>0?'check-all':'minus'} size={11} color={hits>0?color.green:color.textGray}/>
+                      <Text style={[s.matchText,{color:hits>0?color.green:color.textGray, fontFamily:'Nunito-Bold'}]}>
+                        {Math.round(w._score != null ? w._score : (local.matchScore || 0))}% Match
+                      </Text>
+                      {local.matchDetails?.isTopMatch && (
+                        <Text style={{fontSize:scale(9),color:'#D97706',fontFamily:'Nunito-Bold',marginLeft:4}}>★ Top</Text>
+                      )}
+                    </View>
+                    {/* Score breakdown pills */}
+                    <View style={{flexDirection:'row', flexWrap:'wrap', gap:4}}>
+                      {(() => {
+                        const d = local.matchDetails || {};
+                        const items = [
+                          {label:'Service', score: d.serviceScore, max:40, color:'#16A34A'},
+                          {label:'Employment', score: d.employmentScore, max:20, color:'#3680E1'},
+                          {label:'Location', score: d.locationScore, max:20, color:'#9C27B0'},
+                          {label:'Trust', score: d.trustScore, max:20, color:'#FF9800'},
+                        ];
+                        return items.map((it, ii) => (
+                          <View key={ii} style={{
+                            flexDirection:'row', alignItems:'center', gap:2,
+                            backgroundColor: it.score > 0 ? it.color+'18' : '#F3F4F6',
+                            borderRadius:5, paddingHorizontal:5, paddingVertical:2,
+                          }}>
+                            <Text style={{fontSize:scale(8), color: it.score > 0 ? it.color : '#9CA3AF', fontFamily:'Nunito-Bold'}}>
+                              {it.label}
+                            </Text>
+                            <Text style={{fontSize:scale(8), color: it.score > 0 ? it.color : '#9CA3AF', fontFamily:'Kanit-Regular'}}>
+                              {it.score ?? '—'}/{it.max}
+                            </Text>
                           </View>
-                        ))}
-                      </View>
-                    ) : null}
+                        ));
+                      })()}
+                    </View>
                   </View>
                   <View style={[s.checkbox, sel && s.checkboxOn]}>
                     {sel && <AntDesign name="check" size={12} color="#fff"/>}
