@@ -10,6 +10,7 @@ import {FeedbackProvider} from './src/Hooks/useContext/FeedbackContext';
 import {ContractProvider} from './src/Hooks/useContext/ContractContext';
 import {JobRequestProvider} from './src/Hooks/useContext/JobRequestContext';
 import {BrokerProvider} from './src/Hooks/useContext/BrokerContext';
+import FloatingLanguageButton from './src/components/FloatingLanguageButton';
 import {enableScreens} from 'react-native-screens';
 
 enableScreens();
@@ -29,6 +30,12 @@ function App() {
                   <BrokerProvider>
                     <NavigationContainer>
                       <TopLevelStack />
+                      {/* Floating Language Selector - Modern Design */}
+                      <FloatingLanguageButton
+                        position="bottom-right"
+                        theme="primary"
+                        size="medium"
+                      />
                     </NavigationContainer>
                   </BrokerProvider>
                 </JobRequestProvider>

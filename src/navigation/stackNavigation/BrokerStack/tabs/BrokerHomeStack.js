@@ -43,13 +43,27 @@ export default function BrokerHomeStack() {
 
       {/* ΓöÇΓöÇ Main dashboard ΓöÇΓöÇ */}
       <Stack.Screen name="broker-home"       component={EnhancedHomeScreen}/>
+      <Stack.Screen name="broker-dashboard"  component={BrokerDashboard}/>
       <Stack.Screen name="broker-profile"    component={BrokerProfile}/>
       <Stack.Screen name="profile"           component={BrokerProfile}/>
       <Stack.Screen name="notification"      component={BrokerRequestFeed}/>
 
       {/* ΓöÇΓöÇ Household placement requests ΓöÇΓöÇ */}
-      <Stack.Screen name="broker-requests"         component={BrokerRequestFeed}/>
+      <Stack.Screen name="broker-requests"           component={BrokerRequestFeed}/>
       <Stack.Screen name="household-requests-broker" component={BrokerRequestFeed}/>
+      <Stack.Screen name="HouseholdRequests"         component={BrokerRequestFeed}/>
+      <Stack.Screen name="RequestDetails"            component={BrokerRequestFeed}/>
+      <Stack.Screen name="SelectCandidate"           component={AddCandidates}/>
+
+      {/* ΓöÇΓöÇ Navigation screens for enhanced home ΓöÇΓöÇ */}
+      <Stack.Screen name="Candidates"              component={Candidates}/>
+      <Stack.Screen name="Placements"              component={MyWorkers}/>
+      <Stack.Screen name="Requests"                component={BrokerRequestFeed}/>
+      <Stack.Screen name="Earnings"                component={Commisions}/>
+      <Stack.Screen name="RegisterCandidate"       component={AddCandidates}/>
+      <Stack.Screen name="PostJob"                 component={BrokerRequestFeed}/>
+      <Stack.Screen name="SearchCandidates"        component={Candidates}/>
+      <Stack.Screen name="Reports"                 component={TrustScoreDashboard}/>
 
       {/* ΓöÇΓöÇ Domestic worker roster ΓöÇΓöÇ */}
       <Stack.Screen name="broker-candidates"       component={Candidates}/>
