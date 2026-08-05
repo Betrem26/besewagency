@@ -3,6 +3,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 
 // Broker core screens
 import BrokerDashboard       from '../../../../screens/broker/BrokerDashboard';
+import EnhancedHomeScreen    from '../../../../screens/EnhancedHomeScreen';
 import BrokerRequestFeed     from '../../../../screens/broker/BrokerRequestFeed';
 import BrokerProfile         from '../../../../screens/broker/BrokerProfile';
 
@@ -41,7 +42,7 @@ export default function BrokerHomeStack() {
     <Stack.Navigator screenOptions={{headerShown: false}}>
 
       {/* ΓöÇΓöÇ Main dashboard ΓöÇΓöÇ */}
-      <Stack.Screen name="broker-home"       component={BrokerDashboard}/>
+      <Stack.Screen name="broker-home"       component={EnhancedHomeScreen}/>
       <Stack.Screen name="broker-profile"    component={BrokerProfile}/>
       <Stack.Screen name="profile"           component={BrokerProfile}/>
       <Stack.Screen name="notification"      component={BrokerRequestFeed}/>
