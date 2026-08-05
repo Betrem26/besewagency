@@ -8,7 +8,7 @@ import {color} from '../styles/Styles';
 import {scale} from 'react-native-size-matters';
 
 export default function FloatingLanguageButton({style}) {
-  const {language, setLanguage} = useContext(PreferenceContext);
+  const {language, SetLanguage} = useContext(PreferenceContext);
 
   const isAmharic = (() => {
     try { return JSON.parse(language)?.code === 'am'; } catch { return false; }
@@ -18,7 +18,7 @@ export default function FloatingLanguageButton({style}) {
     const next = isAmharic
       ? JSON.stringify({name: 'English', code: 'en'})
       : JSON.stringify({name: 'አማርኛ',   code: 'am'});
-    setLanguage(next);
+    SetLanguage(next);
   };
 
   return (

@@ -33,7 +33,8 @@ function scoreWorker(worker, request) {
   const wServices = (worker.offered_services || []).map(s => s.toLowerCase());
 
   // Service match (0–40 pts) — MANDATORY gate
-  const serviceHits = reqServices.filter(sv => wServices.includes(sv)).length;
+  const matchedServices = reqServices.filter(sv => wServices.includes(sv));
+  const serviceHits = matchedServices.length;
   const jobHit = wServices.includes(mappedReqJob) ? 1 : 0;
   const serviceMatch = Math.max(serviceHits, jobHit);
   const serviceScore = Math.min(serviceMatch * 20, 40);
@@ -64,6 +65,17 @@ function scoreWorker(worker, request) {
 
   const total = serviceScore + employmentScore + locationScore + trustScore;
 
+  const badges = [];
+  // Add service badges (human-friendly) when services matched
+  if (matchedServices && matchedServices.length > 0) {
+    matchedServices.forEach(sv => {
+      // capitalize first letter for display
+      badges.push(sv.charAt(0).toUpperCase() + sv.slice(1));
+    });
+  } else if (jobHit && mappedReqJob) {
+    badges.push(mappedReqJob.charAt(0).toUpperCase() + mappedReqJob.slice(1));
+  }
+
   return {
     score: total,
     details: {
@@ -73,6 +85,8 @@ function scoreWorker(worker, request) {
       locationScore,
       trustScore,
       isTopMatch: total >= 60,
+      matchedServices,
+      badges,
     },
   };
 }
