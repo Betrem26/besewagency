@@ -424,14 +424,20 @@ export const AuthProvider = ({children}) => {
     try {
       const url = 'https://account.besewonline.com/auth/login';
       const trimmed = String(identifier || '').trim();
+      if (!trimmed) {
+        setIsloading(false);
+        return {success: false, message: 'Please enter phone number or email.'};
+      }
       const forcePhone = options.forcePhone === true;
       const isPhone =
         forcePhone ||
         trimmed.startsWith('+') ||
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
       const loginIdentifier = isPhone ? normalizePhone(trimmed) : trimmed.toLowerCase();
-      // New API uses "emailOrPhone" as the single identifier field
-      const body = {emailOrPhone: loginIdentifier, password};
+      // Live API uses phonenumber/email fields separately
+      const body = isPhone
+        ? {phonenumber: loginIdentifier, password}
+        : {email: loginIdentifier, password};
 
       const response = await fetch(url, {
         method: 'POST',
