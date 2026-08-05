@@ -14,35 +14,9 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {useLocalization} from '../../Hooks/useContext/Preference';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const ROLES = [
-  {
-    id: 1,
-    key: 'agency',
-    label: 'Agency',
-    sub: 'Staffing agency / company account',
-    icon: 'office-building-outline',
-    color: '#3680E1',
-    appRole: 'agent',
-    accountApiRole: 'agency',
-    partyType: 2,
-  },
-  {
-    id: 2,
-    key: 'broker',
-    label: 'Broker',
-    sub: 'Verified domestic placement broker',
-    icon: 'handshake-outline',
-    color: '#9C27B0',
-    appRole: 'broker',
-    accountApiRole: 'broker',  // account-service supports 'broker' as a distinct role
-    partyType: 3,              // party_type.id: 3 = BROKER
-  },
-];
-
-const STEPS = ['Account type', 'Details', 'Security'];
 
 function Field({
   fieldKey,
@@ -100,6 +74,22 @@ function Field({
 
 export default function SignUp({navigation}) {
   const {registerWithAPI} = useContext(AuthContext);
+  const {translate} = useLocalization();
+  const t = (k) => translate(`auth.${k}`);
+
+  const ROLES = [
+    {
+      id: 1, key: 'agency', label: t('agency_label'), sub: t('agency_sub'),
+      icon: 'office-building-outline', color: '#3680E1',
+      appRole: 'agent', accountApiRole: 'agency', partyType: 2,
+    },
+    {
+      id: 2, key: 'broker', label: t('broker_label'), sub: t('broker_sub'),
+      icon: 'handshake-outline', color: '#9C27B0',
+      appRole: 'broker', accountApiRole: 'broker', partyType: 3,
+    },
+  ];
+  const STEPS = [t('step_account_type'), t('step_details'), t('step_security')];
 
   const [step, setStep] = useState(0);
   const [role, setRole] = useState(null);
@@ -209,10 +199,7 @@ export default function SignUp({navigation}) {
 
       // Account created — OTP verification happens in the profile section after sign-in.
       // Send user to login now; they'll verify phone from their profile/account screen.
-      showOk(
-        'Account created! Sign in with your phone and password. You can verify your phone from your profile.',
-        true,
-      );
+      showOk(t('account_created_msg'), true);
     } catch {
       showErr('Network error. Please check your connection.');
     }
@@ -239,13 +226,10 @@ export default function SignUp({navigation}) {
           </TouchableOpacity>
           <View style={s.headerCenter}>
             <Text style={s.headerTitle}>
-              {step === 3
-                ? 'Verify Phone'
-                : role?.key === 'broker'
-                  ? 'Register as Broker'
-                  : role?.key === 'agency'
-                    ? 'Register as Agency'
-                    : 'Create Account'}
+              {step === 3 ? translate('otp_verification.verify_phone_number')
+                : role?.key === 'broker' ? t('register_as_broker')
+                : role?.key === 'agency' ? t('register_as_agency')
+                : t('create_account_title')}
             </Text>
             <Text style={s.headerSub}>
               Besew Platform · Step {step + 1} of {STEPS.length}
@@ -289,11 +273,8 @@ export default function SignUp({navigation}) {
         <View style={s.card}>
           {step === 0 && (
             <>
-              <Text style={s.cardTitle}>Who are you?</Text>
-              <Text style={s.cardSub}>
-                Agency (role: agency) and Broker (role: broker) are separate
-                account roles for the mobile app.
-              </Text>
+              <Text style={s.cardTitle}>{t('who_are_you')}</Text>
+              <Text style={s.cardSub}>{t('who_are_you_sub')}</Text>
               {ROLES.map((r, i) => (
                 <TouchableOpacity
                   key={i}
@@ -329,19 +310,15 @@ export default function SignUp({navigation}) {
 
           {step === 1 && role && (
             <>
-              <Text style={s.cardTitle}>{role.label} details</Text>
+              <Text style={s.cardTitle}>
+                {role.key === 'broker' ? t('broker_details_title') : t('agency_details_title')}
+              </Text>
               <Text style={s.cardSub}>
-                {role.key === 'broker'
-                  ? 'Enter broker / license holder details'
-                  : 'Enter agency organization details'}
+                {role.key === 'broker' ? t('broker_details_sub') : t('agency_details_sub')}
               </Text>
               <Field
                 icon="account-outline"
-                placeholder={
-                  role.key === 'broker'
-                    ? 'Broker full name'
-                    : 'Agency / organization name'
-                }
+                placeholder={role.key === 'broker' ? t('broker_name_placeholder') : t('agency_name_placeholder')}
                 value={form.name}
                 onChange={v => updateForm('name', v)}
               />
@@ -401,28 +378,24 @@ export default function SignUp({navigation}) {
 
           {step === 2 && (
             <>
-              <Text style={s.cardTitle}>Account security</Text>
-              <Text style={s.cardSub}>
-                Create a password for your account.
-              </Text>
+              <Text style={s.cardTitle}>{t('security_title')}</Text>
+              <Text style={s.cardSub}>{t('security_sub')}</Text>
               <Field
                 fieldKey="password"
                 icon="lock-outline"
-                placeholder="Create password (min. 6 chars)"
+                placeholder={t('create_password_placeholder')}
                 value={form.password}
                 onChange={v => updateForm('password', v)}
-                secure
-                showPass={showPass}
+                secure showPass={showPass}
                 onTogglePass={() => setShowPass(p => !p)}
               />
               <Field
                 fieldKey="confirm"
                 icon="lock-check-outline"
-                placeholder="Confirm password"
+                placeholder={t('confirm_password_placeholder2')}
                 value={form.confirm}
                 onChange={v => updateForm('confirm', v)}
-                secure
-                showPass={showPass}
+                secure showPass={showPass}
                 onTogglePass={() => setShowPass(p => !p)}
               />
             </>
@@ -481,10 +454,10 @@ export default function SignUp({navigation}) {
             ) : (
               <>
                 <Text style={s.actionText}>
-                  {step === 0 ? 'Continue'
-                    : step === 1 ? 'Continue'
-                    : step === 2 ? 'Create Account'
-                    : 'Verify & Sign In'}
+                  {step === 0 ? t('continue')
+                    : step === 1 ? t('continue')
+                    : step === 2 ? t('create_account_title')
+                    : t('verify_otp')}
                 </Text>
                 <AntDesign name="arrowright" size={18} color="#fff" />
               </>
@@ -493,9 +466,9 @@ export default function SignUp({navigation}) {
 
           {step === 0 && (
             <View style={s.signinRow}>
-              <Text style={s.signinGray}>Already have an account? </Text>
+              <Text style={s.signinGray}>{t('already_have_account')} </Text>
               <TouchableOpacity onPress={() => navigation.navigate('login')}>
-                <Text style={s.signinBlue}>Sign In</Text>
+                <Text style={s.signinBlue}>{t('sign_in')}</Text>
               </TouchableOpacity>
             </View>
           )}

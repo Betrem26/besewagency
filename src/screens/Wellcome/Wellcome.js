@@ -15,19 +15,27 @@ import {PreferenceContext} from '../../Hooks/useContext/Preference';
 
 const {width, height} = Dimensions.get('window');
 
-const FEATURES = [
-  {icon:'shield-check-outline',          color:'#4CAF50', text:'100% Verified Workers'},
-  {icon:'trending-down',                  color:'#FF9800', text:'70% Lower Broker Fees'},
-  {icon:'clock-fast',                     color:'#3680E1', text:'3–7 Day Placement'},
-  {icon:'file-document-edit-outline',     color:'#9C27B0', text:'Ethiopian Labor Law Contracts'},
-];
-
 export default function Wellcome({navigation}) {
-  const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const {setLanguage, language, translate} = useContext(PreferenceContext);
+  const t = (k) => translate(`auth.${k}`);
   const [langOpen, setLangOpen] = useState(false);
 
-  const langs = [{name:'English', code:'en'}, {name:'አማርኛ', code:'am'}];
+  const langs = [
+    {name:'English',    code:'en'},
+    {name:'አማርኛ',      code:'am'},
+    {name:'Afaan Oromoo', code:'om'},
+    {name:'ትግርኛ',      code:'ti'},
+    {name:'العربية',    code:'ar'},
+    {name:'Soomaali',   code:'so'},
+  ];
   const currentLang = JSON.parse(language || '{"name":"English","code":"en"}');
+
+  const FEATURES = [
+    {icon:'shield-check-outline',      color:'#4CAF50', text: t('feature_verified')},
+    {icon:'trending-down',              color:'#FF9800', text: t('feature_fees')},
+    {icon:'clock-fast',                 color:'#3680E1', text: t('feature_placement')},
+    {icon:'file-document-edit-outline', color:'#9C27B0', text: t('feature_contracts')},
+  ];
 
   return (
     <View style={styles.root}>
@@ -41,12 +49,11 @@ export default function Wellcome({navigation}) {
             <MaterialCommunityIcons name="translate" size={16} color={color.white}/>
             <Text style={styles.langText}>{currentLang.name}</Text>
             <AntDesign name={langOpen?'up':'down'} size={12} color={color.white}/>
-          </TouchableOpacity>
-          {langOpen && (
+          </TouchableOpacity>          {langOpen && (
             <View style={styles.langDropdown}>
               {langs.map((l,i)=>(
                 <TouchableOpacity key={i} style={styles.langOption}
-                  onPress={()=>{SetLanguage(JSON.stringify(l)); setLangOpen(false);}}>
+                  onPress={()=>{setLanguage(l.code); setLangOpen(false);}}>
                   <Text style={[styles.langOptionText,
                     currentLang.code===l.code && {color:color.primary, fontFamily:'Nunito-Bold'}]}>
                     {l.name}
@@ -71,10 +78,8 @@ export default function Wellcome({navigation}) {
 
       {/* ── Bottom sheet ── */}
       <View style={styles.sheet}>
-        <Text style={styles.sheetTitle}>Find Trusted Domestic Workers</Text>
-        <Text style={styles.sheetSub}>
-          Connect verified households, licensed brokers, and skilled domestic workers through one secure platform.
-        </Text>
+        <Text style={styles.sheetTitle}>{t('welcome_title')}</Text>
+        <Text style={styles.sheetSub}>{t('welcome_sub')}</Text>
 
         {/* Feature chips */}
         <View style={styles.featuresGrid}>
@@ -91,7 +96,7 @@ export default function Wellcome({navigation}) {
           style={styles.primaryBtn}
           onPress={()=>navigation.navigate('login')}
           activeOpacity={0.88}>
-          <Text style={styles.primaryBtnText}>Sign In</Text>
+          <Text style={styles.primaryBtnText}>{translate('sign_in')}</Text>
           <AntDesign name="arrowright" size={18} color={color.white}/>
         </TouchableOpacity>
 
@@ -99,15 +104,15 @@ export default function Wellcome({navigation}) {
           style={styles.secondaryBtn}
           onPress={()=>navigation.navigate('terms')}
           activeOpacity={0.88}>
-          <Text style={styles.secondaryBtnText}>Create Account</Text>
+          <Text style={styles.secondaryBtnText}>{translate('create_an_account')}</Text>
         </TouchableOpacity>
 
         {/* Market stats */}
         <View style={styles.statsRow}>
           {[
-            {val:'500K+', label:'Households'},
-            {val:'1M+',   label:'Workers'},
-            {val:'36B ETB', label:'Market Size'},
+            {val:'500K+', label: t('stat_households')},
+            {val:'1M+',   label: t('stat_workers')},
+            {val:'36B ETB', label: t('stat_market')},
           ].map((s,i)=>(
             <View key={i} style={styles.statItem}>
               <Text style={styles.statVal}>{s.val}</Text>

@@ -14,6 +14,7 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
+import {useLocalization} from '../../Hooks/useContext/Preference';
 
 const BASE = 'https://account.besewonline.com';
 
@@ -21,6 +22,8 @@ const BASE = 'https://account.besewonline.com';
 const STEP = {PHONE:0, OTP:1, NEWPASS:2, DONE:3};
 
 export default function ForgotPassword({navigation}) {
+  const {translate} = useLocalization();
+  const t = (k) => translate(`auth.${k}`);
   const [step,     setStep]    = useState(STEP.PHONE);
   const [phone,    setPhone]   = useState('');
   const [otp,      setOtp]     = useState('');
@@ -108,7 +111,7 @@ export default function ForgotPassword({navigation}) {
         </TouchableOpacity>
         <View style={s.headerCenter}>
           <MaterialCommunityIcons name="lock-reset" size={40} color="#fff"/>
-          <Text style={s.headerTitle}>Reset Password</Text>
+          <Text style={s.headerTitle}>{t('reset_password')}</Text>
           <Text style={s.headerSub}>Account Service · besewonline.com</Text>
         </View>
       </View>
@@ -117,7 +120,7 @@ export default function ForgotPassword({navigation}) {
 
         {/* Progress steps */}
         <View style={s.stepBar}>
-          {['Phone','OTP','New Password','Done'].map((label,i)=>(
+          {[t('step_phone'), t('step_otp'), t('step_new_password'), t('step_done')].map((label,i)=>(
             <View key={i} style={s.stepItem}>
               <View style={[s.stepDot,
                 {backgroundColor: i<=step ? color.primary : '#E5E7EB'}]}>
@@ -134,80 +137,71 @@ export default function ForgotPassword({navigation}) {
           {/* ── Step 0: Phone/Email ── */}
           {step === STEP.PHONE && (
             <>
-              <Text style={s.cardTitle}>Enter Phone Number</Text>
-              <Text style={s.cardSub}>
-                We'll send a 4-digit OTP to your registered phone number via SMS.
-              </Text>
-              <Text style={s.label}>Phone Number</Text>
+              <Text style={s.cardTitle}>{t('enter_phone_title')}</Text>
+              <Text style={s.cardSub}>{t('enter_phone_sub')}</Text>
+              <Text style={s.label}>{t('phone_number')}</Text>
               <View style={s.field}>
                 <MaterialCommunityIcons name="phone-outline" size={20} color="#9CA3AF"/>
                 <TextInput style={s.input} placeholder="+251XXXXXXXXX"
                   placeholderTextColor="#9CA3AF" value={phone}
                   onChangeText={setPhone} keyboardType="phone-pad"/>
               </View>
-              <ActionBtn label="Send OTP" loading={loading} onPress={handleSendOTP}/>
+              <ActionBtn label={t('send_otp')} loading={loading} onPress={handleSendOTP}/>
             </>
           )}
 
-          {/* ── Step 1: OTP ── */}
           {step === STEP.OTP && (
             <>
-              <Text style={s.cardTitle}>Enter OTP Code</Text>
-              <Text style={s.cardSub}>
-                Check your SMS for the 4-digit code sent to {phone}
-              </Text>
-              <Text style={s.label}>OTP Code</Text>
+              <Text style={s.cardTitle}>{t('enter_otp_title')}</Text>
+              <Text style={s.cardSub}>{t('enter_otp_sub')} {phone}</Text>
+              <Text style={s.label}>OTP</Text>
               <View style={s.field}>
                 <MaterialCommunityIcons name="message-text-outline" size={20} color="#9CA3AF"/>
-                <TextInput style={s.input} placeholder="Enter 4-digit code"
+                <TextInput style={s.input} placeholder={t('otp_placeholder')}
                   placeholderTextColor="#9CA3AF" value={otp}
                   onChangeText={setOtp} keyboardType="number-pad" maxLength={6}/>
               </View>
-              <ActionBtn label="Verify OTP" loading={loading} onPress={handleVerifyOTP}/>
+              <ActionBtn label={t('verify_otp')} loading={loading} onPress={handleVerifyOTP}/>
               <TouchableOpacity style={s.resendBtn} onPress={handleSendOTP}>
-                <Text style={s.resendText}>Resend OTP</Text>
+                <Text style={s.resendText}>{t('resend_otp')}</Text>
               </TouchableOpacity>
             </>
           )}
 
-          {/* ── Step 2: New password ── */}
           {step === STEP.NEWPASS && (
             <>
-              <Text style={s.cardTitle}>Set New Password</Text>
-              <Text style={s.cardSub}>Choose a strong password (min. 6 characters)</Text>
-              <Text style={s.label}>New Password</Text>
+              <Text style={s.cardTitle}>{t('set_password_title')}</Text>
+              <Text style={s.cardSub}>{t('set_password_sub')}</Text>
+              <Text style={s.label}>{t('new_password')}</Text>
               <View style={s.field}>
                 <MaterialCommunityIcons name="lock-outline" size={20} color="#9CA3AF"/>
-                <TextInput style={s.input} placeholder="New password"
+                <TextInput style={s.input} placeholder={t('new_password_placeholder')}
                   placeholderTextColor="#9CA3AF" value={newPass}
                   onChangeText={setNewPass} secureTextEntry={!showPass}/>
                 <TouchableOpacity onPress={()=>setShow(p=>!p)}>
                   <MaterialCommunityIcons name={showPass?'eye-off':'eye'} size={20} color="#9CA3AF"/>
                 </TouchableOpacity>
               </View>
-              <Text style={s.label}>Confirm Password</Text>
+              <Text style={s.label}>{t('confirm_password')}</Text>
               <View style={s.field}>
                 <MaterialCommunityIcons name="lock-check-outline" size={20} color="#9CA3AF"/>
-                <TextInput style={s.input} placeholder="Confirm password"
+                <TextInput style={s.input} placeholder={t('confirm_password_placeholder')}
                   placeholderTextColor="#9CA3AF" value={confirm}
                   onChangeText={setConfirm} secureTextEntry={!showPass}/>
               </View>
-              <ActionBtn label="Reset Password" loading={loading} onPress={handleReset}/>
+              <ActionBtn label={t('reset_password_btn')} loading={loading} onPress={handleReset}/>
             </>
           )}
 
-          {/* ── Step 3: Done ── */}
           {step === STEP.DONE && (
             <View style={s.doneWrap}>
               <View style={s.doneIcon}>
                 <MaterialCommunityIcons name="check-circle" size={64} color={color.green}/>
               </View>
-              <Text style={s.doneTitle}>Password Reset!</Text>
-              <Text style={s.doneSub}>
-                Your password has been reset successfully. You can now sign in with your new password.
-              </Text>
+              <Text style={s.doneTitle}>{t('done_title')}</Text>
+              <Text style={s.doneSub}>{t('done_sub')}</Text>
               <TouchableOpacity style={s.signInBtn} onPress={()=>navigation.navigate('login')}>
-                <Text style={s.signInText}>Go to Sign In</Text>
+                <Text style={s.signInText}>{t('go_to_signin')}</Text>
                 <AntDesign name="arrowright" size={18} color="#fff"/>
               </TouchableOpacity>
             </View>

@@ -14,6 +14,7 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import {scale} from 'react-native-size-matters';
 import {color} from '../../styles/Styles';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {useLocalization} from '../../Hooks/useContext/Preference';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 
 const ACCOUNT_HOST = 'account.besewonline.com';
@@ -65,13 +66,15 @@ function extractAuthFromUrl(url) {
 
 export default function GoogleAuthScreen({navigation}) {
   const {GOOGLE_AUTH_URL, loginWithGoogleTokens} = useContext(AuthContext);
+  const {translate} = useLocalization();
+  const t = (k) => translate(`auth.${k}`);
   const [loading, setLoading] = useState(true);
   const [finishing, setFinishing] = useState(false);
   const [modal, setModal] = useState({visible: false, fail: false, title: '', message: ''});
   const handled = useRef(false);
 
   const showError = (msg) =>
-    setModal({visible: true, fail: true, title: 'Google Sign-In Failed', message: msg});
+    setModal({visible: true, fail: true, title: t('google_signin_failed'), message: msg});
 
   const finishWithTokens = async (auth) => {
     if (handled.current) return;
@@ -118,7 +121,7 @@ export default function GoogleAuthScreen({navigation}) {
         <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
           <AntDesign name="arrowleft" size={20} color="#fff" />
         </TouchableOpacity>
-        <Text style={s.headerTitle}>Continue with Google</Text>
+        <Text style={s.headerTitle}>{t('continue_with_google')}</Text>
         <View style={{width: 36}} />
       </View>
 
@@ -126,7 +129,7 @@ export default function GoogleAuthScreen({navigation}) {
         <View style={s.loading}>
           <ActivityIndicator color={color.primary} size="large" />
           <Text style={s.loadingText}>
-            {finishing ? 'Signing you in…' : 'Opening Google…'}
+            {finishing ? t('signing_in') : t('opening_google')}
           </Text>
         </View>
       )}

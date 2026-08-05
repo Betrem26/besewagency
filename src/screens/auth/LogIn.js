@@ -14,12 +14,15 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {useLocalization} from '../../Hooks/useContext/Preference';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 
 const COUNTRY_CODE = '+251';
 
 export default function LogIn({navigation}) {
   const {loginWithPhone} = useContext(AuthContext);
+  const {translate} = useLocalization();
+  const t = (k) => translate(`auth.${k}`);
 
   const [localPhone, setLocalPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +31,7 @@ export default function LogIn({navigation}) {
   const [modal, setModal] = useState({visible: false, fail: false, title: '', message: ''});
 
   const showError = (msg) =>
-    setModal({visible: true, fail: true, title: 'Sign In Failed', message: msg});
+    setModal({visible: true, fail: true, title: t('sign_in_failed'), message: msg});
 
   const fullPhone = () => {
     let local = localPhone.replace(/\D/g, '');
@@ -39,15 +42,15 @@ export default function LogIn({navigation}) {
   const handleLogin = async () => {
     const digits = localPhone.replace(/\D/g, '').replace(/^0/, '');
     if (digits.length < 9) {
-      showError('Enter a valid Ethiopian phone number (9 digits).');
+      showError(t('invalid_phone'));
       return;
     }
     if (!password.trim()) {
-      showError('Please enter your password.');
+      showError(t('enter_password_error'));
       return;
     }
     if (password.trim().length < 6) {
-      showError('Password must be at least 6 characters.');
+      showError(t('password_min_length'));
       return;
     }
     setLoading(true);
@@ -79,11 +82,11 @@ export default function LogIn({navigation}) {
         </View>
 
         <View style={s.card}>
-          <Text style={s.title}>Welcome back</Text>
-          <Text style={s.subtitle}>Sign in with your phone number</Text>
+          <Text style={s.title}>{t('welcome_back')}</Text>
+          <Text style={s.subtitle}>{t('sign_in_subtitle')}</Text>
 
           {/* Phone */}
-          <Text style={s.label}>Phone Number</Text>
+          <Text style={s.label}>{t('phone_number')}</Text>
           <View style={s.field}>
             <MaterialCommunityIcons name="phone-outline" size={20} color="#9CA3AF" />
             <Text style={s.cc}>{COUNTRY_CODE}</Text>
@@ -92,7 +95,7 @@ export default function LogIn({navigation}) {
               placeholder="9XXXXXXXX"
               placeholderTextColor="#9CA3AF"
               value={localPhone}
-              onChangeText={t => setLocalPhone(t.replace(/[^\d]/g, '').slice(0, 10))}
+              onChangeText={t2 => setLocalPhone(t2.replace(/[^\d]/g, '').slice(0, 10))}
               keyboardType="phone-pad"
               autoCorrect={false}
               maxLength={10}
@@ -100,12 +103,12 @@ export default function LogIn({navigation}) {
           </View>
 
           {/* Password */}
-          <Text style={s.label}>Password</Text>
+          <Text style={s.label}>{t('password')}</Text>
           <View style={s.field}>
             <MaterialCommunityIcons name="lock-outline" size={20} color="#9CA3AF" />
             <TextInput
               style={s.input}
-              placeholder="Enter password"
+              placeholder={t('enter_password')}
               placeholderTextColor="#9CA3AF"
               value={password}
               onChangeText={setPassword}
@@ -125,7 +128,7 @@ export default function LogIn({navigation}) {
           <TouchableOpacity
             style={s.forgotRow}
             onPress={() => navigation.navigate('forgot-password')}>
-            <Text style={s.forgotText}>Forgot password?</Text>
+            <Text style={s.forgotText}>{t('forgot_password')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -137,7 +140,7 @@ export default function LogIn({navigation}) {
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <>
-                <Text style={s.signInText}>Sign In</Text>
+                <Text style={s.signInText}>{t('sign_in')}</Text>
                 <AntDesign name="arrowright" size={18} color="#fff" />
               </>
             )}
@@ -146,23 +149,23 @@ export default function LogIn({navigation}) {
           {/* Divider */}
           <View style={s.orRow}>
             <View style={s.orLine} />
-            <Text style={s.orText}>or</Text>
+            <Text style={s.orText}>{t('or')}</Text>
             <View style={s.orLine} />
           </View>
 
-          {/* Continue with Google — Account Service OAuth */}
+          {/* Continue with Google */}
           <TouchableOpacity
             style={s.googleBtn}
             onPress={() => navigation.navigate('google-auth')}
             activeOpacity={0.88}>
             <MaterialCommunityIcons name="google" size={22} color="#EA4335" />
-            <Text style={s.googleText}>Continue with Google</Text>
+            <Text style={s.googleText}>{t('continue_with_google')}</Text>
           </TouchableOpacity>
 
           <View style={s.signUpRow}>
-            <Text style={s.signUpGray}>Don't have an account? </Text>
+            <Text style={s.signUpGray}>{t('no_account')} </Text>
             <TouchableOpacity onPress={() => navigation.navigate('terms')}>
-              <Text style={s.signUpBlue}>Create Account</Text>
+              <Text style={s.signUpBlue}>{t('create_account')}</Text>
             </TouchableOpacity>
           </View>
         </View>
