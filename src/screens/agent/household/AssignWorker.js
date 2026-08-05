@@ -253,7 +253,7 @@ export default function AssignWorker({route, navigation}) {
                         const d = local.matchDetails || {};
                         const items = [
                           {label:'Service', score: d.serviceScore, max:40, color:'#16A34A'},
-                          {label:'Employment', score: d.employmentScore, max:20, color:'#3680E1'},
+                          {label:'Job Type', score: d.employmentScore, max:20, color:'#3680E1'},
                           {label:'Location', score: d.locationScore, max:20, color:'#9C27B0'},
                           {label:'Trust', score: d.trustScore, max:20, color:'#FF9800'},
                         ];

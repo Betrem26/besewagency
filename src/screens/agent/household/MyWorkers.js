@@ -24,7 +24,8 @@ const getDisplayName = (w = {}) => {
 
 const TABS = [
   {key: 'available', label: 'Available', icon: 'account-check-outline'},
-  {key: 'assigned',  label: 'Assigned/Pending',  icon: 'briefcase-account-outline'},
+  {key: 'pending',   label: 'Pending',   icon: 'clock-outline'},
+  {key: 'assigned',  label: 'Assigned',  icon: 'briefcase-account-outline'},
 ];
 
 export default function MyWorkers({navigation}) {
@@ -33,6 +34,7 @@ export default function MyWorkers({navigation}) {
   const [tab,        setTab]        = useState('available');
   const [available,  setAvailable]  = useState([]);
   const [assigned,   setAssigned]   = useState([]);
+  const [pending,    setPending]    = useState([]);
   const [isLoading,  setIsLoading]  = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search,     setSearch]     = useState('');
@@ -45,13 +47,14 @@ export default function MyWorkers({navigation}) {
       const data = await getBrokerWorkers();
       const all  = Array.isArray(data) ? data : data?.employees || data?.data || [];
       setAvailable(all.filter(w => !w.availability_status || w.availability_status === 'available'));
-      setAssigned(all.filter(w => ['assigned','active','pending_proposal'].includes(w.availability_status)));
+      setAssigned(all.filter(w => ['assigned','active'].includes(w.availability_status)));
+      setPending(all.filter(w => w.availability_status === 'pending_proposal'));
       // Load all score data in parallel — don't block render
       Promise.all(
         all.map(w => { const id = w.party_id || w._id; return id ? loadScoreData(id) : null; })
       ).then(() => setScoresReady(true)).catch(() => setScoresReady(true));
     } catch (_) {
-      setAvailable([]); setAssigned([]);
+      setAvailable([]); setAssigned([]); setPending([]);
     } finally {
       setIsLoading(false);
     }
@@ -66,7 +69,7 @@ export default function MyWorkers({navigation}) {
   };
 
   const currentList = useMemo(() => {
-    const source = tab === 'available' ? available : assigned;
+    const source = tab === 'available' ? available : tab === 'pending' ? pending : assigned;
     return source.filter(w => {
       const q = search.toLowerCase().trim();
       if (!q) return true;
@@ -77,7 +80,7 @@ export default function MyWorkers({navigation}) {
         (w.employment_type || '').toLowerCase().includes(q)
       );
     });
-  }, [tab, available, assigned, search]);
+  }, [tab, available, assigned, pending, search]);
 
   return (
     <View style={s.root}>
@@ -95,7 +98,7 @@ export default function MyWorkers({navigation}) {
               color={tab === t.key ? '#fff' : color.textGray}
             />
             <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>
-              {t.label} ({t.key === 'available' ? available.length : assigned.length})
+              {t.label} ({t.key === 'available' ? available.length : t.key === 'pending' ? pending.length : assigned.length})
             </Text>
           </TouchableOpacity>
         ))}
@@ -136,13 +139,17 @@ export default function MyWorkers({navigation}) {
           />
           <Text style={s.emptyTitle}>
             {search ? 'No workers match your search'
-              : tab === 'available' ? 'No available workers' : 'No workers on assignment'}
+              : tab === 'available' ? 'No available workers'
+              : tab === 'pending'   ? 'No pending proposals'
+              : 'No workers on assignment'}
           </Text>
           <Text style={s.emptySub}>
             {search ? 'Try a different name or service'
               : tab === 'available'
                 ? 'Register domestic workers to build your roster'
-                : 'Available workers appear here when assigned to a household'}
+                : tab === 'pending'
+                  ? 'Workers appear here when you send a proposal to a household'
+                  : 'Workers appear here when a household accepts your proposal'}
           </Text>
         </View>
       ) : (

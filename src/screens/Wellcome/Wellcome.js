@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     alignItems:'center', justifyContent:'center',
     paddingHorizontal:20,
   },
-  langWrap:     {position:'absolute', top:50, right:20, zIndex:100},
+  langWrap:     {position:'absolute', top:50, right:20, zIndex:200},
   langBtn: {
     flexDirection:'row', alignItems:'center', gap:4,
     backgroundColor:'rgba(255,255,255,0.2)',
@@ -158,8 +158,9 @@ const styles = StyleSheet.create({
   langText:     {fontFamily:'Kanit-Regular', fontSize:scale(12), color:color.white},
   langDropdown: {
     position:'absolute', top:36, right:0,
-    backgroundColor:color.white, borderRadius:10, elevation:10,
-    minWidth:120, overflow:'hidden',
+    backgroundColor:color.white, borderRadius:10, elevation:20, zIndex:200,
+    minWidth:160, overflow:'visible',
+    shadowColor:'#000', shadowOpacity:0.15, shadowOffset:{width:0,height:4}, shadowRadius:8,
   },
   langOption:     {paddingHorizontal:16, paddingVertical:10, borderBottomWidth:1, borderColor:'#F4F6FB'},
   langOptionText: {fontFamily:'Kanit-Regular', fontSize:scale(13), color:color.textBlack},
