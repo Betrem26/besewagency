@@ -231,7 +231,7 @@ export default function EnhancedHomeScreen({navigation}) {
   const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
   const onRequestPress = (req) => {
-    navigation.navigate('RequestDetails', {requestId: req._id || req.id || req.request_id});
+    navigation.navigate('broker-req-home');
   };
 
   return (
@@ -261,7 +261,7 @@ export default function EnhancedHomeScreen({navigation}) {
             {/* Avatar */}
             <TouchableOpacity
               style={s.avatarBtn}
-              onPress={() => navigation.navigate('broker-acc-home')}
+              onPress={() => navigation.navigate('broker-acc-tab')}
               activeOpacity={0.85}>
               {photoUri && !imgError ? (
                 <Image
@@ -286,7 +286,7 @@ export default function EnhancedHomeScreen({navigation}) {
             {/* Bell */}
             <TouchableOpacity
               style={s.notifBtn}
-              onPress={() => navigation.navigate('broker-requests')}>
+              onPress={() => navigation.navigate('broker-req-home')}>
               <MaterialCommunityIcons name="bell-outline" size={22} color="#fff"/>
               {requests.length > 0 && (
                 <View style={s.notifBadge}>
@@ -320,25 +320,25 @@ export default function EnhancedHomeScreen({navigation}) {
               icon="account-group-outline" label="Candidates"
               value={stats.candidates} accent={C.teal}
               loading={statsLoading}
-              onPress={() => navigation.navigate('Candidates')}/>
+              onPress={() => navigation.navigate('my-domestic-workers')}/>
             <View style={s.metricDivider}/>
             <MetricCard
               icon="briefcase-check-outline" label="Placements"
               value={stats.placements} accent={C.green}
               loading={statsLoading}
-              onPress={() => navigation.navigate('Placements')}/>
+              onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.metricDivider}/>
             <MetricCard
               icon="clipboard-list-outline" label="Requests"
               value={stats.requests} accent={C.amber}
               loading={statsLoading}
-              onPress={() => navigation.navigate('Requests')}/>
+              onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.metricDivider}/>
             <MetricCard
               icon="cash-multiple" label="ETB Earned"
               value={stats.earnings} accent={C.purple}
               loading={statsLoading}
-              onPress={() => navigation.navigate('Earnings')}/>
+              onPress={() => navigation.navigate('broker-commissions')}/>
           </Animated.View>
         </LinearGradient>
 
@@ -350,8 +350,7 @@ export default function EnhancedHomeScreen({navigation}) {
               <Text style={s.sectionTitle}>Live HH Requests</Text>
             </View>
             <TouchableOpacity
-              onPress={() => navigation.navigate('HouseholdRequests')}
-              style={s.seeAllBtn}>
+              onPress={() => navigation.navigate('broker-req-home')}>
               <Text style={s.seeAllText}>See all</Text>
               <MaterialCommunityIcons name="arrow-right" size={14} color={C.primary}/>
             </TouchableOpacity>
@@ -392,22 +391,22 @@ export default function EnhancedHomeScreen({navigation}) {
             <ActionRow
               icon="account-plus-outline" iconBg="#EFF6FF" iconColor="#3B82F6"
               title="Register Candidate" subtitle="Add a new domestic worker"
-              onPress={() => navigation.navigate('RegisterCandidate')}/>
+              onPress={() => navigation.navigate('register-domestic-worker')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="home-search-outline" iconBg="#FFF7ED" iconColor={C.amber}
               title="Browse HH Requests" subtitle="See all open household requests"
-              onPress={() => navigation.navigate('broker-requests')}/>
+              onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="account-group-outline" iconBg="#F0FDF4" iconColor={C.green}
               title="My Workers" subtitle="View and manage your worker roster"
-              onPress={() => navigation.navigate('SearchCandidates')}/>
+              onPress={() => navigation.navigate('my-domestic-workers')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="chart-bar-stacked" iconBg="#F5F3FF" iconColor={C.purple}
               title="Reports & Analytics" subtitle="Performance and earnings overview"
-              onPress={() => navigation.navigate('Reports')}/>
+              onPress={() => navigation.navigate('broker-commissions')}/>
           </View>
         </Animated.View>
 
