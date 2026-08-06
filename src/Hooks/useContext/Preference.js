@@ -51,6 +51,8 @@ export const PreferenceProvider = ({children}) => {
   );
   const [isRTL, setIsRTL] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  // locale drives re-renders when language changes — critical for translations to update
+  const [locale, setLocale] = useState('en');
 
   // Get current language info
   const getCurrentLanguage = () => {
@@ -66,6 +68,7 @@ export const PreferenceProvider = ({children}) => {
     i18n.locale = langCode;
     const langInfo = SUPPORTED_LANGUAGES[langCode];
     setIsRTL(langInfo?.rtl || false);
+    setLocale(langCode); // triggers re-render of all consumers
   };
 
   // Enhanced translation function with fallbacks
@@ -203,6 +206,7 @@ export const PreferenceProvider = ({children}) => {
     currentLanguage: getCurrentLanguage(),
     isRTL,
     isInitialized,
+    locale, // exposes locale so consumers re-render when language switches
     
     // Language management
     setLanguage: setLanguagePreference,
@@ -210,9 +214,9 @@ export const PreferenceProvider = ({children}) => {
     
     // Translation functions
     translate,
-    t: translate, // Shorthand alias
+    t: translate,
     translatePlural,
-    tp: translatePlural, // Shorthand alias
+    tp: translatePlural,
     
     // Formatting functions
     formatCurrency,
