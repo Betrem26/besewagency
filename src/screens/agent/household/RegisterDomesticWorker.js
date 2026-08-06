@@ -31,8 +31,11 @@ const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','g
 const EMPLOY_TYPES  = ['full-time','live-in','live-out'];
 const ID_TYPES      = ['National ID','Kebele ID','Passport','Driving Licence'];
 const REGIONS       = ['Addis Ababa','Amhara','Oromia','Tigray','SNNPR','Somali','Dire Dawa','Afar'];
+const WOREDA_LIST   = ['Woreda 01','Woreda 02','Woreda 03','Woreda 04','Woreda 05','Woreda 06','Woreda 07','Woreda 08','Woreda 09','Woreda 10','Woreda 11','Woreda 12','Woreda 13','Woreda 14','Woreda 15'];
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
+const LANGUAGE_OPTIONS = ['Amharic','English','Oromo','Tigrinya','Somali','Afar','Arabic','French'];
+const LOCATIONS     = ['Bole','Kirkos','Arada','Yeka','Kolfe Keranio','Akaky Kaliti','Nifas Silk-Lafto','Lideta','Gullele','Addis Ketema'];
 const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
 
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -393,8 +396,10 @@ export default function RegisterDomesticWorker({navigation}) {
   // Step 2 — Services
   const [services, setServices]           = useState([]);
   const [customService, setCustomService] = useState('');
+  const [servicesOpen, setServicesOpen]   = useState(false);
   const [experience, setExperience]       = useState('');
-  const [languages, setLanguages]         = useState('Amharic');
+  const [languages, setLanguages]         = useState(['Amharic']);
+  const [languagesOpen, setLanguagesOpen] = useState(false);
   const [employType, setEmployType]       = useState('');
   const [salaryExpect, setSalaryExpect]   = useState('');
   // Part-time schedule
@@ -424,6 +429,25 @@ export default function RegisterDomesticWorker({navigation}) {
     sv => setServices(prev => prev.includes(sv) ? prev.filter(x => x !== sv) : [...prev, sv]),
     [],
   );
+
+  const toggleLanguage = useCallback(
+    lang => setLanguages(prev => prev.includes(lang) ? prev.filter(x => x !== lang) : [...prev, lang]),
+    [],
+  );
+
+  // Reset all form fields — used by "Add Another" on step 4
+  const resetForm = useCallback(() => {
+    setFullName(''); setPhone('+251'); setLocation(''); setGender(''); setAge('');
+    setServices([]); setCustomService(''); setServicesOpen(false); setExperience('');
+    setLanguages(['Amharic']); setLanguagesOpen(false); setEmployType(''); setSalaryExpect('');
+    setAvailableDays([]); setAvailableSlots([]);
+    setIdType(''); setIdNumber(''); setIdDob(''); setIdRegion(''); setIdWoreda('');
+    setIdFront(''); setIdBack('');
+    setMedCertPhoto(''); setMedCertDate(''); setMedStatus(''); setClinicName('');
+    setTbResult(''); setTbDate(''); setTbPhoto(''); setFirstAidPhoto('');
+    setStep(0);
+    scrollTop();
+  }, []);
 
 
   const addCustomService = useCallback(() => {
@@ -496,8 +520,8 @@ export default function RegisterDomesticWorker({navigation}) {
       if (phone.replace(/\D/g, '').length < 11) {
         Alert.alert('Required', 'Enter valid phone (+251...)'); return false;
       }
-      if (!location.trim()) {
-        Alert.alert('Required', 'Enter preferred location'); return false;
+      if (!location) {
+        Alert.alert('Required', 'Select preferred work location'); return false;
       }
     }
     if (step === 1) {
@@ -630,7 +654,7 @@ export default function RegisterDomesticWorker({navigation}) {
         phone_number:        phone.trim(),
         gender:              gender || 'not_specified',
         age:                 age ? Number(age) : undefined,
-        languages:           languages.split(',').map(l => l.trim()).filter(Boolean),
+        languages:           languages.length ? languages : ['Amharic'],
         id_type:             idType,
         id_number:           idNumber,
         date_of_birth:       idDob,
@@ -701,7 +725,7 @@ export default function RegisterDomesticWorker({navigation}) {
         `${fullName} has been added to your roster.\n\nServices: ${services.join(', ')}.\n\nNext: Add references and complete training to increase their trust score.`,
         [
           {text: 'View My Workers', onPress: () => navigation.navigate('my-domestic-workers')},
-          {text: 'Add Another', style: 'cancel'},
+          {text: 'Add Another', style: 'cancel', onPress: resetForm},
         ],
       );
     } catch (e) {
@@ -767,8 +791,8 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
                 <Field label="Phone Number *" value={phone} onChange={setPhone}
                   placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
-                <Field label="Preferred Work Location *" value={location} onChange={setLocation}
-                  placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />
+                <SimpleDropdown label="Preferred Work Location *" options={LOCATIONS}
+                  value={location} onSelect={setLocation} placeholder="Select subcity / area" />
                 <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
                   value={gender} onSelect={setGender} placeholder="Select gender" />
                 <Field label="Age" value={age} onChange={setAge}
@@ -780,30 +804,37 @@ export default function RegisterDomesticWorker({navigation}) {
             {step === 1 && (
               <>
                 <Text style={s.title}>Services & Preferences</Text>
-                <Text style={s.sub}>Tap all services this worker can offer (select multiple)</Text>
+                <Text style={s.sub}>Select all services this worker can offer</Text>
 
-                {/* Services — inline chips, easier to tap than dropdown */}
+                {/* Services — collapsible dropdown with checkboxes */}
                 <View style={s.fieldWrap}>
-                  <Text style={s.label}>Services * (tap to select)</Text>
-                  <View style={s.chipRow}>
-                    {SERVICES.map(sv => (
-                      <TouchableOpacity
-                        key={sv}
-                        style={[s.serviceChip, services.includes(sv) && s.serviceChipOn]}
-                        onPress={() => toggleService(sv)}>
-                        <MaterialCommunityIcons
-                          name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                          size={16}
-                          color={services.includes(sv) ? '#fff' : color.primary}
-                        />
-                        <Text style={[s.chipText, services.includes(sv) && {color: '#fff'}]}>
-                          {sv.charAt(0).toUpperCase() + sv.slice(1)}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <Text style={s.label}>Services * </Text>
+                  <TouchableOpacity
+                    style={[s.inputWrap, {justifyContent:'space-between', paddingVertical:12}]}
+                    onPress={() => setServicesOpen(p => !p)}>
+                    <Text style={[s.input, {color: services.length ? '#111827' : '#9CA3AF'}]}>
+                      {services.length ? `${services.length} selected: ${services.join(', ')}` : 'Select services'}
+                    </Text>
+                    <MaterialCommunityIcons name={servicesOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#6B7280"/>
+                  </TouchableOpacity>
+                  {servicesOpen && (
+                    <View style={s.dropdownList}>
+                      {SERVICES.map(sv => (
+                        <TouchableOpacity
+                          key={sv}
+                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                          onPress={() => toggleService(sv)}>
+                          <Text style={s.dropdownText}>{sv.charAt(0).toUpperCase() + sv.slice(1)}</Text>
+                          <MaterialCommunityIcons
+                            name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                            size={20} color={services.includes(sv) ? color.primary : '#9CA3AF'}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                   {services.length > 0 && (
-                    <Text style={{fontSize: scale(11), color: color.green, marginTop: 6, fontFamily: 'Kanit-Regular'}}>
+                    <Text style={{fontSize:scale(11), color:color.green, marginTop:4, fontFamily:'Kanit-Regular'}}>
                       ✓ {services.length} service{services.length > 1 ? 's' : ''} selected
                     </Text>
                   )}
@@ -828,10 +859,39 @@ export default function RegisterDomesticWorker({navigation}) {
                   </View>
                 )}
 
+                {/* Experience — number pad */}
                 <Field label="Years of Experience" value={experience} onChange={setExperience}
                   placeholder="e.g. 3" keyboardType="number-pad" />
-                <Field label="Languages (comma separated)" value={languages} onChange={setLanguages}
-                  placeholder="Amharic, English" />
+
+                {/* Languages — collapsible multi-select dropdown */}
+                <View style={s.fieldWrap}>
+                  <Text style={s.label}>Languages</Text>
+                  <TouchableOpacity
+                    style={[s.inputWrap, {justifyContent:'space-between', paddingVertical:12}]}
+                    onPress={() => setLanguagesOpen(p => !p)}>
+                    <Text style={[s.input, {color: languages.length ? '#111827' : '#9CA3AF'}]}>
+                      {languages.length ? languages.join(', ') : 'Select languages'}
+                    </Text>
+                    <MaterialCommunityIcons name={languagesOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#6B7280"/>
+                  </TouchableOpacity>
+                  {languagesOpen && (
+                    <View style={s.dropdownList}>
+                      {LANGUAGE_OPTIONS.map(lang => (
+                        <TouchableOpacity
+                          key={lang}
+                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                          onPress={() => toggleLanguage(lang)}>
+                          <Text style={s.dropdownText}>{lang}</Text>
+                          <MaterialCommunityIcons
+                            name={languages.includes(lang) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                            size={20} color={languages.includes(lang) ? color.primary : '#9CA3AF'}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </View>
+
                 <SimpleDropdown label="Preferred Employment Type *" options={EMPLOY_TYPES}
                   value={employType} onSelect={setEmployType} placeholder="Select type" />
                 <Field label="Salary Expectation (ETB/month)" value={salaryExpect}
@@ -848,9 +908,10 @@ export default function RegisterDomesticWorker({navigation}) {
                 <Field label="ID Number *" value={idNumber} onChange={setIdNumber}
                   placeholder="e.g. ETH123456789" />
                 <DateField label="Date of Birth" value={idDob} onChange={setIdDob} />
-                <ChipSelect label="Region" options={REGIONS} value={idRegion} onSelect={setIdRegion} />
-                <Field label="Woreda / Area" value={idWoreda} onChange={setIdWoreda}
-                  placeholder="e.g. Woreda 08" />
+                <SimpleDropdown label="Region" options={REGIONS}
+                  value={idRegion} onSelect={setIdRegion} placeholder="Select region" />
+                <SimpleDropdown label="Woreda / Area" options={WOREDA_LIST}
+                  value={idWoreda} onSelect={setIdWoreda} placeholder="Select woreda" />
                 <View style={s.photoRow}>
                   <PhotoBox label="Front of ID" uri={idFront}
                     onPick={() => pickImage(setIdFront)} required />
@@ -868,12 +929,12 @@ export default function RegisterDomesticWorker({navigation}) {
                 <PhotoBox label="Medical Certificate" uri={medCertPhoto}
                   onPick={() => pickImage(setMedCertPhoto)} required />
                 <DateField label="Certificate Date" value={medCertDate} onChange={setMedCertDate} />
-                <ChipSelect label="Health Status *" options={HEALTH_STATUS}
-                  value={medStatus} onSelect={setMedStatus} />
+                <SimpleDropdown label="Health Status *" options={HEALTH_STATUS}
+                  value={medStatus} onSelect={setMedStatus} placeholder="Select health status" />
                 <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName}
                   placeholder="e.g. Black Lion Hospital" />
-                <ChipSelect label="TB Test Result *" options={TB_RESULTS}
-                  value={tbResult} onSelect={setTbResult} />
+                <SimpleDropdown label="TB Test Result *" options={TB_RESULTS}
+                  value={tbResult} onSelect={setTbResult} placeholder="Select TB result" />
                 <DateField label="TB Test Date" value={tbDate} onChange={setTbDate} />
                 <PhotoBox label="TB Test Document" uri={tbPhoto}
                   onPick={() => pickImage(setTbPhoto)} />
@@ -895,7 +956,7 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Age',                age || 'Not specified'],
                   ['Services',           services.join(', ') || '—'],
                   ['Experience',         `${experience || 0} years`],
-                  ['Languages',          languages],
+                  ['Languages',          Array.isArray(languages) ? languages.join(', ') : languages],
                   ['Employment Type',    employType || '—'],
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
                   ['ID Type',            idType || '—'],
