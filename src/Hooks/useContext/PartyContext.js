@@ -250,7 +250,7 @@ export const PartyProvider = ({children}) => {
         // already be valid server identifiers; otherwise use the authenticated
         // `/party-profiles` endpoint without a client-supplied ID.
         const candidatePartyId = partyId ? String(partyId).trim().toUpperCase() : '';
-        const sanitizedPartyId = /^[A-Z]{2,}\d{2}-\d+-[A-Z]+-\d+$/.test(candidatePartyId)
+        const sanitizedPartyId = /^[A-Z]{2,}\d{2}-\d+-[A-Z]+-[A-Z0-9]+$/.test(candidatePartyId)
           ? candidatePartyId
           : null;
 
