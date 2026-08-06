@@ -260,7 +260,7 @@ export default function EnhancedHomeScreen({navigation}) {
             {/* Avatar */}
             <TouchableOpacity
               style={s.avatarBtn}
-              onPress={() => navigation.navigate('broker-acc-tab')}
+              onPress={() => navigation.getParent()?.navigate('broker-acc-tab')}
               activeOpacity={0.85}>
               {photoUri && !imgError ? (
                 <Image

@@ -316,10 +316,17 @@ export const JobRequestProvider = ({children}) => {
   }, []);
 
   // ── Household: Accept proposal ───────────────────────────────────────────
-  const acceptProposal = useCallback(async requestId => {
-    const result = await mutateHouseholdRequest(requestId, 'accept-proposal');
+  const acceptProposal = useCallback(async (requestId, responseNote = '') => {
+    const note = typeof responseNote === 'string' && responseNote ? responseNote : 'Household accepted proposal and requested interview.';
+    const result = await mutateHouseholdRequest(requestId, 'accept-proposal', {
+      response_note: note,
+    });
     if (result.success) {
-      updateCachedRequest(requestId, {status: REQUEST_STATUS.MATCH_ACCEPTED});
+      updateCachedRequest(requestId, {
+        status: REQUEST_STATUS.MATCH_ACCEPTED,
+        household_response_note: note,
+        accepted_at: new Date().toISOString(),
+      });
       // Set the accepted worker to 'assigned', release others back to 'available'
       const req = availableRequests.find(r => r.id === requestId || r._id === requestId);
       if (req) {
@@ -335,12 +342,17 @@ export const JobRequestProvider = ({children}) => {
   }, [mutateHouseholdRequest, updateCachedRequest, availableRequests]);
 
   // ── Household: Reject proposal ───────────────────────────────────────────
-  const rejectProposal = useCallback(async requestId => {
-    const result = await mutateHouseholdRequest(requestId, 'reject-proposal');
+  const rejectProposal = useCallback(async (requestId, rejectionReason = '') => {
+    const reason = typeof rejectionReason === 'string' && rejectionReason ? rejectionReason : 'Household requested a different candidate match.';
+    const result = await mutateHouseholdRequest(requestId, 'reject-proposal', {
+      rejection_reason: reason,
+    });
     if (result.success) {
       updateCachedRequest(requestId, {
         status: REQUEST_STATUS.ASSIGNED,
         proposal: null,
+        household_rejection_reason: reason,
+        rejected_at: new Date().toISOString(),
       });
       // Release all proposed workers back to available
       const req = availableRequests.find(r => r.id === requestId || r._id === requestId);

@@ -79,6 +79,43 @@ export default function IDVerificationForm({candidateId, candidateName, navigati
     criminal_record_clean: existing.criminal_record_clean || false,
     police_clearance_photo: existing.police_clearance_photo || '',
   });
+
+  // ── Long-term robust data sync ─────────────────────────────────────────────
+  // Loads worker details from storage/API whenever candidate data arrives
+  useEffect(() => {
+    if (candidateId) {
+      loadScoreData(candidateId);
+    }
+  }, [candidateId]);
+
+  useEffect(() => {
+    const currentData = getScoreData(candidateId || 'demo');
+    if (currentData) {
+      const idTypeObj = ID_TYPES.find(
+        i => i.name === currentData.id_type || i.id === currentData.id_type
+      ) || (currentData.id_type ? {id: 0, name: currentData.id_type} : null);
+
+      const regionObj = REGIONS.find(
+        r => r.name === currentData.id_region || r.name === currentData.region || r.id === currentData.id_region
+      ) || (currentData.id_region || currentData.region ? {id: 0, name: currentData.id_region || currentData.region} : null);
+
+      setForm(prev => ({
+        id_type: prev.id_type || idTypeObj,
+        id_number: prev.id_number || currentData.id_number || '',
+        full_name: prev.full_name || currentData.full_name || candidateName || '',
+        date_of_birth: prev.date_of_birth || currentData.date_of_birth || '',
+        region: prev.region || regionObj,
+        woreda: prev.woreda || currentData.id_woreda || currentData.woreda || '',
+        kebele: prev.kebele || currentData.id_kebele || currentData.kebele || '',
+        expiry_date: prev.expiry_date || currentData.id_expiry_date || '',
+        id_front_photo: prev.id_front_photo || currentData.id_front_photo || '',
+        id_back_photo: prev.id_back_photo || currentData.id_back_photo || '',
+        biometric_matched: prev.biometric_matched || currentData.biometric_matched || false,
+        criminal_record_clean: prev.criminal_record_clean || currentData.criminal_record_clean || false,
+        police_clearance_photo: prev.police_clearance_photo || currentData.police_clearance_photo || '',
+      }));
+    }
+  }, [candidateId, candidateName, loadScoreData, getScoreData]);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [modal, setModal] = useState({visible: false, fail: false, title: '', message: ''});

@@ -185,8 +185,9 @@ export default function ProposalReview({route, navigation}) {
                   <MaterialCommunityIcons name="account" size={24} color={tier.color}/>
                 </View>
                 <View style={{flex:1, marginLeft:10}}>
-                  <Text style={s.workerName}>{p.name}{p.age ? `  ·  Age ${p.age}` : ''}</Text>
-                  <Text style={s.workerMeta}>{p.experience} yrs · {p.services || '—'}</Text>
+                  <Text style={s.workerName}>{p.services || 'Household services'}</Text>
+                  <Text style={s.workerMeta}>{p.name}{p.age ? ` · Age ${p.age}` : ''}</Text>
+                  <Text style={s.workerMeta}>{p.experience} yrs</Text>
                   {/* Matched services badges: show which request services this proposal covers */}
                   {(() => {
                     const reqSV = (request?.required_services || []).map(sv => String(sv).toLowerCase());
@@ -233,16 +234,21 @@ export default function ProposalReview({route, navigation}) {
                 </View>
               </View>
 
-              {/* Actions: Edit / Remove */}
+              {/* Actions: Edit / Send */}
               <View style={s.actionRow}>
                 <TouchableOpacity style={s.editBtn} onPress={()=>setExpandedIdx(isOpen?null:idx)}>
                   <MaterialCommunityIcons name={isOpen?'chevron-up':'pencil-outline'} size={14} color={color.primary}/>
                   <Text style={s.editBtnText}>{isOpen?'Collapse':'Edit info'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.removeBtn} onPress={()=>removeWorker(idx)}>
-                  <MaterialCommunityIcons name="close-circle-outline" size={14} color="#EF4444"/>
-                  <Text style={s.removeBtnText}>Remove</Text>
-                </TouchableOpacity>
+                {idx === 0 ? (
+                  <TouchableOpacity
+                    style={[s.sendBtn, proposals.length === 0 && s.disabledBtn]}
+                    onPress={handleSend}
+                    disabled={proposals.length === 0}>
+                    <MaterialCommunityIcons name="send" size={14} color="#fff"/>
+                    <Text style={s.sendBtnText}>Send {proposals.length} Proposal{proposals.length>1?'s':''}</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               {/* Expanded edit form */}
@@ -280,25 +286,6 @@ export default function ProposalReview({route, navigation}) {
         })}
       </ScrollView>
 
-      {/* Sticky footer send button */}
-      <View style={s.footer}>
-        {isSending ? (
-          <View style={{alignItems:'center',padding:14}}>
-            <ActivityIndicator color={color.primary}/>
-            <Text style={{fontFamily:'Kanit-Regular',fontSize:scale(12),color:color.textGray,marginTop:6}}>
-              Sending {proposals.length} proposal{proposals.length>1?'s':''}...
-            </Text>
-          </View>
-        ) : (
-          <Button
-            theme="primary"
-            label={`Send ${proposals.length} Proposal${proposals.length>1?'s':''} to Household`}
-            height={52}
-            onPress={handleSend}
-            disabled={proposals.length === 0}
-          />
-        )}
-      </View>
     </View>
   );
 }
@@ -345,6 +332,9 @@ const s = StyleSheet.create({
   editBtnText:{fontFamily:'Nunito-Bold',fontSize:scale(11),color:color.primary},
   removeBtn:  {flexDirection:'row',alignItems:'center',gap:5,paddingVertical:8,paddingHorizontal:14,borderRadius:8,borderWidth:1,borderColor:'#EF4444'},
   removeBtnText:{fontFamily:'Nunito-Bold',fontSize:scale(11),color:'#EF4444'},
+  sendBtn:    {flexDirection:'row',alignItems:'center',gap:5,justifyContent:'center',flex:1,paddingVertical:8,borderRadius:8,backgroundColor:color.primary},
+  sendBtnText:{fontFamily:'Nunito-Bold',fontSize:scale(11),color:'#fff'},
+  disabledBtn:{backgroundColor:'#CBD5E1'},
   editForm:   {marginTop:12,backgroundColor:'#F8FAFC',borderRadius:10,padding:12,borderWidth:1,borderColor:'#E0E7FF'},
   formTitle:  {fontFamily:'Nunito-Bold',fontSize:scale(13),color:'#3730A3',marginBottom:10},
   fieldLabel: {fontFamily:'Nunito-Bold',fontSize:scale(11),color:'#374151',marginBottom:4},

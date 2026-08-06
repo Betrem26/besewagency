@@ -35,6 +35,7 @@ export default function AssignWorker({route, navigation}) {
   const [isLoading,       setIsLoading]       = useState(true);
   const [filterText,      setFilterText]      = useState('');
   const [selectedWorkers, setSelectedWorkers] = useState(preSelectedWorker ? [preSelectedWorker] : []);
+  const [expandedRows,    setExpandedRows]    = useState({});
   const [localMatches, setLocalMatches] = useState({});
 
   useEffect(() => { fetchWorkers(); }, []);
@@ -116,6 +117,11 @@ export default function AssignWorker({route, navigation}) {
         ? prev.filter(s => (s.party_id||s._id||s.id) !== id)
         : [...prev, w],
     );
+  };
+
+  const toggleExpand = (id, event) => {
+    event?.stopPropagation?.();
+    setExpandedRows(prev => ({...prev, [id]: !prev[id]}));
   };
 
   const isSelected = w => {
@@ -279,6 +285,16 @@ export default function AssignWorker({route, navigation}) {
                       })()}
                     </View>
                   </View>
+                  <TouchableOpacity
+                    style={s.expandToggle}
+                    onPress={e => toggleExpand(w.party_id||w._id||w.id, e)}
+                    activeOpacity={0.7}>
+                    <MaterialCommunityIcons
+                      name={expandedRows[w.party_id||w._id||w.id] ? 'chevron-up' : 'chevron-down'}
+                      size={20}
+                      color={color.textGray}
+                    />
+                  </TouchableOpacity>
                   <View style={[s.checkbox, sel && s.checkboxOn]}>
                     {sel && <AntDesign name="check" size={12} color="#fff"/>}
                   </View>
@@ -296,7 +312,7 @@ export default function AssignWorker({route, navigation}) {
                     <Text style={s.workerMeta}>{w.experience_years||0} yrs exp · {langs}</Text>
                     <Text style={s.workerMeta}>📍 {w.preferred_location||'—'}</Text>
                     {salary > 0 && <Text style={s.workerSalary}>Expects: {Number(salary).toLocaleString()} ETB/mo</Text>}
-                    {(w.offered_services||[]).length > 0 && (
+                    {expandedRows[w.party_id||w._id||w.id] && (w.offered_services||[]).length > 0 && (
                       <View style={s.servRow}>
                         {(w.offered_services||[]).slice(0,4).map((sv,j)=>(
                           <View key={j} style={[s.servChip, reqSN.includes(sv.toLowerCase())&&{backgroundColor:'#E8F5E9'}]}>
@@ -305,17 +321,18 @@ export default function AssignWorker({route, navigation}) {
                         ))}
                       </View>
                     )}
-                    {/* Verification */}
-                    <View style={s.verRow}>
-                      <View style={[s.verBadge,{backgroundColor:w.id_verified?'#E8F5E9':'#F3F4F6'}]}>
-                        <MaterialCommunityIcons name="card-account-details-outline" size={10} color={w.id_verified?color.green:'#9CA3AF'}/>
-                        <Text style={[s.verText,{color:w.id_verified?color.green:'#9CA3AF'}]}>ID</Text>
+                    {expandedRows[w.party_id||w._id||w.id] && (
+                      <View style={s.verRow}>
+                        <View style={[s.verBadge,{backgroundColor:w.id_verified?'#E8F5E9':'#F3F4F6'}]}>
+                          <MaterialCommunityIcons name="card-account-details-outline" size={10} color={w.id_verified?color.green:'#9CA3AF'}/>
+                          <Text style={[s.verText,{color:w.id_verified?color.green:'#9CA3AF'}]}>ID</Text>
+                        </View>
+                        <View style={[s.verBadge,{backgroundColor:w.health_verified?'#E8F5E9':'#F3F4F6'}]}>
+                          <MaterialCommunityIcons name="heart-pulse" size={10} color={w.health_verified?color.green:'#9CA3AF'}/>
+                          <Text style={[s.verText,{color:w.health_verified?color.green:'#9CA3AF'}]}>Health</Text>
+                        </View>
                       </View>
-                      <View style={[s.verBadge,{backgroundColor:w.health_verified?'#E8F5E9':'#F3F4F6'}]}>
-                        <MaterialCommunityIcons name="heart-pulse" size={10} color={w.health_verified?color.green:'#9CA3AF'}/>
-                        <Text style={[s.verText,{color:w.health_verified?color.green:'#9CA3AF'}]}>Health</Text>
-                      </View>
-                    </View>
+                    )}
                   </View>
                   {/* Trust badge */}
                   <View style={[s.scoreBadge,{backgroundColor:tier.bg,borderColor:tier.border}]}>
@@ -391,6 +408,7 @@ const s = StyleSheet.create({
   servChip:      {backgroundColor:color.light_primary,borderRadius:6,paddingHorizontal:6,paddingVertical:2},
   servText:      {fontFamily:'Kanit-Regular',fontSize:scale(9),color:color.primary,textTransform:'capitalize'},
   verRow:        {flexDirection:'row',gap:5,marginTop:5},
+  expandToggle:  {width:32,height:32,alignItems:'center',justifyContent:'center',marginRight:8},
   verBadge:      {flexDirection:'row',alignItems:'center',gap:3,borderRadius:5,paddingHorizontal:6,paddingVertical:2},
   verText:       {fontFamily:'Kanit-Regular',fontSize:scale(9)},
   scoreBadge:    {alignItems:'center',borderRadius:10,borderWidth:1.5,paddingHorizontal:10,paddingVertical:6,minWidth:52,marginLeft:8},
