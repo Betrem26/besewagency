@@ -1,30 +1,37 @@
 /**
- * FloatingLanguageButton — floating button to switch app language
+ * FloatingLanguageButton — opens the full language selector modal
  */
-import React, {useContext} from 'react';
-import {TouchableOpacity, Text, StyleSheet} from 'react-native';
-import {PreferenceContext} from '../Hooks/useContext/Preference';
+import React, {useState} from 'react';
+import {TouchableOpacity, Text, StyleSheet, View} from 'react-native';
+import {useLocalization} from '../Hooks/useContext/Preference';
 import {color} from '../styles/Styles';
 import {scale} from 'react-native-size-matters';
+import SimpleLanguageSelector from './SimpleLanguageSelector';
 
-export default function FloatingLanguageButton({style}) {
-  const {language, SetLanguage} = useContext(PreferenceContext);
+export default function FloatingLanguageButton({style, position, theme, size}) {
+  const {currentLanguage} = useLocalization();
+  const [selectorVisible, setSelectorVisible] = useState(false);
 
-  const isAmharic = (() => {
-    try { return JSON.parse(language)?.code === 'am'; } catch { return false; }
-  })();
-
-  const toggle = () => {
-    const next = isAmharic
-      ? JSON.stringify({name: 'English', code: 'en'})
-      : JSON.stringify({name: 'አማርኛ',   code: 'am'});
-    SetLanguage(next);
-  };
+  // Show the 2-letter code or native abbreviation
+  const label = currentLanguage?.code
+    ? currentLanguage.code.toUpperCase().slice(0, 2)
+    : 'EN';
 
   return (
-    <TouchableOpacity style={[s.btn, style]} onPress={toggle} activeOpacity={0.85}>
-      <Text style={s.label}>{isAmharic ? 'EN' : 'አማ'}</Text>
-    </TouchableOpacity>
+    <>
+      <TouchableOpacity
+        style={[s.btn, style]}
+        onPress={() => setSelectorVisible(true)}
+        activeOpacity={0.85}>
+        <Text style={s.flag}>🌐</Text>
+        <Text style={s.label}>{label}</Text>
+      </TouchableOpacity>
+
+      <SimpleLanguageSelector
+        visible={selectorVisible}
+        onClose={() => setSelectorVisible(false)}
+      />
+    </>
   );
 }
 
@@ -33,18 +40,27 @@ const s = StyleSheet.create({
     position: 'absolute',
     bottom: 80,
     right: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: color.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
+    elevation: 8,
     zIndex: 99,
+    shadowColor: color.primary,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+  },
+  flag: {
+    fontSize: scale(14),
+    lineHeight: 18,
   },
   label: {
     color: '#fff',
     fontFamily: 'Nunito-Bold',
-    fontSize: scale(12),
+    fontSize: scale(9),
+    lineHeight: 11,
   },
 });
