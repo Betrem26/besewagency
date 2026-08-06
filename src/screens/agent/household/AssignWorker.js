@@ -92,11 +92,16 @@ export default function AssignWorker({route, navigation}) {
       }));
       // compute local match scores/details for UI (percentage)
       try {
-        const scored = rankCandidates(available, request || {});
+        // Enrich workers with unified trust score so MatchingService uses real score
+        const enriched = available.map(w => ({
+          ...w,
+          trust_score: getUnifiedTrustScore(w, getScoreData(w.party_id||w._id||'')),
+        }));
+        const scored = rankCandidates(enriched, request || {});
         const map = {};
         scored.forEach(s => {
           const id = s.party_id || s._id || s.id;
-          if (id) map[id] = {matchScore: Math.round(s.matchScore || s.matchScore === 0 ? s.matchScore : 0), matchDetails: s.matchDetails || {}};
+          if (id) map[id] = {matchScore: Math.round(s.matchScore || 0), matchDetails: s.matchDetails || {}};
         });
         setLocalMatches(map);
       } catch (_) { setLocalMatches({}); }
@@ -253,7 +258,7 @@ export default function AssignWorker({route, navigation}) {
                         const d = local.matchDetails || {};
                         const items = [
                           {label:'Service', score: d.serviceScore, max:40, color:'#16A34A'},
-                          {label:'Employment', score: d.employmentScore, max:20, color:'#3680E1'},
+                          {label:'Job Type', score: d.employmentScore, max:20, color:'#3680E1'},
                           {label:'Location', score: d.locationScore, max:20, color:'#9C27B0'},
                           {label:'Trust', score: d.trustScore, max:20, color:'#FF9800'},
                         ];

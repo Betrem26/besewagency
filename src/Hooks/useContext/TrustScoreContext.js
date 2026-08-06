@@ -43,6 +43,8 @@ export const defaultScoreData = {
   positive_feedback_ratio: 0,
   training_completed: false,
   platform_engagement: 0,
+  // Internal metadata
+  _hasLocalData: false,
 };
 
 export const TrustScoreProvider = ({children}) => {
@@ -59,7 +61,7 @@ export const TrustScoreProvider = ({children}) => {
   const updateScoreData = useCallback(async (candidateId, updates) => {
     setWorkerScores(prev => {
       const current = prev[candidateId] || {...defaultScoreData};
-      const updated = {...current, ...updates};
+      const updated = {...current, ...updates, _hasLocalData: true};
       // Persist
       AsyncStorage.setItem(
         `trustScore_${candidateId}`,
@@ -74,7 +76,7 @@ export const TrustScoreProvider = ({children}) => {
       const raw = await AsyncStorage.getItem(`trustScore_${candidateId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        setWorkerScores(prev => ({...prev, [candidateId]: parsed}));
+        setWorkerScores(prev => ({...prev, [candidateId]: {...parsed, _hasLocalData: true}}));
       }
     } catch (_) {}
   }, []);

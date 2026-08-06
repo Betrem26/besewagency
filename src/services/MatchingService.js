@@ -37,7 +37,10 @@ function scoreWorker(worker, request) {
   const serviceHits = matchedServices.length;
   const jobHit = wServices.includes(mappedReqJob) ? 1 : 0;
   const serviceMatch = Math.max(serviceHits, jobHit);
-  const serviceScore = Math.min(serviceMatch * 20, 40);
+  // Proportional: if request has 1 service and worker matches it → 40/40
+  // If request has 2 services and worker matches 1 → 20/40
+  const totalRequired = Math.max(reqServices.length, 1);
+  const serviceScore = serviceMatch === 0 ? 0 : Math.round((Math.min(serviceMatch, totalRequired) / totalRequired) * 40);
 
   // Employment type match (0–20 pts)
   const reqArrangement = (

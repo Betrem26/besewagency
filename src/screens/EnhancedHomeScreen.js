@@ -16,7 +16,6 @@ import {scale} from 'react-native-size-matters';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AuthContext} from '../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../Hooks/useContext/PartyContext';
-import FloatingLanguageButton from '../components/FloatingLanguageButton';
 import {PARTY_URL, COMMISSION_URL} from '../config/api';
 
 const {width} = Dimensions.get('window');
@@ -412,12 +411,9 @@ export default function EnhancedHomeScreen({navigation}) {
 
         <View style={{height: 100}}/>
       </ScrollView>
-
-      <FloatingLanguageButton position="bottom-right" theme="primary" size="medium"/>
     </View>
   );
 }
-
 // ─── styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   root:   {flex: 1, backgroundColor: C.bg},
