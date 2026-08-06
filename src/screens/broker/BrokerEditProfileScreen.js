@@ -2,7 +2,7 @@ import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Alert, ActivityIndicator, Image,
-  StatusBar, SafeAreaView,
+  StatusBar, Modal, FlatList,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {color, textStyles} from '../../styles/Styles';
@@ -12,6 +12,82 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import TransparentNav from '../../components/TopNavigation/TransparentNav/TransparentNav';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
+
+// ── Ethiopian location data ────────────────────────────────────────────────────
+const ETHIOPIA_REGIONS = [
+  'Addis Ababa','Amhara','Oromia','Tigray','Sidama',
+  'SNNPR','Somali','Afar','Benishangul-Gumuz','Gambela','Harari','Dire Dawa',
+];
+
+const ADDIS_SUBCITIES = [
+  'Addis Ketema','Akaky Kaliti','Arada','Bole','Gullele',
+  'Kirkos','Kolfe Keranio','Lideta','Nifas Silk-Lafto','Yeka',
+];
+
+// ── Picker component ───────────────────────────────────────────────────────────
+function PickerField({label, value, options, onChange, placeholder, disabled}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={pf.wrap}>
+      <Text style={pf.label}>{label}</Text>
+      <TouchableOpacity
+        style={[pf.btn, disabled && pf.btnDisabled]}
+        onPress={() => !disabled && setOpen(true)}
+        activeOpacity={disabled ? 1 : 0.75}>
+        <Text style={value ? pf.value : pf.placeholder}>
+          {value || placeholder || 'Select…'}
+        </Text>
+        <MaterialCommunityIcons
+          name="chevron-down"
+          size={18}
+          color={disabled ? '#D1D5DB' : '#6B7280'}/>
+      </TouchableOpacity>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <View style={pf.overlay}>
+          <TouchableOpacity style={{flex:1}} onPress={() => setOpen(false)}/>
+          <View style={pf.sheet}>
+            <View style={pf.handle}/>
+            <Text style={pf.sheetTitle}>{label}</Text>
+            <FlatList
+              data={options}
+              keyExtractor={item => item}
+              renderItem={({item}) => (
+                <TouchableOpacity
+                  style={[pf.option, value === item && pf.optionActive]}
+                  onPress={() => {onChange(item); setOpen(false);}}>
+                  <Text style={[pf.optionText, value === item && pf.optionTextActive]}>
+                    {item}
+                  </Text>
+                  {value === item && (
+                    <MaterialCommunityIcons name="check-circle" size={18} color={color.primary}/>
+                  )}
+                </TouchableOpacity>
+              )}
+              showsVerticalScrollIndicator={false}
+            />
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const pf = StyleSheet.create({
+  wrap:      {marginBottom: 12},
+  label:     {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#374151', marginBottom: 6},
+  btn:       {flexDirection:'row', alignItems:'center', justifyContent:'space-between', backgroundColor:'#F9FAFB', borderWidth:1.5, borderColor:'#D1D5DB', borderRadius:10, paddingHorizontal:12, paddingVertical:13},
+  btnDisabled:{borderColor:'#E5E7EB', backgroundColor:'#F3F4F6'},
+  value:     {flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#111827'},
+  placeholder:{flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#9CA3AF'},
+  overlay:   {flex:1, backgroundColor:'rgba(0,0,0,0.5)', justifyContent:'flex-end'},
+  sheet:     {backgroundColor:'#fff', borderTopLeftRadius:20, borderTopRightRadius:20, paddingTop:8, maxHeight:'65%'},
+  handle:    {width:40, height:4, borderRadius:2, backgroundColor:'#E0E0E0', alignSelf:'center', marginBottom:12},
+  sheetTitle:{fontSize:scale(15), fontFamily:'Nunito-Bold', color:'#111827', paddingHorizontal:20, marginBottom:8},
+  option:    {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:20, paddingVertical:14, borderBottomWidth:1, borderColor:'#F3F4F6'},
+  optionActive:    {backgroundColor:'#EEF2FF'},
+  optionText:      {fontSize:scale(14), fontFamily:'Kanit-Regular', color:'#374151'},
+  optionTextActive:{color:color.primary, fontFamily:'Nunito-Bold'},
+});
 
 // ─── Defined outside component to prevent re-mount on every keystroke ─────────
 function Field({label, value, onChange, placeholder, keyboardType, autoCapitalize}) {
@@ -119,6 +195,7 @@ export default function BrokerEditProfileScreen({navigation}) {
             country:      form.country || 'Ethiopia',
             region:       form.region.trim()  || undefined,
             subcity:      form.subcity.trim() || undefined,
+            city:         form.subcity.trim() || undefined, // party-service stores city = subcity
             woreda:       form.woreda.trim()  || undefined,
             party_id:     partyProfile?.party_id || userInfo?.party_id,
           },
@@ -156,6 +233,7 @@ export default function BrokerEditProfileScreen({navigation}) {
         email:            form.email.trim(),
         region:           form.region.trim(),
         subcity:          form.subcity.trim(),
+        city:             form.subcity.trim(), // keep city in sync
         woreda:           form.woreda.trim(),
         liscence_number:  form.license_number.trim(),
         license_number:   form.license_number.trim(),
@@ -211,9 +289,40 @@ export default function BrokerEditProfileScreen({navigation}) {
 
             {/* Section: Location — critical for household matching */}
             <SectionHeader icon="map-marker-outline" color="#3680E1" label="Service Location" />
-            <Field label="Region *"   value={form.region}  onChange={v => set('region', v)}  placeholder="e.g. Addis Ababa, Amhara" />
-            <Field label="Subcity"    value={form.subcity} onChange={v => set('subcity', v)} placeholder="e.g. Bole, Kirkos, Yeka" />
-            <Field label="Woreda"     value={form.woreda}  onChange={v => set('woreda', v)}  placeholder="e.g. 03, 05" keyboardType="numeric" autoCapitalize="none" />
+
+            <PickerField
+              label="Region *"
+              value={form.region}
+              options={ETHIOPIA_REGIONS}
+              onChange={v => {set('region', v); set('subcity', '');}}
+              placeholder="Select your region"
+            />
+
+            {form.region === 'Addis Ababa' ? (
+              <PickerField
+                label="Subcity"
+                value={form.subcity}
+                options={ADDIS_SUBCITIES}
+                onChange={v => set('subcity', v)}
+                placeholder="Select subcity"
+              />
+            ) : (
+              <Field
+                label={form.region ? 'City / Town' : 'City / Town (select region first)'}
+                value={form.subcity}
+                onChange={v => set('subcity', v)}
+                placeholder={form.region ? `e.g. Bahir Dar, Gondar` : 'Select region first'}
+                autoCapitalize="words"
+              />
+            )}
+
+            <Field
+              label="Woreda / Neighborhood"
+              value={form.woreda}
+              onChange={v => set('woreda', v)}
+              placeholder="e.g. 03, Bole Medhanialem"
+              autoCapitalize="none"
+            />
 
             {/* Section: Broker Info */}
             <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Broker Info" />
