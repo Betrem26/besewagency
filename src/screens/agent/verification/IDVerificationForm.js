@@ -51,7 +51,7 @@ const REGIONS = [
 
 export default function IDVerificationForm({candidateId, candidateName, navigation}) {
   const {translate} = useContext(PreferenceContext);
-  const {updateScoreData, getScoreData, getScore} = useContext(TrustScoreContext);
+  const {updateScoreData, getScoreData, getScore, loadScoreData} = useContext(TrustScoreContext);
   const {uploadDocument} = useContext(PartyContext);
 
   const existing = getScoreData(candidateId || 'demo');

@@ -1,326 +1,287 @@
 /**
- * Bonus Feature: Training & Development
- * Free + subsidized training programs with certification
- * Trust score impact: training_completed → +3 pts behavioral
+ * TrainingScreen — Broker records worker training completions
+ *
+ * Broker asks the worker if they completed any training/certification.
+ * Broker enters the training name, optionally uploads the certificate photo.
+ * Updates worker trust score and uploads cert to party-service.
+ *
+ * No predefined course list — broker records what the worker actually did.
  */
-import React, {useContext, useState} from 'react';
+import React, {useContext, useState, useCallback} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  Alert, Image, TextInput, ActivityIndicator,
 } from 'react-native';
-import {color, textStyles} from '../../../styles/Styles';
+import {color} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
-import TrustScoreBar from '../../../components/TrustScore/TrustScoreBar';
-import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
-
-const COURSES = [
-  {
-    id:'t1', tier:'Free',
-    title:'Professional Housekeeping',
-    icon:'broom', color:'#3680E1',
-    duration:'2 weeks', lessons:8, pts:1,
-    topics:['Cleaning techniques','Organization','Hygiene standards','Equipment handling'],
-    badge:'Housekeeping Certificate',
-  },
-  {
-    id:'t2', tier:'Free',
-    title:'Child Safety & Care',
-    icon:'account-child-outline', color:'#E91E63',
-    duration:'3 weeks', lessons:10, pts:1,
-    topics:['Child development basics','Safety protocols','Nutrition','Educational activities'],
-    badge:'Childcare Certificate',
-  },
-  {
-    id:'t3', tier:'Free',
-    title:'Elderly Care Basics',
-    icon:'human-wheelchair', color:'#9C27B0',
-    duration:'2 weeks', lessons:7, pts:1,
-    topics:['Mobility assistance','Medication reminders','Communication','Emergency response'],
-    badge:'Elderly Care Certificate',
-  },
-  {
-    id:'t4', tier:'Free',
-    title:'Rights & Responsibilities',
-    icon:'gavel', color:'#FF9800',
-    duration:'1 week', lessons:5, pts:1,
-    topics:['Ethiopian Labor Law','Contract rights','Dispute resolution','Safe reporting'],
-    badge:'Labor Rights Certificate',
-  },
-  {
-    id:'t5', tier:'Subsidized',
-    title:'International Cooking',
-    icon:'pot-steam-outline', color:'#4CAF50',
-    duration:'4 weeks', lessons:16, pts:2,
-    topics:['Ethiopian cuisine','International dishes','Nutrition','Food safety'],
-    badge:'Professional Cook Certificate',
-    price:'500 ETB',
-  },
-  {
-    id:'t6', tier:'Subsidized',
-    title:'First Aid & CPR',
-    icon:'medical-bag', color:'#F44336',
-    duration:'1 week', lessons:6, pts:2,
-    topics:['Basic first aid','CPR technique','Emergency calling','Wound care'],
-    badge:'First Aid Certificate',
-    price:'300 ETB',
-  },
-  {
-    id:'t7', tier:'Subsidized',
-    title:'Professional Etiquette',
-    icon:'account-tie', color:'#673AB7',
-    duration:'1 week', lessons:5, pts:1,
-    topics:['Communication skills','Dress code','Household manners','Cultural sensitivity'],
-    badge:'Professional Conduct Certificate',
-    price:'200 ETB',
-  },
-  {
-    id:'t8', tier:'Subsidized',
-    title:'Special Needs Care',
-    icon:'human-wheelchair', color:'#00BCD4',
-    duration:'3 weeks', lessons:12, pts:2,
-    topics:['Understanding disabilities','Daily routines','Communication methods','Support techniques'],
-    badge:'Special Needs Care Certificate',
-    price:'600 ETB',
-  },
-];
+import {PartyContext} from '../../../Hooks/useContext/PartyContext';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 
 export default function TrainingScreen({navigation, route}) {
   const {workerId, workerName} = route?.params || {};
   const {updateScoreData, getScoreData, loadScoreData} = useContext(TrustScoreContext);
+  const {uploadDocument} = useContext(PartyContext);
 
-  const existing    = getScoreData(workerId || 'demo');
-  const [enrolled, setEnrolled]   = useState(existing.enrolled_courses || []);
-  const [completed, setCompleted] = useState(existing.completed_courses || []);
+  const existing = getScoreData(workerId || 'demo');
+
+  // List of recorded trainings: [{name, certUri, date}]
+  const [trainings, setTrainings] = useState(
+    existing.completed_trainings || [],
+  );
+
+  const [trainingName, setTrainingName] = useState('');
+  const [trainingPlace, setTrainingPlace] = useState('');
+  const [trainerOrg, setTrainerOrg]       = useState('');
+  const [certUri, setCertUri]             = useState('');
+  const [isSaving, setIsSaving]           = useState(false);
+  const [modal, setModal]                 = useState({visible:false, fail:false, title:'', message:''});
 
   React.useEffect(() => {
-    if (workerId) {
-      loadScoreData(workerId).catch(() => {});
-    }
+    if (workerId) loadScoreData(workerId).catch(() => {});
   }, [workerId, loadScoreData]);
 
   React.useEffect(() => {
-    setEnrolled(existing.enrolled_courses || []);
-    setCompleted(existing.completed_courses || []);
-  }, [workerId, existing.enrolled_courses, existing.completed_courses]);
-  const [activeTab, setActiveTab] = useState('all');
-  const [modal, setModal]         = useState({visible:false, fail:false, title:'', message:''});
-  const [expandedId, setExpandedId] = useState(null);
+    setTrainings(existing.completed_trainings || []);
+  }, [workerId, existing.completed_trainings]);
 
-  const handleEnroll = async (course) => {
-    if (enrolled.includes(course.id)) return;
-    const updatedEnrolled = [...enrolled, course.id];
-    setEnrolled(updatedEnrolled);
-    await updateScoreData(workerId || 'demo', {enrolled_courses: updatedEnrolled});
-    setModal({
-      visible:true, fail:false,
-      title:'Enrolled Successfully',
-      message:`You are now enrolled in "${course.title}". Start learning to earn your ${course.badge}.`,
-    });
+  const pickCert = useCallback(() => {
+    Alert.alert('Upload Certificate', 'Choose source:', [
+      {
+        text: '📷 Take Photo',
+        onPress: async () => {
+          try {
+            const res = await launchCamera({mediaType:'photo', quality:0.8, saveToPhotos:false});
+            if (res.assets?.[0]) setCertUri(res.assets[0].uri);
+          } catch(_) {}
+        },
+      },
+      {
+        text: '🖼️ Choose from Gallery',
+        onPress: async () => {
+          try {
+            const res = await launchImageLibrary({mediaType:'photo', selectionLimit:1});
+            if (res.assets?.[0]) setCertUri(res.assets[0].uri);
+          } catch(_) {}
+        },
+      },
+      {text: 'Cancel', style: 'cancel'},
+    ]);
+  }, []);
+
+  const handleAdd = async () => {
+    const name = trainingName.trim();
+    if (!name) {
+      Alert.alert('Required', 'Enter the training or certification name.');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      // Upload certificate if provided
+      if (certUri && workerId) {
+        const safeKey = name.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30);
+        await uploadDocument(workerId, `training_${safeKey}`, certUri, `${safeKey}-cert.jpg`)
+          .catch(() => {}); // best-effort — never block the record
+      }
+
+      const newEntry = {
+        name,
+        place:   trainingPlace.trim() || null,
+        trainer: trainerOrg.trim()    || null,
+        certUri: certUri              || null,
+        date:    new Date().toLocaleDateString('en-GB'),
+      };
+      const updated = [...trainings, newEntry];
+      setTrainings(updated);
+
+      // Update trust score
+      await updateScoreData(workerId || 'demo', {
+        completed_trainings: updated,
+        training_completed:  true,
+        platform_engagement: Math.min(2, Math.floor(updated.length / 2)),
+      });
+
+      setTrainingName('');
+      setTrainingPlace('');
+      setTrainerOrg('');
+      setCertUri('');
+      setModal({
+        visible: true, fail: false,
+        title: 'Training Recorded ✓',
+        message: `"${name}" recorded for ${workerName || 'worker'}.${certUri ? '\nCertificate photo uploaded.' : ''}\n\nTrust score updated.`,
+      });
+    } catch(err) {
+      Alert.alert('Error', err?.message || 'Could not save. Try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleComplete = async (course) => {
-    if (completed.includes(course.id)) return;
-    const updatedCompleted = [...completed, course.id];
-    setCompleted(updatedCompleted);
-    const allCompleted = updatedCompleted.length;
-
-    await updateScoreData(workerId || 'demo', {
-      completed_courses:   updatedCompleted,
-      training_completed:  allCompleted >= 1,
-      platform_engagement: Math.min(2, Math.floor(allCompleted / 2)),
-    });
-
-    setModal({
-      visible:true, fail:false,
-      title:'Course Completed! 🎉',
-      message:`Congratulations! You completed "${course.title}" and earned your ${course.badge}. Trust score updated +${course.pts} pts.`,
-    });
+  const handleRemove = (idx) => {
+    Alert.alert('Remove Training', 'Remove this training record?', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Remove', style: 'destructive', onPress: async () => {
+        const updated = trainings.filter((_, i) => i !== idx);
+        setTrainings(updated);
+        await updateScoreData(workerId || 'demo', {
+          completed_trainings: updated,
+          training_completed:  updated.length > 0,
+          platform_engagement: Math.min(2, Math.floor(updated.length / 2)),
+        });
+      }},
+    ]);
   };
-
-  const tierFilter = (t) => {
-    if (activeTab === 'all')       return true;
-    if (activeTab === 'free')      return t.tier === 'Free';
-    if (activeTab === 'subsidized')return t.tier === 'Subsidized';
-    if (activeTab === 'enrolled')  return enrolled.includes(t.id);
-    if (activeTab === 'completed') return completed.includes(t.id);
-    return true;
-  };
-
-  const filteredCourses = COURSES.filter(tierFilter);
-  const totalPts = COURSES.filter(c => completed.includes(c.id)).reduce((a, c) => a + c.pts, 0);
 
   return (
-    <View style={styles.container}>
-      <TransparentNav back backLabel="back" title="training_development" />
-      <ScrollView contentContainerStyle={styles.scroll}>
+    <View style={s.root}>
+      <TransparentNav back backLabel="back" title="Training Records" />
 
-        {/* Progress summary */}
-        <View style={styles.progressCard}>
-          <View style={styles.progressHeader}>
-            <MaterialCommunityIcons name="school-outline" size={24} color={color.primary} />
-            <View style={{flex:1, marginLeft:10}}>
-              <Text style={[textStyles.text_Bold, {fontSize:scale(15)}]}>
-                {workerName || 'Worker'}'s Training Progress
-              </Text>
-              <Text style={[textStyles.text_regular_gray, {fontSize:scale(11)}]}>
-                {completed.length}/{COURSES.length} courses · {totalPts} trust pts earned
-              </Text>
-            </View>
-          </View>
-          <TrustScoreBar
-            label="Courses completed"
-            score={completed.length}
-            maxScore={COURSES.length}
-            barColor="#4CAF50"
-          />
-          <View style={styles.statsRow}>
-            {[
-              {label:'Enrolled',   val:enrolled.length,   color:color.primary},
-              {label:'Completed',  val:completed.length,  color:color.green},
-              {label:'Trust Pts',  val:`+${totalPts}`,    color:'#FF9800'},
-              {label:'Certs',      val:completed.length,  color:'#9C27B0'},
-            ].map((s, i) => (
-              <View key={i} style={[styles.miniStat, {borderTopColor:s.color}]}>
-                <Text style={[textStyles.text_Bold, {fontSize:scale(16), color:s.color}]}>{s.val}</Text>
-                <Text style={[textStyles.text_regular_gray, {fontSize:scale(9)}]}>{s.label}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
+      <ScrollView contentContainerStyle={s.scroll}>
 
-        {/* Tabs */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom:10}}>
-          <View style={styles.tabRow}>
-            {['all','free','subsidized','enrolled','completed'].map(t => (
-              <TouchableOpacity
-                key={t}
-                style={[styles.tabChip, activeTab===t && {backgroundColor:color.primary, borderColor:color.primary}]}
-                onPress={() => setActiveTab(t)}>
-                <Text style={[{fontSize:scale(11), fontFamily:'Kanit-Regular',
-                  color:activeTab===t ? color.white : color.textGray, textTransform:'capitalize'}]}>
-                  {t}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-
-        {/* Course cards */}
-        {filteredCourses.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <MaterialCommunityIcons name="school-outline" size={40} color={color.outline} />
-            <Text style={[textStyles.text_regular_gray, {marginTop:8, textAlign:'center', fontSize:scale(13)}]}>
-              No courses in this category yet.
+        {/* Header */}
+        <View style={s.header}>
+          <MaterialCommunityIcons name="school-outline" size={22} color={color.primary}/>
+          <View style={{flex:1, marginLeft:10}}>
+            <Text style={s.headerTitle}>{workerName || 'Worker'}'s Training</Text>
+            <Text style={s.headerSub}>
+              {trainings.length > 0
+                ? `${trainings.length} training${trainings.length > 1 ? 's' : ''} recorded`
+                : 'No trainings recorded yet'}
             </Text>
           </View>
-        ) : (
-          filteredCourses.map(course => {
-            const isEnrolled  = enrolled.includes(course.id);
-            const isDone      = completed.includes(course.id);
-            const isExpanded  = expandedId === course.id;
-
-            return (
-              <View key={course.id} style={[styles.courseCard,
-                isDone   && {borderLeftColor: color.green, borderLeftWidth:4},
-                isEnrolled && !isDone && {borderLeftColor: color.primary, borderLeftWidth:4},
-              ]}>
-                {/* Free/Subsidized badge */}
-                <View style={[styles.tierBadge, {
-                  backgroundColor: course.tier==='Free' ? color.light_green : color.light_yellow,
-                }]}>
-                  <Text style={[{fontSize:scale(9), fontFamily:'Kanit-Regular',
-                    color: course.tier==='Free' ? color.green : color.yellow}]}>
-                    {course.tier}{course.price ? ` · ${course.price}` : ' · FREE'}
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.courseHeader}
-                  onPress={() => setExpandedId(isExpanded ? null : course.id)}>
-                  <View style={[styles.courseIcon, {backgroundColor: course.color + '18'}]}>
-                    <MaterialCommunityIcons name={course.icon} size={24} color={course.color} />
-                  </View>
-                  <View style={{flex:1, marginLeft:10}}>
-                    <Text style={[textStyles.text_Bold, {fontSize:scale(13)}]}>{course.title}</Text>
-                    <Text style={[textStyles.text_regular_gray, {fontSize:scale(11)}]}>
-                      {course.duration} · {course.lessons} lessons · +{course.pts} trust pts
-                    </Text>
-                  </View>
-                  {isDone ? (
-                    <AntDesign name="checkcircle" size={22} color={color.green} />
-                  ) : (
-                    <AntDesign name={isExpanded ? 'up' : 'down'} size={16} color={color.textGray} />
-                  )}
-                </TouchableOpacity>
-
-                {isExpanded && (
-                  <View style={styles.courseBody}>
-                    <Text style={[textStyles.text_regular_gray, {fontSize:scale(11), marginBottom:6}]}>
-                      Topics covered:
-                    </Text>
-                    {course.topics.map((topic, i) => (
-                      <View key={i} style={styles.topicRow}>
-                        <AntDesign name="checkcircle" size={12} color={course.color} />
-                        <Text style={[textStyles.text_regular, {fontSize:scale(12), marginLeft:6}]}>
-                          {topic}
-                        </Text>
-                      </View>
-                    ))}
-                    <View style={[styles.certChip, {backgroundColor: course.color + '18'}]}>
-                      <MaterialCommunityIcons name="certificate-outline" size={14} color={course.color} />
-                      <Text style={[{color:course.color, fontSize:scale(11),
-                        fontFamily:'Kanit-Regular', marginLeft:5}]}>
-                        Earns: {course.badge}
-                      </Text>
-                    </View>
-                    <View style={styles.courseBtns}>
-                      {!isEnrolled && !isDone && (
-                        <Button theme="secondary" label="enroll" onPress={() => handleEnroll(course)} />
-                      )}
-                      {isEnrolled && !isDone && (
-                        <Button theme="primary" label="mark_completed"
-                          btnBG={color.green} onPress={() => handleComplete(course)} />
-                      )}
-                      {isDone && (
-                        <View style={styles.doneTag}>
-                          <AntDesign name="checkcircle" size={16} color={color.green} />
-                          <Text style={[{color:color.green, fontSize:scale(13),
-                            fontFamily:'Nunito-Bold', marginLeft:6}]}>
-                            Completed · Certificate Earned
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                )}
-              </View>
-            );
-          })
-        )}
-
-        {/* Benefits reminder */}
-        <View style={styles.benefitsCard}>
-          <Text style={[textStyles.text_Bold, {fontSize:scale(13), marginBottom:8}]}>
-            Why Complete Training?
-          </Text>
-          {[
-            'Earn Trust Score points (+1 to +2 per course)',
-            'Get a verified skill badge on your profile',
-            'Access higher-paying household placements',
-            'Improve your Gold tier chances (85+ score)',
-          ].map((b, i) => (
-            <View key={i} style={styles.benefitRow}>
-              <AntDesign name="checkcircle" size={13} color={color.primary} />
-              <Text style={[textStyles.text_regular, {fontSize:scale(12), marginLeft:8}]}>{b}</Text>
-            </View>
-          ))}
         </View>
 
-        <View style={{height:30}} />
+        {/* How it works */}
+        <View style={s.infoBox}>
+          <MaterialCommunityIcons name="information-outline" size={16} color="#1D4ED8"/>
+          <Text style={s.infoText}>
+            Ask the worker if they completed any training or have a certificate.
+            Record the name here and optionally upload a photo of the certificate.
+            This increases their trust score.
+          </Text>
+        </View>
+
+        {/* Add training form */}
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>Record New Training</Text>
+
+          <Text style={s.label}>Training / Certification Name *</Text>
+          <View style={s.inputWrap}>
+            <MaterialCommunityIcons name="certificate-outline" size={18} color="#9CA3AF"/>
+            <TextInput
+              style={s.input}
+              value={trainingName}
+              onChangeText={setTrainingName}
+              placeholder="e.g. Professional Housekeeping, First Aid, Food Safety..."
+              placeholderTextColor="#9CA3AF"
+              autoCapitalize="words"
+              returnKeyType="next"
+            />
+          </View>
+
+          <Text style={s.label}>Training Place (optional)</Text>
+          <View style={s.inputWrap}>
+            <MaterialCommunityIcons name="map-marker-outline" size={18} color="#9CA3AF"/>
+            <TextInput
+              style={s.input}
+              value={trainingPlace}
+              onChangeText={setTrainingPlace}
+              placeholder="e.g. Bole Health Center, Addis Ababa TVET..."
+              placeholderTextColor="#9CA3AF"
+              autoCapitalize="words"
+              returnKeyType="next"
+            />
+          </View>
+
+          <Text style={s.label}>Trainer / Organization (optional)</Text>
+          <View style={s.inputWrap}>
+            <MaterialCommunityIcons name="account-tie-outline" size={18} color="#9CA3AF"/>
+            <TextInput
+              style={s.input}
+              value={trainerOrg}
+              onChangeText={setTrainerOrg}
+              placeholder="e.g. Ethiopian Red Cross, Dr. Alemu Bekele..."
+              placeholderTextColor="#9CA3AF"
+              autoCapitalize="words"
+              returnKeyType="done"
+            />
+          </View>
+
+          <Text style={s.label}>Certificate Photo (optional)</Text>
+          <TouchableOpacity style={s.photoBox} onPress={pickCert}>
+            {certUri ? (
+              <>
+                <Image source={{uri: certUri}} style={s.photoImg} resizeMode="cover"/>
+                <View style={s.photoOverlay}>
+                  <Text style={s.photoOverlayText}>Change</Text>
+                </View>
+              </>
+            ) : (
+              <View style={s.photoPlaceholder}>
+                <MaterialCommunityIcons name="camera-plus-outline" size={28} color={color.outline}/>
+                <Text style={s.photoHint}>Tap to take/upload certificate photo</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          {certUri ? (
+            <TouchableOpacity onPress={() => setCertUri('')} style={s.removePhotoBtn}>
+              <AntDesign name="close" size={12} color={color.red}/>
+              <Text style={{fontSize:scale(11), color:color.red, fontFamily:'Kanit-Regular', marginLeft:4}}>
+                Remove photo
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            style={[s.addBtn, isSaving && {opacity:0.7}]}
+            onPress={handleAdd}
+            disabled={isSaving}>
+            {isSaving
+              ? <ActivityIndicator color="#fff" size="small"/>
+              : <>
+                  <AntDesign name="plus" size={16} color="#fff"/>
+                  <Text style={s.addBtnText}>Record Training</Text>
+                </>
+            }
+          </TouchableOpacity>
+        </View>
+
+        {/* Recorded trainings list */}
+        {trainings.length > 0 && (
+          <View style={s.card}>
+            <Text style={s.sectionTitle}>Recorded Trainings ({trainings.length})</Text>
+            {trainings.map((t, idx) => (
+              <View key={idx} style={s.trainingRow}>
+                <View style={s.trainingIconWrap}>
+                  <MaterialCommunityIcons name="certificate" size={20} color={color.primary}/>
+                </View>
+                <View style={{flex:1, marginLeft:10}}>
+                  <Text style={s.trainingName}>{t.name}</Text>
+                  {t.place   ? <Text style={s.trainingMeta}>📍 {t.place}</Text>   : null}
+                  {t.trainer ? <Text style={s.trainingMeta}>👤 {t.trainer}</Text> : null}
+                  <Text style={s.trainingDate}>
+                    Recorded {t.date}{t.certUri ? '  ·  📎 Certificate' : ''}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => handleRemove(idx)} hitSlop={{top:8,bottom:8,left:8,right:8}}>
+                  <MaterialCommunityIcons name="trash-can-outline" size={18} color={color.outline}/>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {trainings.length === 0 && (
+          <View style={s.emptyBox}>
+            <MaterialCommunityIcons name="school-outline" size={48} color={color.outline}/>
+            <Text style={s.emptyText}>No training recorded yet.{'\n'}Ask the worker and add their certifications above.</Text>
+          </View>
+        )}
+
       </ScrollView>
 
       <SuccessFailModal
@@ -333,49 +294,43 @@ export default function TrainingScreen({navigation, route}) {
   );
 }
 
-const styles = StyleSheet.create({
-  container:  {flex:1, backgroundColor:color.white},
-  scroll:     {padding:16, paddingBottom:40, backgroundColor:'#F4F6FB'},
-  progressCard: {
-    backgroundColor:color.white, borderRadius:14, padding:14, marginBottom:14, elevation:2,
-  },
-  progressHeader: {flexDirection:'row', alignItems:'center', marginBottom:10},
-  statsRow:   {flexDirection:'row', gap:6, marginTop:10},
-  miniStat: {
-    flex:1, backgroundColor:'#F8F9FA', borderRadius:10, padding:8,
-    alignItems:'center', borderTopWidth:2,
-  },
-  tabRow:    {flexDirection:'row', gap:6, paddingHorizontal:2},
-  tabChip: {
-    paddingHorizontal:12, paddingVertical:6, borderRadius:20,
-    borderWidth:1, borderColor:color.outline,
-  },
-  emptyBox: {
-    backgroundColor:color.white, borderRadius:14, padding:40,
-    alignItems:'center', elevation:2,
-  },
-  courseCard: {
-    backgroundColor:color.white, borderRadius:14,
-    padding:14, marginBottom:10, elevation:2, position:'relative',
-  },
-  tierBadge: {
-    alignSelf:'flex-start', paddingHorizontal:8, paddingVertical:2,
-    borderRadius:8, marginBottom:8,
-  },
-  courseHeader: {flexDirection:'row', alignItems:'center'},
-  courseIcon: {
-    width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center',
-  },
-  courseBody: {marginTop:12, paddingTop:12, borderTopWidth:1, borderColor:color.light_primary},
-  topicRow:   {flexDirection:'row', alignItems:'center', marginBottom:6},
-  certChip: {
-    flexDirection:'row', alignItems:'center',
-    borderRadius:8, padding:8, marginTop:10,
-  },
-  courseBtns: {marginTop:10},
-  doneTag: {flexDirection:'row', alignItems:'center', justifyContent:'center', padding:8},
-  benefitsCard: {
-    backgroundColor:color.white_primary, borderRadius:14, padding:14, marginTop:6,
-  },
-  benefitRow: {flexDirection:'row', alignItems:'center', marginBottom:8},
+const s = StyleSheet.create({
+  root:    {flex:1, backgroundColor:'#fff'},
+  scroll:  {padding:16, paddingBottom:40, backgroundColor:'#F4F6FB'},
+  header:  {flexDirection:'row', alignItems:'center', backgroundColor:'#fff',
+    borderRadius:14, padding:14, marginBottom:12, elevation:2},
+  headerTitle: {fontSize:scale(15), fontFamily:'Nunito-Bold', color:'#111827'},
+  headerSub:   {fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280', marginTop:2},
+  infoBox: {flexDirection:'row', alignItems:'flex-start', backgroundColor:'#EFF6FF',
+    borderRadius:10, padding:12, marginBottom:14, borderWidth:1, borderColor:'#BFDBFE'},
+  infoText:{flex:1, marginLeft:8, fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#1D4ED8', lineHeight:16},
+  card:    {backgroundColor:'#fff', borderRadius:14, padding:16, marginBottom:14, elevation:2},
+  sectionTitle: {fontSize:scale(14), fontFamily:'Nunito-Bold', color:color.primary, marginBottom:14},
+  label:   {fontSize:scale(12), fontFamily:'Nunito-Bold', color:'#374151', marginBottom:6},
+  inputWrap:{flexDirection:'row', alignItems:'center', gap:10, backgroundColor:'#F9FAFB',
+    borderWidth:1.5, borderColor:'#E5E7EB', borderRadius:12, paddingHorizontal:12, marginBottom:14},
+  input:   {flex:1, fontSize:scale(14), fontFamily:'Kanit-Regular', color:'#111827', paddingVertical:12},
+  photoBox:{height:110, borderWidth:1.5, borderColor:color.outline, borderRadius:12,
+    borderStyle:'dashed', overflow:'hidden', marginBottom:6, position:'relative'},
+  photoImg:{width:'100%', height:'100%'},
+  photoPlaceholder:{flex:1, alignItems:'center', justifyContent:'center', gap:6},
+  photoHint:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#9CA3AF'},
+  photoOverlay:{position:'absolute', bottom:0, left:0, right:0,
+    backgroundColor:'rgba(0,0,0,0.45)', alignItems:'center', paddingVertical:4},
+  photoOverlayText:{color:'#fff', fontSize:scale(10), fontFamily:'Kanit-Regular'},
+  removePhotoBtn:{flexDirection:'row', alignItems:'center', alignSelf:'flex-end', marginBottom:10, paddingVertical:4},
+  addBtn:  {flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8,
+    backgroundColor:color.primary, borderRadius:12, paddingVertical:14, marginTop:4, elevation:4},
+  addBtnText:{fontSize:scale(14), fontFamily:'Nunito-Bold', color:'#fff'},
+  trainingRow:{flexDirection:'row', alignItems:'center', paddingVertical:12,
+    borderBottomWidth:1, borderColor:'#F3F4F6'},
+  trainingIconWrap:{width:36, height:36, borderRadius:18, backgroundColor:color.white_primary,
+    alignItems:'center', justifyContent:'center'},
+  trainingName:{fontSize:scale(13), fontFamily:'Nunito-Bold', color:'#111827'},
+  trainingMeta:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#374151', marginTop:1},
+  trainingDate:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280', marginTop:2},
+  emptyBox:{alignItems:'center', backgroundColor:'#fff', borderRadius:14,
+    padding:40, elevation:2},
+  emptyText:{fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#6B7280',
+    textAlign:'center', marginTop:10, lineHeight:20},
 });
