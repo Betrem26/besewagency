@@ -571,43 +571,36 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
 
 /**
  * Search brokers for household directory.
- * GET /party/brokers?type=BROKER&region=X&subcity=Y — supports location filter.
+ * GET /party/brokers?type=BROKER&region=X — confirmed working on production.
+ * subcity filter returns 0 because most brokers only have region saved.
  * Falls back to /party-profiles/find-by-party-type/3 if unavailable.
  */
 export const searchBrokers = async (location = '') => {
   const h = await headers();
 
-  // Primary: /party/brokers with location filter (no auth required)
   try {
     const params = new URLSearchParams();
     params.append('type', 'BROKER');
-    if (location) {
-      // Try as subcity first (most specific), then as region
-      params.append('subcity', location);
-    }
-    const query = `?${params.toString()}`;
-    const res = await fetch(`${PARTY_URL}/party/brokers${query}`, {headers: h});
+    // Use region as primary filter — subcity filter returns 0 on production
+    if (location) params.append('region', location);
+    const res = await fetch(`${PARTY_URL}/party/brokers?${params.toString()}`, {headers: h});
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : data?.data || data?.brokers || [];
-      if (list.length > 0) return list;
 
-      // If subcity search returned nothing, try by region
-      if (location) {
-        const params2 = new URLSearchParams();
-        params2.append('type', 'BROKER');
-        params2.append('region', location);
-        const res2 = await fetch(`${PARTY_URL}/party/brokers?${params2.toString()}`, {headers: h});
-        if (res2.ok) {
-          const data2 = await res2.json().catch(() => ({}));
-          const list2 = Array.isArray(data2) ? data2 : data2?.data || data2?.brokers || [];
-          if (list2.length > 0) return list2;
+      // If location filter returned nothing, return all brokers unfiltered
+      if (list.length === 0 && location) {
+        const allRes = await fetch(`${PARTY_URL}/party/brokers?type=BROKER`, {headers: h});
+        if (allRes.ok) {
+          const allData = await allRes.json().catch(() => ({}));
+          return Array.isArray(allData) ? allData : allData?.data || allData?.brokers || [];
         }
       }
+      return list;
     }
   } catch (_) {}
 
-  // Fallback: /party-profiles/find-by-party-type/3 (broker type id=3)
+  // Fallback: /party-profiles/find-by-party-type/3
   try {
     const res = await fetch(`${PARTY_URL}/party-profiles/find-by-party-type/3`, {headers: h});
     if (res.ok) {
