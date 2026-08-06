@@ -321,12 +321,12 @@ export default function BrokerRequestFeed({navigation, route}) {
                   <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={() => {
                     const firstProp = (Array.isArray(req.proposals) && req.proposals[0]) ? req.proposals[0] : (req.proposal || {});
                     navigation.navigate('create-contract', {
-                      workerId: firstProp.worker_id || req.worker_party_id || req.candidate_party_id || '',
-                      workerName: firstProp.worker_name || req.worker_name || req.candidate_name || 'Domestic Worker',
+                      workerId: firstProp.worker_id || firstProp.candidate_party_id || firstProp.reference_code || req.worker_party_id || req.candidate_party_id || '',
+                      workerName: firstProp.worker_name || firstProp.name || firstProp.full_name || req.worker_name || req.candidate_name || '',
                       householdId: req.household_id || '',
                       householdName: req.household_name || 'Household Head',
                       jobType: req.job_type || 'Full-Time Live-In',
-                      salary: firstProp.proposed_salary || req.offered_salary || '',
+                      salary: firstProp.proposed_salary_amount || firstProp.proposed_salary || req.offered_salary || '',
                       requestId: req.id,
                     });
                   }}>

@@ -78,7 +78,7 @@ export default function CreateContractScreen({navigation, route}) {
 
   const [form, setForm] = useState({
     contract_type:  jobType || 'Full-Time Live-In',
-    worker_name:    workerName,
+    worker_name:    workerName    || '',
     household_name: householdName,
     gross_salary:   salary ? String(salary).replace(/[^\d.]/g, '') : '',
     start_date:     today,
