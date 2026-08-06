@@ -12,11 +12,12 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {PreferenceContext} from '../../Hooks/useContext/Preference';
+import {useLocalization} from '../../Hooks/useContext/Preference';
 
 const {width, height} = Dimensions.get('window');
 
 export default function Wellcome({navigation}) {
-  const {setLanguage, language, translate} = useContext(PreferenceContext);
+  const {setLanguage, language, translate} = useLocalization();
   const t = (k) => {
     const val = translate(`auth.${k}`);
     if (typeof val === 'string') return val;
