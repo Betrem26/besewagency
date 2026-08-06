@@ -261,33 +261,46 @@ export const PartyProvider = ({children}) => {
           ? `${PARTY_BASE}/party-profiles/${encodeURIComponent(sanitizedPartyId)}`
           : `${PARTY_BASE}/party-profiles`;
 
-        // No trust score pre-check needed — handled by endpoint fallback below
-
-        const formData = new FormData();
-        Object.entries(updates).forEach(([k, v]) => {
-          // party_id is handled once below, after strict validation.
-          if (k === 'partyId' || k === 'party_id') return;
-          appendFormValue(formData, k, v);
-        });
-        if (sanitizedPartyId) appendFormValue(formData, 'party_id', sanitizedPartyId);
-
+        let res;
         if (hasFiles) {
+          // Multipart only when there are actual files
+          const formData = new FormData();
+          Object.entries(updates).forEach(([k, v]) => {
+            if (k === 'partyId' || k === 'party_id') return;
+            appendFormValue(formData, k, v);
+          });
+          if (sanitizedPartyId) appendFormValue(formData, 'party_id', sanitizedPartyId);
           Object.entries(files).forEach(([k, file]) => {
             if (!file) return;
             const payload = typeof file === 'string' ? fileFromUri(file, k) : file;
             if (payload) formData.append(k, payload);
           });
+          res = await fetch(url, {
+            method: 'PUT',
+            headers: {
+              Accept: 'application/json',
+              ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: formData,
+          });
+        } else {
+          // JSON when no files — party-service parses region/subcity correctly from JSON
+          const jsonBody = {};
+          Object.entries(updates).forEach(([k, v]) => {
+            if (k === 'partyId') return;
+            if (v !== undefined && v !== null) jsonBody[k] = v;
+          });
+          if (sanitizedPartyId) jsonBody.party_id = sanitizedPartyId;
+          res = await fetch(url, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: JSON.stringify(jsonBody),
+          });
         }
-
-        // API documents multipart for both create and update (even without files)
-        const res = await fetch(url, {
-          method: 'PUT',
-          headers: {
-            Accept: 'application/json',
-            ...(token ? {Authorization: `Bearer ${token}`} : {}),
-          },
-          body: formData,
-        });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const merged = {...(partyProfile || {}), ...updates, ...data};
