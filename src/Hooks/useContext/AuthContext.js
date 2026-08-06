@@ -422,30 +422,30 @@ export const AuthProvider = ({children}) => {
       await AsyncStorage.setItem('accountId', String(accountId));
     }
 
-    // ── Push location to party-service if we have pending signup location ──
-    // SimpleRegistrationDto ignores region/subcity — must be updated separately.
-    // Only do this on first login after signup (when pendingRegion was set).
-    const locationToSave = normalizedUserInfo.region || pendingRegion;
-    if ((pendingRegion || pendingSubcity) && resolvedPartyId && token) {
-      const locationPayload = {};
-      if (normalizedUserInfo.region  || pendingRegion)  locationPayload.region  = normalizedUserInfo.region  || pendingRegion;
-      if (normalizedUserInfo.subcity || pendingSubcity) {
-        locationPayload.subcity = normalizedUserInfo.subcity || pendingSubcity;
-        locationPayload.city    = normalizedUserInfo.subcity || pendingSubcity;
-      }
-      if (normalizedUserInfo.woreda  || pendingWoreda)  locationPayload.woreda  = normalizedUserInfo.woreda  || pendingWoreda;
-      locationPayload.entity_type         = 'BROKER';
-      locationPayload.specialized_in      = 'Domestic Worker Placement';
-
-      fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(resolvedPartyId)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(locationPayload),
-      }).catch(() => {}); // best-effort — never block login
+    // ── Push location to party-service ──────────────────────────────────────
+    // On first login after signup: pendingRegion is set (from signup form)
+    // On every login: push if broker has region in userInfo but not yet on server
+    const regionToSave = pendingRegion || normalizedUserInfo.region;
+    const subcityToSave = pendingSubcity || normalizedUserInfo.subcity;
+    if (regionToSave && resolvedPartyId && token && role === 'broker') {
+      const locationPayload = {
+        entity_type:   'BROKER',
+        party_type:    {id: 3, name: 'broker'},
+        region:        regionToSave,
+        ...(subcityToSave ? {subcity: subcityToSave, city: subcityToSave} : {}),
+        ...(pendingWoreda || normalizedUserInfo.woreda ? {woreda: pendingWoreda || normalizedUserInfo.woreda} : {}),
+      };
+      try {
+        await fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(resolvedPartyId)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(locationPayload),
+        });
+      } catch (_) {} // best-effort — never block login
     }
   };
 
