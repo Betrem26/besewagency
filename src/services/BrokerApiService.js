@@ -289,45 +289,34 @@ export const getBrokerWorkers = async () => {
       const h = await headers();
       const brokerPartyId = await AsyncStorage.getItem('partyId');
 
-      // Try production party service — filter by broker_party_id if possible
-      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
-      const res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
+      // Primary Production Endpoint: /employer/employees
+      let res = await fetch(`${PARTY_URL}/employer/employees`, {headers: h});
+      
+      // Secondary Production Endpoint: /party-profiles/find-by-party-type/2
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`${PARTY_URL}/party-profiles/find-by-party-type/2`, {headers: h});
+      }
+
+      // Staging Endpoint Fallback: /domestic-workers
+      if (!res.ok && res.status === 404) {
+        const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
+        res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
+      }
+
       if (res.ok) {
         const data = await parseResponse(res);
-        const allList = Array.isArray(data) ? data : data?.data || [];
-        // Filter to only this broker's workers
+        const allList = Array.isArray(data) ? data : data?.data || data?.employees || [];
         const list = brokerPartyId
           ? allList.filter(w => !w.broker_party_id || w.broker_party_id === brokerPartyId)
           : allList;
         if (list.length > 0) {
           const localMap = {};
-          local.forEach(w => { localMap[w.party_id || w._id] = w; });
-          list.forEach(w => { localMap[w.party_id || w._id] = {...(localMap[w.party_id || w._id] || {}), ...w}; });
+          local.forEach(w => { localMap[w.party_id || w._id || w.id] = w; });
+          list.forEach(w => { localMap[w.party_id || w._id || w.id] = {...(localMap[w.party_id || w._id || w.id] || {}), ...w}; });
           const key = await getBrokerWorkersKey();
           await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
         }
         return;
-      }
-    } catch (_) {}
-    // Staging fallback (best-effort, non-blocking)
-    try {
-      const h = await headers();
-      const brokerPartyId = await AsyncStorage.getItem('partyId');
-      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
-      const res = await fetch(`${LOCAL_PARTY_URL}/domestic-workers${query}`, {headers: h});
-      if (res.ok) {
-        const data = await parseResponse(res);
-        const allList = Array.isArray(data) ? data : data?.data || [];
-        const list = brokerPartyId
-          ? allList.filter(w => !w.broker_party_id || w.broker_party_id === brokerPartyId)
-          : allList;
-        if (list.length > 0) {
-          const localMap = {};
-          local.forEach(w => { localMap[w.party_id || w._id] = w; });
-          list.forEach(w => { localMap[w.party_id || w._id] = {...(localMap[w.party_id || w._id] || {}), ...w}; });
-          const key = await getBrokerWorkersKey();
-          await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
-        }
       }
     } catch (_) {}
   })();
@@ -367,13 +356,29 @@ export const registerDomesticWorker = async (dto) => {
     if (servicePayload[k] === undefined) delete servicePayload[k];
   });
 
-  // 1. Try local party-service (has /domestic-workers endpoint)
+  // Primary Production Endpoint: /party-profiles/simple-registration
   try {
-    const res = await fetch(`${PARTY_URL}/domestic-workers`, {
+    let res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
       method: 'POST',
       headers: h,
-      body: JSON.stringify(servicePayload),
+      body: JSON.stringify({
+        party_type_id: 2, // domestic worker
+        first_name: dto.first_name || dto.full_name || 'Worker',
+        phone: dto.phone_number || dto.phone || '',
+        broker_party_id: dto.broker_party_id,
+        ...dto,
+      }),
     });
+
+    // Staging Endpoint Fallback: /domestic-workers
+    if (!res.ok && res.status === 404) {
+      res = await fetch(`${PARTY_URL}/domestic-workers`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify(servicePayload),
+      });
+    }
+
     if (res.status === 409) {
       await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
       return {...servicePayload, _note: 'already_registered'};

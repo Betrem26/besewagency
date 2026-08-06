@@ -94,6 +94,52 @@ export default function HealthVerificationForm({candidateId, candidateName}) {
     first_aid_cert_photo: existing.first_aid_cert_photo || '',
     first_aid_cert_date: existing.first_aid_cert_date || '',
   });
+
+  // ── Long-term robust health data sync ─────────────────────────────────────
+  React.useEffect(() => {
+    if (candidateId) {
+      loadScoreData(candidateId);
+    }
+  }, [candidateId]);
+
+  React.useEffect(() => {
+    const currentData = getScoreData(candidateId || 'demo');
+    if (currentData) {
+      const statusObj = HEALTH_STATUS.find(
+        h => h.name === currentData.health_status
+      ) || (currentData.medical_cert_valid ? HEALTH_STATUS[0] : null);
+
+      const tbObj = TB_RESULTS.find(
+        t => t.name === currentData.tb_result
+      ) || (currentData.tb_test_negative ? TB_RESULTS[0] : null);
+
+      const clinicObj = CLINIC_TYPES.find(
+        c => c.name === currentData.clinic_type
+      ) || null;
+
+      const addTestsObj = YES_NO.find(
+        o => o.name === (currentData.additional_tests_done ? 'Yes' : null)
+      ) || null;
+
+      setForm(prev => ({
+        medical_cert_photo: prev.medical_cert_photo || currentData.medical_cert_photo || '',
+        medical_cert_date: prev.medical_cert_date || currentData.medical_cert_date || '',
+        medical_cert_expiry: prev.medical_cert_expiry || currentData.medical_cert_expiry || '',
+        health_status: prev.health_status || statusObj,
+        clinic_name: prev.clinic_name || currentData.clinic_name || '',
+        clinic_type: prev.clinic_type || clinicObj,
+        doctor_name: prev.doctor_name || currentData.doctor_name || '',
+        tb_result: prev.tb_result || tbObj,
+        tb_test_date: prev.tb_test_date || currentData.tb_test_date || '',
+        tb_test_photo: prev.tb_test_photo || currentData.tb_test_photo || '',
+        hiv_tested: prev.hiv_tested || addTestsObj,
+        hepatitis_tested: prev.hepatitis_tested || addTestsObj,
+        first_aid_certified: prev.first_aid_certified || currentData.first_aid_certified || false,
+        first_aid_cert_photo: prev.first_aid_cert_photo || currentData.first_aid_cert_photo || '',
+        first_aid_cert_date: prev.first_aid_cert_date || currentData.first_aid_cert_date || '',
+      }));
+    }
+  }, [candidateId, loadScoreData, getScoreData]);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [modal, setModal] = useState({visible: false, fail: false, title: '', message: ''});

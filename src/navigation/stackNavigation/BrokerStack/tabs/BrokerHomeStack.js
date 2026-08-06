@@ -50,6 +50,7 @@ export default function BrokerHomeStack() {
 
       {/* ΓöÇΓöÇ Household placement requests ΓöÇΓöÇ */}
       <Stack.Screen name="broker-requests"           component={BrokerRequestFeed}/>
+      <Stack.Screen name="broker-req-home"           component={BrokerRequestFeed}/>
       <Stack.Screen name="household-requests-broker" component={BrokerRequestFeed}/>
       <Stack.Screen name="HouseholdRequests"         component={BrokerRequestFeed}/>
       <Stack.Screen name="RequestDetails"            component={BrokerRequestFeed}/>

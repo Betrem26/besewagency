@@ -31,6 +31,7 @@ const getExpiryStatus = (dateStr) => {
 export default function TrustScoreDashboard({navigation, route}) {
   const {candidateId, candidateName} = route?.params || {};
   const {getScore, loadScoreData, getScoreData} = useContext(TrustScoreContext);
+  const [expandedSections, setExpandedSections] = React.useState({});
 
   useEffect(() => {
     if (candidateId) loadScoreData(candidateId);
@@ -41,6 +42,12 @@ export default function TrustScoreDashboard({navigation, route}) {
   const {breakdown} = getScore(candidateId || 'demo');
   const total = unifiedScore;
   const tier = getUnifiedTrustTier(total);
+  const [showExpired, setShowExpired] = React.useState(true);
+  const [showActionItems, setShowActionItems] = React.useState(true);
+
+  const toggleSection = (key) => {
+    setExpandedSections(prev => ({...prev, [key]: !prev[key]}));
+  };
 
   // Check expiry on documents
   const idExpiry     = getExpiryStatus(scoreData.id_expiry_date);
@@ -154,14 +161,17 @@ export default function TrustScoreDashboard({navigation, route}) {
         {/* Expired items — highest priority */}
         {expiredItems.length > 0 && (
           <View style={s.urgentCard}>
-            <View style={s.urgentHeader}>
-              <MaterialCommunityIcons name="alert-circle-outline" size={16} color={color.red}/>
-              <Text style={s.urgentTitle}>Needs Renewal ({expiredItems.length})</Text>
-            </View>
-            {expiredItems.map((it, i) => (
+            <TouchableOpacity style={s.cardHeader} onPress={() => setShowExpired(prev => !prev)}>
+              <View style={{flexDirection:'row', alignItems:'center', gap:6}}>
+                <MaterialCommunityIcons name="alert-circle-outline" size={16} color={color.red}/>
+                <Text style={s.urgentTitle}>Needs Renewal ({expiredItems.length})</Text>
+              </View>
+              <AntDesign name={showExpired ? 'up' : 'down'} size={14} color={color.red}/>
+            </TouchableOpacity>
+            {showExpired && expiredItems.map((it, i) => (
               <TouchableOpacity key={i} style={s.urgentRow}
                 onPress={() => it.route && navigation.navigate(it.route.name, it.route.params)}>
-                <View style={[s.expiryBadge, {backgroundColor: it.expiry.bg}]}>
+                <View style={[s.expiryBadge, {backgroundColor: it.expiry.bg}]}> 
                   <Text style={[s.expiryText, {color: it.expiry.color}]}>{it.expiry.label}</Text>
                 </View>
                 <Text style={s.urgentLabel}>{it.label}</Text>
@@ -174,11 +184,15 @@ export default function TrustScoreDashboard({navigation, route}) {
         {/* Missing items — what broker needs to do */}
         {actionItems.length > 0 && (
           <View style={s.missingCard}>
-            <Text style={s.missingTitle}>To improve score ({actionItems.length} remaining)</Text>
-            {actionItems.map((it, i) => (
+            <TouchableOpacity style={s.cardHeader} onPress={() => setShowActionItems(prev => !prev)}>
+              <View style={{flexDirection:'row', alignItems:'center', gap:6}}>
+                <Text style={s.missingTitle}>To improve score ({actionItems.length} remaining)</Text>
+              </View>
+              <AntDesign name={showActionItems ? 'up' : 'down'} size={14} color={color.textGray}/>
+            </TouchableOpacity>
+            {showActionItems && actionItems.map((it, i) => (
               <TouchableOpacity key={i} style={s.missingRow}
                 onPress={() => it.route && navigation.navigate(it.route.name, it.route.params)}>
-                <View style={[s.missingDot, {backgroundColor: it.sectionColor}]}/>
                 <Text style={s.missingLabel}>{it.label}</Text>
                 <Text style={[s.missingPts, {color: it.sectionColor}]}>+{it.pts} pts</Text>
                 {it.route && <AntDesign name="arrowright" size={12} color={color.textGray}/>}
@@ -188,48 +202,57 @@ export default function TrustScoreDashboard({navigation, route}) {
         )}
 
         {/* Section breakdown — collapsed by default */}
-        {sections.map(sec => (
-          <View key={sec.key} style={s.sectionCard}>
-            <View style={s.sectionHeader}>
-              <MaterialCommunityIcons name={sec.icon} size={18} color={sec.color}/>
-              <Text style={[s.sectionTitle, {color: sec.color}]}>{sec.label}</Text>
-              <Text style={[s.sectionScore, {color: sec.color}]}>{sec.score}/{sec.max}</Text>
-            </View>
-            <TrustScoreBar label="" score={sec.score} maxScore={sec.max} barColor={sec.color}/>
-            <View style={{marginTop:8}}>
-              {sec.items.map((it, i) => (
-                <View key={i} style={s.itemRow}>
-                  <AntDesign
-                    name={it.done ? 'checkcircle' : 'closecircle'}
-                    size={12}
-                    color={it.done ? (it.expiry ? '#D97706' : color.green) : '#CBD5E1'}
-                  />
-                  <Text style={[s.itemLabel, {color: it.done ? '#374151' : '#9CA3AF'}]}>
-                    {it.label}
-                  </Text>
-                  {it.expiry && (
-                    <View style={[s.expiryBadge, {backgroundColor:it.expiry.bg}]}>
-                      <Text style={[s.expiryText, {color:it.expiry.color}]}>{it.expiry.label}</Text>
+        {sections.map(sec => {
+          const expanded = !!expandedSections[sec.key];
+          return (
+            <View key={sec.key} style={s.sectionCard}>
+              <TouchableOpacity style={s.sectionHeader} onPress={() => toggleSection(sec.key)}>
+                <View style={{flexDirection:'row', alignItems:'center', gap:8, flex:1}}>
+                  <MaterialCommunityIcons name={sec.icon} size={18} color={sec.color}/>
+                  <Text style={[s.sectionTitle, {color: sec.color}]}>{sec.label}</Text>
+                </View>
+                <View style={{flexDirection:'row', alignItems:'center', gap:8}}>
+                  <Text style={[s.sectionScore, {color: sec.color}]}>{sec.score}/{sec.max}</Text>
+                  <AntDesign name={expanded ? 'up' : 'down'} size={14} color={sec.color}/>
+                </View>
+              </TouchableOpacity>
+              <TrustScoreBar label="" score={sec.score} maxScore={sec.max} barColor={sec.color}/>
+              {expanded && (
+                <View style={{marginTop:8}}>
+                  {sec.items.map((it, i) => (
+                    <View key={i} style={s.itemRow}>
+                      <AntDesign
+                        name={it.done ? 'checkcircle' : 'closecircle'}
+                        size={12}
+                        color={it.done ? (it.expiry ? '#D97706' : color.green) : '#CBD5E1'}
+                      />
+                      <Text style={[s.itemLabel, {color: it.done ? '#374151' : '#9CA3AF'}]}>
+                        {it.label}
+                      </Text>
+                      {it.expiry && (
+                        <View style={[s.expiryBadge, {backgroundColor:it.expiry.bg}]}> 
+                          <Text style={[s.expiryText, {color:it.expiry.color}]}>{it.expiry.label}</Text>
+                        </View>
+                      )}
+                      {it.note && !it.done && (
+                        <Text style={s.autoNote}>{it.note}</Text>
+                      )}
+                      {!it.done && !it.note && (
+                        <Text style={[s.ptsLabel, {color: sec.color}]}>+{it.pts}</Text>
+                      )}
                     </View>
-                  )}
-                  {it.note && !it.done && (
-                    <Text style={s.autoNote}>{it.note}</Text>
-                  )}
-                  {!it.done && !it.note && (
-                    <Text style={[s.ptsLabel, {color: sec.color}]}>+{it.pts}</Text>
+                  ))}
+                  {sec.route && sec.score < sec.max && (
+                    <TouchableOpacity style={[s.updateBtn, {borderColor:sec.color}]}
+                      onPress={() => navigation.navigate(sec.route.name, sec.route.params)}>
+                      <Text style={[s.updateBtnText, {color:sec.color}]}>Update {sec.label} →</Text>
+                    </TouchableOpacity>
                   )}
                 </View>
-              ))}
+              )}
             </View>
-            {sec.route && sec.score < sec.max && (
-              <TouchableOpacity style={[s.updateBtn, {borderColor:sec.color}]}
-                onPress={() => navigation.navigate(sec.route.name, sec.route.params)}>
-                <Text style={[s.updateBtnText, {color:sec.color}]}>Update {sec.label} →</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
-
+          );
+        })}
         <View style={{height:30}}/>
       </ScrollView>
     </View>
@@ -248,6 +271,7 @@ const s = StyleSheet.create({
   tierText:     {fontFamily:'Nunito-Bold', fontSize:scale(11)},
   urgentCard:   {backgroundColor:'#FFF5F5', borderRadius:12, padding:14, marginBottom:12,
                  borderWidth:1, borderColor:color.light_red},
+  cardHeader:  {flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom:10},
   urgentHeader: {flexDirection:'row', alignItems:'center', gap:6, marginBottom:10},
   urgentTitle:  {fontFamily:'Nunito-Bold', fontSize:scale(13), color:color.red},
   urgentRow:    {flexDirection:'row', alignItems:'center', gap:8, marginBottom:8},
@@ -261,7 +285,7 @@ const s = StyleSheet.create({
   missingLabel: {fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#374151', flex:1},
   missingPts:   {fontFamily:'Nunito-Bold', fontSize:scale(11)},
   sectionCard:  {backgroundColor:'#fff', borderRadius:12, padding:14, marginBottom:8, elevation:1},
-  sectionHeader:{flexDirection:'row', alignItems:'center', gap:8, marginBottom:8},
+  sectionHeader:{flexDirection:'row', alignItems:'center', gap:8, marginBottom:8, justifyContent:'space-between'},
   sectionTitle: {fontFamily:'Nunito-Bold', fontSize:scale(13), flex:1},
   sectionScore: {fontFamily:'Nunito-Bold', fontSize:scale(12)},
   itemRow:      {flexDirection:'row', alignItems:'center', gap:6, paddingVertical:4},

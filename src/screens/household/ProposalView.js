@@ -93,26 +93,42 @@ export default function ProposalView({navigation, route}) {
 
   const onDecline = () => {
     Alert.alert(
-      'Decline proposal',
-      'The broker will continue searching for another match.',
+      'Decline Proposal & Send Feedback',
+      'Please select a reason so your broker can find a better candidate match:',
       [
         {text: 'Cancel', style: 'cancel'},
         {
-          text: 'Decline',
+          text: 'Salary Too High',
+          onPress: () => submitDecline('Proposed salary is higher than budget.'),
+        },
+        {
+          text: 'Need Different Experience',
+          onPress: () => submitDecline('Requesting a candidate with different work experience.'),
+        },
+        {
+          text: 'Decline & Re-match',
           style: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            const result = await rejectProposal(requestId, householdId);
-            setBusy(false);
-            if (!result?.success) {
-              Alert.alert('Could not decline proposal', result?.message || 'Please try again.');
-              return;
-            }
-            if (navigation.canGoBack()) navigation.goBack();
-            else navigation.navigate('request-details', {requestId, householdId});
-          },
+          onPress: () => submitDecline('Household requested a different candidate match.'),
         },
       ],
+    );
+  };
+
+  const submitDecline = async (reason) => {
+    setBusy(true);
+    const result = await rejectProposal(requestId, reason);
+    setBusy(false);
+    if (!result?.success) {
+      Alert.alert('Could not decline proposal', result?.message || 'Please try again.');
+      return;
+    }
+    Alert.alert(
+      'Feedback Sent to Broker',
+      'Your broker has been notified and will prepare a new candidate proposal for you.',
+      [{text: 'OK', onPress: () => {
+        if (navigation.canGoBack()) navigation.goBack();
+        else navigation.navigate('request-details', {requestId, householdId});
+      }}],
     );
   };
 
