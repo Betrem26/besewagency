@@ -157,6 +157,34 @@ export default function BrokerEditProfileScreen({navigation}) {
         tin_number:     company?.tin_number  || userInfo?.tin_number  || '',
         commission_rate: String(userInfo?.commission_rate || company?.commission_rate || '10'),
       });
+
+      // Auto-sync: if party profile has no location but userInfo does, push it silently
+      const partyId = party?.party_id || userInfo?.party_id;
+      const hasPartyLocation = !!(party?.region || party?.subcity || party?.city);
+      const hasUserLocation  = !!(userInfo?.region || userInfo?.subcity || userInfo?.city);
+      if (partyId && !hasPartyLocation && hasUserLocation) {
+        const token = await AsyncStorage.getItem('userToken');
+        if (token) {
+          const regionVal  = userInfo?.region  || '';
+          const subcityVal = userInfo?.subcity || userInfo?.city || '';
+          const woredaVal  = userInfo?.woreda  || '';
+          const PARTY_BASE = 'https://party.besewonline.com';
+          fetch(`${PARTY_BASE}/party-profiles/${encodeURIComponent(partyId)}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              ...(regionVal  ? {region: regionVal}               : {}),
+              ...(subcityVal ? {subcity: subcityVal, city: subcityVal} : {}),
+              ...(woredaVal  ? {woreda: woredaVal}               : {}),
+            }),
+          }).catch(() => {}); // fire and forget — non-blocking
+        }
+      }
+
       setLoading(false);
     };
     hydrate();
