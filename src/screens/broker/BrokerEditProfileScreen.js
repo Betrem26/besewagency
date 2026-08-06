@@ -137,30 +137,34 @@ export default function BrokerEditProfileScreen({navigation}) {
   useEffect(() => {
     const hydrate = async () => {
       setLoading(true);
-      // Try server data first, fall back to userInfo from AsyncStorage
+      // Always load from server first — server is source of truth for profile edit.
+      // Only fall back to current session's userInfo (from this login), never from stale cache.
       const [partyResult, companyResult] = await Promise.allSettled([
         getMyPartyProfile(),
         getMyCompany(),
       ]);
-      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : partyProfile;
-      const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : companyProfile;
+      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : null;
+      const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : null;
+
+      // Current session userInfo — fresh from this login, safe to use
+      const u = userInfo || {};
 
       setForm({
-        name:           party?.name || company?.name || userInfo?.profile_name || userInfo?.agency_name || '',
-        phone:          party?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '',
-        email:          party?.email || company?.email || userInfo?.email || '',
-        region:         party?.region  || company?.region  || userInfo?.region  || '',
-        subcity:        party?.subcity || company?.subcity || userInfo?.subcity  || '',
-        woreda:         party?.woreda  || company?.woreda  || userInfo?.woreda   || '',
-        country:        party?.country || 'Ethiopia',
-        license_number: company?.liscence_number || userInfo?.liscence_number || userInfo?.license_number || '',
-        tin_number:     company?.tin_number  || userInfo?.tin_number  || '',
-        commission_rate: String(userInfo?.commission_rate || company?.commission_rate || '10'),
+        name:            party?.name            || company?.name           || u.profile_name || u.agency_name || '',
+        phone:           party?.phone_number    || u.phonenumber           || u.phone_number || '',
+        email:           party?.email           || company?.email          || u.email        || '',
+        region:          party?.region          || company?.region         || u.region       || '',
+        subcity:         party?.subcity         || party?.city             || company?.subcity || u.subcity  || '',
+        woreda:          party?.woreda          || company?.woreda         || u.woreda       || '',
+        country:         party?.country         || 'Ethiopia',
+        license_number:  company?.liscence_number || u.liscence_number    || u.license_number || '',
+        tin_number:      company?.tin_number    || u.tin_number            || '',
+        commission_rate: String(company?.commission_rate || u.commission_rate || '10'),
       });
       setLoading(false);
     };
     hydrate();
-  }, []); // run once on mount — don't re-run on every context change
+  }, []); // run once on mount
 
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;

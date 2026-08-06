@@ -894,24 +894,11 @@ const setwellcomeShown = async (val) => {
         ]),
       ]);
 
-      // Clear all per-broker dynamic keys (savedBrokerProfile_*, broker_local_workers_*)
-      // Keep the current broker's savedBrokerProfile so they don't lose their local edits
-      // when they log back in later. Clear everyone else's.
+      // Clear all per-broker dynamic keys on logout — edit screen loads from server on next login
       try {
         const allKeys = await AsyncStorage.getAllKeys();
-        // Identify current broker's keys to preserve
-        const currentInfo = userInfo || {};
-        const currentPhone = String(currentInfo.phonenumber || currentInfo.phone_number || '').trim().toLowerCase();
-        const currentEmail = String(currentInfo.email || '').trim().toLowerCase();
-        const currentAccId = String(currentInfo.account_id || '').trim().toLowerCase();
-        const keepKeys = new Set([
-          currentPhone && `savedBrokerProfile_${currentPhone}`,
-          currentEmail && `savedBrokerProfile_${currentEmail}`,
-          currentAccId && `savedBrokerProfile_${currentAccId}`,
-        ].filter(Boolean));
-
         const toClear = allKeys.filter(k =>
-          (k.startsWith('savedBrokerProfile_') && !keepKeys.has(k)) ||
+          k.startsWith('savedBrokerProfile_') ||
           k.startsWith('broker_local_workers_') ||
           k.startsWith('broker_hh_requests_') ||
           k.startsWith('trustScore_') ||
