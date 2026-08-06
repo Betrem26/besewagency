@@ -356,15 +356,15 @@ export const AuthProvider = ({children}) => {
       }
     } catch (_) {}
 
-    // Load previously saved userInfo — broker may have edited region/subcity/woreda/license
-    // We must NOT lose those fields on re-login since server doesn't return them
+    // Load previously saved userInfo — only for THIS account (by phone/email key).
+    // Never fall back to lastSavedBrokerProfile — it may belong to a different broker.
     let savedUserInfo = {};
     try {
-      const userKey = (data.email || data.phone_number || data.phonenumber || accountId || 'broker').trim().toLowerCase();
-      const profileRaw = (await AsyncStorage.getItem(`savedBrokerProfile_${userKey}`)) ||
-                         (await AsyncStorage.getItem('lastSavedBrokerProfile')) ||
-                         (await AsyncStorage.getItem('userInfo'));
-      if (profileRaw) savedUserInfo = JSON.parse(profileRaw);
+      const userKey = (data.email || data.phone_number || data.phonenumber || accountId || '').trim().toLowerCase();
+      if (userKey) {
+        const profileRaw = await AsyncStorage.getItem(`savedBrokerProfile_${userKey}`);
+        if (profileRaw) savedUserInfo = JSON.parse(profileRaw);
+      }
     } catch (_) {}
 
     const normalizedUserInfo = {
@@ -880,14 +880,35 @@ const setwellcomeShown = async (val) => {
           'userId',
           'userInfo',
           'accountType',
+          'accountId',
           'userToken',
           'refreshToken',
           'partyId',
           'partyProfile',
           'appRole',
           'pendingRegistration',
+          'pendingBrokerPartyId',
+          'lastSavedBrokerProfile',
+          'all_contracts',
+          'broker_available_requests',
         ]),
       ]);
+
+      // Clear all per-broker dynamic keys (savedBrokerProfile_*, broker_local_workers_*)
+      try {
+        const allKeys = await AsyncStorage.getAllKeys();
+        const brokerKeys = allKeys.filter(k =>
+          k.startsWith('savedBrokerProfile_') ||
+          k.startsWith('broker_local_workers_') ||
+          k.startsWith('broker_hh_requests_') ||
+          k.startsWith('trustScore_') ||
+          k.startsWith('dispute_') ||
+          k.startsWith('feedback_worker_'),
+        );
+        if (brokerKeys.length > 0) {
+          await AsyncStorage.multiRemove(brokerKeys);
+        }
+      } catch (_) {}
 
       // Server logout — best effort, never block UI
       if (token) {
