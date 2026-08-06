@@ -18,7 +18,7 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
@@ -445,16 +445,47 @@ export default function RegisterDomesticWorker({navigation}) {
   }, []);
 
   const pickImage = useCallback(async setter => {
-    try {
-      const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
-      if (res.assets?.[0]) {
-        if (res.assets[0].fileSize > 5 * 1024 * 1024) {
-          Alert.alert('File too large', 'Max 5 MB');
-          return;
-        }
-        setter(res.assets[0].uri);
-      }
-    } catch (_) {}
+    Alert.alert(
+      'Upload Document Photo',
+      'Choose photo source:',
+      [
+        {
+          text: '📷 Take Photo',
+          onPress: async () => {
+            try {
+              const res = await launchCamera({
+                mediaType: 'photo',
+                quality: 0.8,
+                saveToPhotos: false,
+              });
+              if (res.assets?.[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Max 5 MB');
+                  return;
+                }
+                setter(res.assets[0].uri);
+              }
+            } catch (_) {}
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
+              if (res.assets?.[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Max 5 MB');
+                  return;
+                }
+                setter(res.assets[0].uri);
+              }
+            } catch (_) {}
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   }, []);
 
   const validate = useCallback(() => {
