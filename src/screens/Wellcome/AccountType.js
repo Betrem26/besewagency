@@ -23,7 +23,7 @@ const screenHeight = Dimensions.get('window').height;
 
 export default function AccountType({navigation}) {
   const {SetAccountType} = useContext(AuthContext);
-  const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const {setLanguage, language, translate} = useContext(PreferenceContext);
 
   const GoToWellcome = () => {
     navigation.navigate('Wellcome');
@@ -76,7 +76,7 @@ export default function AccountType({navigation}) {
   );
   const changeLan = val => {
     setdropLang(!dropLang);
-    SetLanguage(JSON.stringify(langData[val]));
+    setLanguage(langData[val].code);
     setCurrentLanguage(langData[val].name)
   };
 

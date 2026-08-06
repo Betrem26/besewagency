@@ -16,7 +16,7 @@ import {PreferenceContext} from '../../Hooks/useContext/Preference';
 const {width, height} = Dimensions.get('window');
 
 export default function Wellcome({navigation}) {
-  const {SetLanguage, language, translate} = useContext(PreferenceContext);
+  const {setLanguage, language, translate} = useContext(PreferenceContext);
   const t = (k) => {
     const val = translate(`auth.${k}`);
     if (typeof val === 'string') return val;
@@ -69,7 +69,7 @@ export default function Wellcome({navigation}) {
             <View style={styles.langDropdown}>
               {langs.map((l,i)=>(
                 <TouchableOpacity key={i} style={styles.langOption}
-                  onPress={()=>{SetLanguage(JSON.stringify({name: l.name, code: l.code})); setLangOpen(false);}}>
+                  onPress={()=>{setLanguage(l.code); setLangOpen(false);}}>
                   <Text style={[styles.langOptionText,
                     currentLang.code===l.code && {color:color.primary, fontFamily:'Nunito-Bold'}]}>
                     {l.name}
