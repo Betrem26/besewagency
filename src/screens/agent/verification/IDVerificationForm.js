@@ -17,7 +17,7 @@ import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import CustomTextInput from '../../../components/Input/CustomTextInput';
 import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
@@ -129,35 +129,77 @@ export default function IDVerificationForm({candidateId, candidateName, navigati
   };
 
   const pickImage = async (field) => {
-    try {
-      const res = await launchImageLibrary({
-        mediaType: 'photo',
-        selectionLimit: 1,
-        includeBase64: false,
-      });
-      if (res.assets && res.assets[0]) {
-        if (res.assets[0].fileSize > 5 * 1024 * 1024) {
-          Alert.alert('File too large', 'Please select an image under 5 MB.');
-          return;
-        }
-        set(field, res.assets[0].uri);
-      }
-    } catch (e) {
-      console.log('Image pick error', e);
-    }
+    Alert.alert(
+      'Upload Document Photo',
+      'Choose photo source:',
+      [
+        {
+          text: '📷 Take Photo (Camera)',
+          onPress: async () => {
+            try {
+              const res = await launchCamera({
+                mediaType: 'photo',
+                quality: 0.8,
+                saveToPhotos: false,
+              });
+              if (res.assets && res.assets[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Please select an image under 5 MB.');
+                  return;
+                }
+                set(field, res.assets[0].uri);
+              }
+            } catch (e) {
+              console.log('Camera error', e);
+            }
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const res = await launchImageLibrary({
+                mediaType: 'photo',
+                selectionLimit: 1,
+                includeBase64: false,
+              });
+              if (res.assets && res.assets[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Please select an image under 5 MB.');
+                  return;
+                }
+                set(field, res.assets[0].uri);
+              }
+            } catch (e) {
+              console.log('Gallery error', e);
+            }
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   };
 
   const validate = () => {
     const e = {};
     if (!form.id_type)       e.id_type    = 'Please select ID type';
     if (!form.id_number)     e.id_number  = 'Please enter ID number';
-    if (form.id_number && form.id_number.length < 8)
-                              e.id_number  = 'ID number must be at least 8 characters';
+    if (form.id_number && form.id_number.length < 5)
+                              e.id_number  = 'ID number must be at least 5 characters';
     if (!form.full_name)     e.full_name  = 'Please enter full name';
-    if (!form.date_of_birth) e.date_of_birth = 'Please enter date of birth (DD/MM/YYYY)';
     if (!form.region)        e.region     = 'Please select region';
-    if (!form.woreda)        e.woreda     = 'Please enter woreda';
-    if (!form.id_front_photo) e.id_front_photo = 'Please upload front of ID';
+    if (!form.id_front_photo && !existing.id_front_photo && !existing.national_id_verified) {
+      e.id_front_photo = 'Please upload front of ID';
+    }
+    if (form.expiry_date) {
+      const parts = form.expiry_date.split('/');
+      if (parts.length === 3) {
+        const expDate = new Date(+parts[2], +parts[1] - 1, +parts[0]);
+        if (isNaN(expDate.getTime())) {
+          e.expiry_date = 'Invalid date format (use DD/MM/YYYY)';
+        }
+      }
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };

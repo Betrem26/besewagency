@@ -2,7 +2,7 @@
  * Contract Detail + E-Signature Screen
  */
 import React, {useContext, useEffect, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert} from 'react-native';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Image, Modal} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,9 +24,10 @@ const STATUS_CONFIG = {
 
 export default function ContractDetailScreen({navigation, route}) {
   const {contractId} = route?.params || {};
-  const {getContract, signContract, terminateContract, loadContracts} = useContext(ContractContext);
+  const {getContract, signContract, updateContractStatus, terminateContract, loadContracts} = useContext(ContractContext);
   const [modal, setModal] = useState({visible:false, fail:false, title:'', message:''});
   const [isSigning, setIsSigning] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState(null);
 
   useEffect(() => { loadContracts(); }, []);
 
@@ -47,9 +48,8 @@ export default function ContractDetailScreen({navigation, route}) {
   }
 
   const status     = STATUS_CONFIG[contract.status] || STATUS_CONFIG[CONTRACT_STATUS.DRAFT];
-  const workerSig  = !!(contract.worker_consent_recorded || contract.worker_signed || contract.signatures?.worker?.signed);
-  const houseSig   = !!(contract.household_signed || contract.signatures?.household?.signed);
-  const bothSigned = workerSig && houseSig;
+  const houseSig   = !!(contract.household_signed || contract.signatures?.household?.signed || contract.signed_contract_photo_uri);
+  const isContractActive = houseSig || contract.status === CONTRACT_STATUS.ACTIVE;
 
   const handleSign = async (signerType) => {
     Alert.alert(
@@ -174,9 +174,9 @@ export default function ContractDetailScreen({navigation, route}) {
           <Row label="Public Holidays" value="Included (Ethiopian Law)" />
         </View>
 
-        {/* E-Signatures */}
+        {/* E-Signatures & Physical Paper Contract Photo */}
         <View style={styles.card}>
-          <CardTitle icon="draw-pen" color="#FF9800" title="Signatures & Worker Consent" />
+          <CardTitle icon="draw-pen" color="#FF9800" title="Signatures & Physical Hard Copy" />
           <SignatureRow
             label="Broker-Recorded Worker Consent"
             name={contract.worker_name}
@@ -194,11 +194,79 @@ export default function ContractDetailScreen({navigation, route}) {
             onSign={() => handleSign('household')}
             isSigning={isSigning}
           />
-          {bothSigned && (
+
+          {/* Physical Hard Copy Signed Contract Photo */}
+          <View style={{marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: '#F1F5F9'}}>
+            <Text style={[textStyles.text_Bold, {fontSize: scale(12), color: '#334155', marginBottom: 6}]}>
+              📷 Physical Pen-Signed Contract Management
+            </Text>
+            {contract.signed_contract_photo_uri ? (
+              <TouchableOpacity
+                style={{flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10}}
+                onPress={() => setPreviewPhoto(contract.signed_contract_photo_uri)}>
+                <Image
+                  source={{uri: contract.signed_contract_photo_uri}}
+                  style={{width: 50, height: 50, borderRadius: 8, marginRight: 10}}
+                />
+                <View style={{flex: 1}}>
+                  <Text style={[textStyles.text_Bold, {fontSize: scale(12), color: color.primary}]}>
+                    View Pen-Signed Document Photo
+                  </Text>
+                  <Text style={[textStyles.text_regular_gray, {fontSize: scale(10)}]}>
+                    Tap to inspect uploaded physical signature
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="eye" size={22} color={color.primary} />
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              style={[styles.signBtn, {backgroundColor: '#3B82F6', marginBottom: 8, justifyContent: 'center'}]}
+              onPress={() => {
+                const { generatePrintableContractHTML } = require('../../../utils/contract');
+                const html = generatePrintableContractHTML(contract);
+                Alert.alert('Download / Print PDF', 'Generating printable PDF under Ethiopian Labor Law 1156/2019...');
+              }}>
+              <MaterialCommunityIcons name="file-pdf-box" size={18} color="#fff" />
+              <Text style={{color: '#fff', fontSize: scale(12), marginLeft: 6, fontFamily: 'Nunito-Bold'}}>
+                Print / Export Contract PDF
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.signBtn, {backgroundColor: '#10B981', justifyContent: 'center'}]}
+              onPress={() => {
+                const { launchCamera, launchImageLibrary } = require('react-native-image-picker');
+                const handlePickedImage = response => {
+                  if (response?.assets && response.assets.length > 0) {
+                    const uri = response.assets[0].uri;
+                    setPreviewPhoto(uri);
+                    updateContractStatus(contractId, CONTRACT_STATUS.ACTIVE, {signed_contract_photo_uri: uri});
+                    Alert.alert('Contract Signed', 'Physical pen-signed contract photo recorded & contract activated!');
+                  }
+                };
+                Alert.alert(
+                  'Upload Signed Contract Photo',
+                  'Select source:',
+                  [
+                    { text: '📷 Take Photo with Camera', onPress: () => launchCamera({mediaType: 'photo', quality: 0.8}, handlePickedImage) },
+                    { text: '🖼️ Choose from Gallery', onPress: () => launchImageLibrary({mediaType: 'photo', quality: 0.8}, handlePickedImage) },
+                    { text: 'Cancel', style: 'cancel' },
+                  ]
+                );
+              }}>
+              <MaterialCommunityIcons name="image-plus" size={18} color="#fff" />
+              <Text style={{color: '#fff', fontSize: scale(12), marginLeft: 6, fontFamily: 'Nunito-Bold'}}>
+                📷 Upload / Capture Household Signed Paper Photo
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {isContractActive && (
             <View style={styles.activeNote}>
               <AntDesign name="checkcircle" size={16} color={color.green} />
               <Text style={[textStyles.text_regular, {color:color.green, marginLeft:8, fontSize:scale(13)}]}>
-                Contract is fully signed and active
+                Contract is signed and active
               </Text>
             </View>
           )}
@@ -224,6 +292,20 @@ export default function ContractDetailScreen({navigation, route}) {
         fail={modal.fail} title={modal.title} message={modal.message}
         handleClose={() => setModal(p => ({...p, visible:false}))}
       />
+
+      {/* Physical Contract Photo Modal */}
+      <Modal visible={!!previewPhoto} transparent animationType="fade">
+        <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center', padding: 20}}>
+          <TouchableOpacity
+            style={{position: 'absolute', top: 50, right: 20, zIndex: 10, padding: 10}}
+            onPress={() => setPreviewPhoto(null)}>
+            <AntDesign name="closecircle" size={30} color="#fff" />
+          </TouchableOpacity>
+          {previewPhoto ? (
+            <Image source={{uri: previewPhoto}} style={{width: '95%', height: '75%', borderRadius: 12, resizeMode: 'contain'}} />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }

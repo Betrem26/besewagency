@@ -8,6 +8,7 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import LinearGradient from 'react-native-linear-gradient';
 import {scale} from 'react-native-size-matters';
 import TopFilterMenu from '../../../../components/Menu/TopFilterMenu';
+import {PARTY_URL} from '../../../../config/api';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import DecisionModal from '../../../../components/modal/DecisionModal';
 import {PreferenceContext} from '../../../../Hooks/useContext/Preference';
@@ -228,7 +229,7 @@ function AddCompany({navigation}) {
       validationCompany();
       if (validationCompany()==true){
       setIsLoading(true);
-      const url = 'https://party.besewonline.com/company-data';
+      const url = PARTY_URL + '/company-data';
       const data = {
         company_name: companyData.company_name,
         company_location: companyData.company_location.id,
@@ -297,7 +298,7 @@ function AddCompany({navigation}) {
        validationCompanyHousehold();
        if (validationCompanyHousehold() == true) {
          setIsLoading(true);
-         const url = 'https://party.besewonline.com/company-households';
+         const url = PARTY_URL + '/company-households';
          const data = {
            companyName: 'Example Company',
            companyLocation: {

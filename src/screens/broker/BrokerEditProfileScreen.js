@@ -165,6 +165,11 @@ export default function BrokerEditProfileScreen({navigation}) {
       setUserInfo(merged);
       await AsyncStorage.setItem('userInfo', JSON.stringify(merged));
 
+      // 4. Save to persistent key that is NOT wiped on logout
+      const profileKey = `savedBrokerProfile_${(form.email || form.phone || userInfo?.email || userInfo?.account_id || 'broker').trim().toLowerCase()}`;
+      await AsyncStorage.setItem(profileKey, JSON.stringify(merged)).catch(() => {});
+      await AsyncStorage.setItem('lastSavedBrokerProfile', JSON.stringify(merged)).catch(() => {});
+
       if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
 
       setSaving(false);

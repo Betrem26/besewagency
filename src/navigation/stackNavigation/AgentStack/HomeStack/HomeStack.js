@@ -27,7 +27,6 @@ import CreateContractScreen from '../../../../screens/agent/contracts/CreateCont
 import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDetailScreen';
 import DisputeScreen from '../../../../screens/agent/disputes/DisputeScreen';
 import SalaryTrackerScreen from '../../../../screens/agent/payments/SalaryTrackerScreen';
-import HouseholdStack from '../../HouseholdStack/HouseholdStack';
 import TrainingScreen from '../../../../screens/agent/training/TrainingScreen';
 import IncomingJobRequests from '../../../../screens/agent/requests/IncomingJobRequests';
 
@@ -73,7 +72,6 @@ function HomeStack() {
       <Stack.Screen name="contract-detail"  component={ContractDetailScreen} />
       <Stack.Screen name="dispute"          component={DisputeScreen} />
       <Stack.Screen name="salary-tracker"   component={SalaryTrackerScreen} />
-      <Stack.Screen name="household-view"   component={HouseholdStack} />
       <Stack.Screen name="training"         component={TrainingScreen} />
       <Stack.Screen name="household-requests" component={IncomingJobRequests} />
 

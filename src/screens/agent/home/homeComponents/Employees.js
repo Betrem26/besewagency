@@ -48,7 +48,7 @@ function Employees() {
           ]}
           ranges={['daily', 'weekly', 'monthly']}
           image={
-            'https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1'
+            null
           }
           name={'kirubel'}
         />
@@ -86,7 +86,7 @@ function Employees() {
           ]}
           ranges={['daily', 'weekly', 'monthly']}
           image={
-            'https://images.pexels.com/photos/7562313/pexels-photo-7562313.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1'
+            null
           }
           name={"john"}
         />
@@ -124,7 +124,7 @@ function Employees() {
           ]}
           ranges={['daily', 'weekly', 'monthly']}
           image={
-            'https://images.pexels.com/photos/4350178/pexels-photo-4350178.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1'
+            null
           }
           name={'Betelhem'}
         />

@@ -22,19 +22,23 @@ const REST_DAYS     = [{id:1,name:'Sunday'},{id:2,name:'Saturday'},{id:3,name:'F
 const NOTICE_PERIOD = [{id:1,name:'7 days'},{id:2,name:'14 days'},{id:3,name:'30 days'},{id:4,name:'60 days'}];
 const PAYMENT_CYCLE = [{id:1,name:'Weekly'},{id:2,name:'Bi-weekly'},{id:3,name:'Monthly'}];
 const WORK_HOURS    = Array.from({length:13},(_,i)=>({id:i+1,name:`${i+36} hours/week`})).slice(0,9);
-// 36–48 hours/week options
 const HOURS_LIST    = [
-  {id:1,name:'36 hrs/week (part-time)'},
-  {id:2,name:'40 hrs/week (standard)'},
-  {id:3,name:'44 hrs/week'},
-  {id:4,name:'48 hrs/week (maximum)'},
+  {id:1,name:'40 hrs/week (standard full-time)'},
+  {id:2,name:'44 hrs/week (full-time)'},
+  {id:3,name:'48 hrs/week (maximum full-time)'},
 ];
 
-const STEPS = ['Parties','Terms','Duties','Salary','Leave','Review'];
+const DEFAULT_CONTRACT_TYPES = [
+  {id: 1, name: 'Full-Time Live-In'},
+  {id: 2, name: 'Full-Time Live-Out'},
+];
+
+const STEPS = ['Details', 'Review'];
 
 export default function CreateContractScreen({navigation, route}) {
-  const {workerId, workerName, householdId, householdName} = route?.params || {};
-  const {saveContract, CONTRACT_TYPES} = useContext(ContractContext);
+  const {workerId, workerName, householdId, householdName, jobType, salary} = route?.params || {};
+  const {saveContract, CONTRACT_TYPES: contextContractTypes} = useContext(ContractContext);
+  const CONTRACT_TYPES = contextContractTypes || DEFAULT_CONTRACT_TYPES;
   const {translate} = useContext(PreferenceContext);
 
   const [step, setStep]   = useState(0);
@@ -46,35 +50,23 @@ export default function CreateContractScreen({navigation, route}) {
   const oneYear   = new Date(Date.now() + 365*24*60*60*1000).toLocaleDateString('en-GB');
 
   const [form, setForm] = useState({
-    // Step 0 — Parties
-    contract_type:    null,
+    // Step 0 — Contract Details
+    contract_type:    jobType || 'Full-Time Live-In',
     worker_name:      workerName  || '',
-    worker_id_number: '',
-    worker_phone:     '+251',
     household_name:   householdName || '',
-    household_phone:  '+251',
-    household_address:'',
-    // Step 1 — Terms
+    gross_salary:     salary || '4500',
     start_date:       today,
     end_date:         oneYear,
-    work_hours:       null,
-    rest_day:         null,
-    payment_cycle:    null,
-    notice_period:    null,
-    // Step 2 — Duties
-    duties:           '',
-    live_in:          false,
-    accommodation:    '',
-    // Step 3 — Salary
-    gross_salary:     '',
-    allowances:       '',
-    deductions:       '',
-    // Step 4 — Leave (Ethiopian Labor Law defaults)
-    annual_leave:     '14',     // 14 working days minimum
-    sick_leave:       '6',      // 6 days with certificate
-    maternity_leave:  '120',    // 120 days (Ethiopian law)
+    work_hours:       '48 hrs/week (maximum full-time)',
+    rest_day:         'Sunday',
+    payment_cycle:    'Monthly',
+    notice_period:    '7 days (probation)',
+    live_in:          true,
+    // Ethiopian Labor Law defaults
+    annual_leave:     '14',
+    sick_leave:       '6',
+    maternity_leave:  '120',
     public_holidays:  'Yes',
-    // Step 5 — Review (read-only)
   });
 
   const set = (k, v) => { setForm(p => ({...p, [k]: v})); setErrors(p => ({...p, [k]: ''})); };
@@ -147,12 +139,8 @@ export default function CreateContractScreen({navigation, route}) {
   };
 
   // ── Step renderers ───────────────────────────────────────────────────────
-const STEP_VIEWS = [
-    <StepParties form={form} set={set} errors={errors} key="step-parties" />,
-    <StepTerms form={form} set={set} errors={errors} key="step-terms" />,
-    <StepDuties form={form} set={set} key="step-duties" />,
-    <StepSalary form={form} set={set} errors={errors} key="step-salary" />,
-    <StepLeave form={form} set={set} errors={errors} key="step-leave" />,
+  const STEP_VIEWS = [
+    <StepParties form={form} set={set} errors={errors} contractTypes={CONTRACT_TYPES} key="step-parties" />,
     <StepReview form={form} key="step-review" />,
   ];
 
@@ -218,6 +206,8 @@ const STEP_VIEWS = [
   );
 }
 
+
+
 const SectionTitle = ({icon, color: c, title}) => (
   <View style={styles.sectionTitle}>
     <MaterialCommunityIcons name={icon} size={18} color={c} />
@@ -225,12 +215,12 @@ const SectionTitle = ({icon, color: c, title}) => (
   </View>
 );
 
-const StepParties = ({form, set, errors}) => (
+const StepParties = ({form, set, errors, contractTypes = DEFAULT_CONTRACT_TYPES}) => (
   <View>
     <SectionTitle icon="card-account-details-outline" color="#3680E1" title="Contract Type" />
     <CustomDropDown
       label="contract_type"
-      data={CONTRACT_TYPES}
+      data={contractTypes}
       currentSelected={form.contract_type}
       setSelected={v => set('contract_type', v)}
       PlaceHolders="Select type"
@@ -240,19 +230,10 @@ const StepParties = ({form, set, errors}) => (
     <CustomTextInput label="worker_name" placeholder="enter_here"
       input={form.worker_name} setInput={v => set('worker_name', v)}
       autoCapitalize="words" error={errors.worker_name} />
-    <CustomTextInput label="worker_id_number" placeholder="National ID / Kebele ID"
-      input={form.worker_id_number} setInput={v => set('worker_id_number', v)} optional />
-    <CustomTextInput label="worker_phone" placeholder="+251XXXXXXXXX"
-      input={form.worker_phone} setInput={v => set('worker_phone', v)} keyboardType="phone-pad" />
     <SectionTitle icon="home-account" color="#E91E63" title="Household Details" />
     <CustomTextInput label="household_name" placeholder="enter_here"
       input={form.household_name} setInput={v => set('household_name', v)}
       autoCapitalize="words" error={errors.household_name} />
-    <CustomTextInput label="household_phone" placeholder="+251XXXXXXXXX"
-      input={form.household_phone} setInput={v => set('household_phone', v)} keyboardType="phone-pad" />
-    <CustomTextInput label="household_address" placeholder="Full address"
-      input={form.household_address} setInput={v => set('household_address', v)}
-      error={errors.household_address} />
   </View>
 );
 

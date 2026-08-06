@@ -4,6 +4,7 @@ import {PreferenceContext} from '../../../../../Hooks/useContext/Preference';
 import {color, textStyles} from '../../../../../styles/Styles';
 import Radio from '../../../../../components/Select/Radio';
 import SuccessFailModal from '../../../../../components/modal/SuccessFailModal';
+import {CANDIDATE_URL} from '../../../../../config/api';
 
 function Apply({candidateData, selected, setSelectedPayment, flex, navigation}) {
   const {translate} = useContext(PreferenceContext);
@@ -62,7 +63,7 @@ function Apply({candidateData, selected, setSelectedPayment, flex, navigation}) 
       console.log(requestData);
       try {
         const response = await fetch(
-          'https://candidate.besewonline.com/candidate-profiles',
+          CANDIDATE_URL + '/candidate-profiles',
           {
             method: 'POST',
             headers: {

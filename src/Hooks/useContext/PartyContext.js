@@ -5,11 +5,12 @@
 import React, {createContext, useState, useCallback, useContext} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AuthContext} from './AuthContext';
+import {PARTY_URL, ACCOUNT_URL} from '../../config/api';
 
 export const PartyContext = createContext();
 
-const PARTY_BASE = 'https://party.besewonline.com';
-const ACCOUNT_BASE = 'https://account.besewonline.com';
+const PARTY_BASE = PARTY_URL;
+const ACCOUNT_BASE = ACCOUNT_URL;
 
 export const PARTY_TYPES = {
   AGENCY: 'agency',

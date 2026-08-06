@@ -12,6 +12,7 @@ import {
   REACT_NATIVE_ACCOUNTS,
   REACT_NATIVE_GET_ACCOUNTS,
 } from '@env';
+import {ACCOUNT_URL, AGENCY_URL} from '../../config/api';
 import {JobRequestContext} from './JobRequestContext';
 import {ContractContext} from './ContractContext';
 
@@ -165,7 +166,7 @@ export const AuthProvider = ({children}) => {
       
 
       try {
-        const response = await fetch('https://agency.besewonline.com/agency-profiles', {
+        const response = await fetch(AGENCY_URL + '/agency-profiles', {
           method: 'POST',
           headers: {
             Accept: 'multipart/form-data',
@@ -235,7 +236,7 @@ export const AuthProvider = ({children}) => {
   const GetAccounts = async () => {
     try {
       const response = await fetch(
-        'https://agency.besewonline.com/agency-profiles',
+        AGENCY_URL + '/agency-profiles',
         {
           method: 'GET',
           headers: {
@@ -350,6 +351,8 @@ export const AuthProvider = ({children}) => {
         pendingRegion  = parsed.region  || null;
         pendingSubcity = parsed.subcity || null;
         pendingWoreda  = parsed.woreda  || null;
+        // Clean up after successful use — login completed
+        AsyncStorage.removeItem('pendingRegistration').catch(()=>{});
       }
     } catch (_) {}
 
@@ -357,8 +360,11 @@ export const AuthProvider = ({children}) => {
     // We must NOT lose those fields on re-login since server doesn't return them
     let savedUserInfo = {};
     try {
-      const raw = await AsyncStorage.getItem('userInfo');
-      if (raw) savedUserInfo = JSON.parse(raw);
+      const userKey = (data.email || data.phone_number || data.phonenumber || accountId || 'broker').trim().toLowerCase();
+      const profileRaw = (await AsyncStorage.getItem(`savedBrokerProfile_${userKey}`)) ||
+                         (await AsyncStorage.getItem('lastSavedBrokerProfile')) ||
+                         (await AsyncStorage.getItem('userInfo'));
+      if (profileRaw) savedUserInfo = JSON.parse(profileRaw);
     } catch (_) {}
 
     const normalizedUserInfo = {
@@ -418,11 +424,12 @@ export const AuthProvider = ({children}) => {
   };
 
   // ── Real API login — Account Service SecureLoginResponseDto ───────────────
-  // Body: { email OR phonenumber, password } → { access_token, refresh_token, user }
+  // Body: { phonenumber OR email, password } → { access_token, refresh_token, user }
+  // Endpoint: POST /auth/login (production endpoint — confirmed in api-docs)
   const loginWithAPI = async (identifier, password, options = {}) => {
     setIsloading(true);
     try {
-      const url = 'https://account.besewonline.com/auth/login';
+      const url = ACCOUNT_URL + '/auth/login';
       const trimmed = String(identifier || '').trim();
       if (!trimmed) {
         setIsloading(false);
@@ -434,7 +441,7 @@ export const AuthProvider = ({children}) => {
         trimmed.startsWith('+') ||
         /^0?\d{9,}$/.test(trimmed.replace(/\s/g, ''));
       const loginIdentifier = isPhone ? normalizePhone(trimmed) : trimmed.toLowerCase();
-      // Live API uses phonenumber/email fields separately
+      // Production API uses separate phonenumber / email fields
       const body = isPhone
         ? {phonenumber: loginIdentifier, password}
         : {email: loginIdentifier, password};
@@ -578,7 +585,7 @@ export const AuthProvider = ({children}) => {
   };
 
   const GOOGLE_AUTH_URL =
-    'https://account.besewonline.com/auth/google?prompt=select_account';
+    ACCOUNT_URL + '/auth/google?prompt=select_account';
 
   // ── Real API register — CreateAccountDto ──────────────────────────────────
   // Endpoint: POST /accounts/create (account-service)
@@ -600,7 +607,7 @@ export const AuthProvider = ({children}) => {
       //   POST /account/otp/verify  ← verify OTP
       //   POST /account/otp/resend  ← resend OTP
       //   POST /auth/refresh-token  ← refresh
-      const url = 'https://account.besewonline.com/accounts';
+      const url = ACCOUNT_URL + '/accounts';
 
       const payload = {
         profile_name: String(profile_name || '').trim(),
@@ -652,7 +659,7 @@ export const AuthProvider = ({children}) => {
   // ── OTP — SendOtpDto / VerifyOtpDto use `phonenumber` (not phoneNumber) ────
   const sendOTP = async (phoneNumber) => {
     try {
-      const url = 'https://account.besewonline.com/account/otp/send';
+      const url = ACCOUNT_URL + '/account/otp/send';
       const phonenumber = normalizePhone(phoneNumber);
       console.log('[sendOTP] POST', url, phonenumber);
       const res = await fetch(url, {
@@ -669,7 +676,7 @@ export const AuthProvider = ({children}) => {
 
   const verifyOTP = async (phoneNumber, otp) => {
     try {
-      const url = 'https://account.besewonline.com/account/otp/verify';
+      const url = ACCOUNT_URL + '/account/otp/verify';
       const phonenumber = normalizePhone(phoneNumber);
       console.log('[verifyOTP] POST', url, phonenumber);
       const res = await fetch(url, {
@@ -687,7 +694,7 @@ export const AuthProvider = ({children}) => {
   const resendOTP = async (phoneNumber) => {
     try {
       const phonenumber = normalizePhone(phoneNumber);
-      const res = await fetch('https://account.besewonline.com/accounts/resend-otp', {
+      const res = await fetch(ACCOUNT_URL + '/account/otp/resend', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({phonenumber}),
@@ -708,7 +715,7 @@ const setwellcomeShown = async (val) => {
   const getAccountStatus = async (tokenOverride) => {
     try {
       const token = tokenOverride || userToken || (await AsyncStorage.getItem('userToken'));
-      const res = await fetch('https://account.besewonline.com/accounts/me/status', {
+      const res = await fetch(ACCOUNT_URL + '/accounts/me/status', {
         method: 'GET',
         headers: {
           Accept: 'application/json',
@@ -763,7 +770,7 @@ const setwellcomeShown = async (val) => {
       }
 
       const base = (
-        REACT_NATIVE_ACCOUNTS || 'https://account.besewonline.com/accounts'
+        REACT_NATIVE_ACCOUNTS || ACCOUNT_URL + '/accounts'
       ).replace(/\/$/, '');
       const res = await fetch(`${base}/${encodeURIComponent(accountId)}`, {
         method: 'PUT',
@@ -859,7 +866,7 @@ const setwellcomeShown = async (val) => {
       // Server logout — best effort, never block UI
       if (token) {
         fetch(
-          REACT_NATIVE_AUTH_LOGOUT || 'https://account.besewonline.com/auth/logout',
+          REACT_NATIVE_AUTH_LOGOUT || ACCOUNT_URL + '/auth/logout',
           {
             method: 'POST',
             headers: {
@@ -899,7 +906,7 @@ const setwellcomeShown = async (val) => {
       const storedRefresh = await AsyncStorage.getItem('refreshToken');
       if (!storedRefresh) return {success: false, message: 'No refresh token stored'};
 
-      const url = 'https://account.besewonline.com/auth/refresh-token';
+      const url = ACCOUNT_URL + '/auth/refresh-token';
       const res = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
@@ -1022,7 +1029,7 @@ const setwellcomeShown = async (val) => {
         body.dateOfBirth = String(dateOfBirth);
       }
       const res = await fetch(
-        'https://account.besewonline.com/accounts/validate-national-id',
+        ACCOUNT_URL + '/accounts/validate-national-id',
         {
           method: 'POST',
           headers: {

@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import {PartyContext} from '../../Hooks/useContext/PartyContext';
 import {calculateTrustScore} from '../../Hooks/useContext/TrustScoreContext';
 import {JOB_ROLE_OPTIONS} from '../../styles/brokerTheme';
@@ -180,8 +180,35 @@ export default function BrokerAddCandidate({navigation, route}) {
   const set = (k, v) => setForm(p => ({...p, [k]: v}));
 
   const pick = async field => {
-    const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
-    if (res.assets?.[0]?.uri) set(field, res.assets[0].uri);
+    Alert.alert(
+      'Upload Document Photo',
+      'Choose photo source:',
+      [
+        {
+          text: '📷 Take Photo (Camera)',
+          onPress: async () => {
+            try {
+              const res = await launchCamera({mediaType: 'photo', quality: 0.8, saveToPhotos: false});
+              if (res.assets?.[0]?.uri) set(field, res.assets[0].uri);
+            } catch (e) {
+              console.log('Camera error', e);
+            }
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
+              if (res.assets?.[0]?.uri) set(field, res.assets[0].uri);
+            } catch (e) {
+              console.log('Gallery error', e);
+            }
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   };
 
   const trustPreview = useMemo(() => {

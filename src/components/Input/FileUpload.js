@@ -17,30 +17,48 @@ function FileUpload({label, placeholder, labelColor,setImage, error}) {
     },
   }
 
-  const goToGallery = async () => {
-    try {
-      // const result = await launchCamera(options)
-      const open = await launchImageLibrary(options)
-      // const open = await launchCamera(options)
-      if (open) {
-        if (open && open.assets[0] && open.assets[0].fileSize < 1048576) {
-          try {
-            setImgUri(open.assets[0].uri)
-            setImage(open.assets[0].uri)
-          } catch (e) {
-            console.log(e)
-          }
-        } else {
-          setsizeModal(true)
-          setTimeout(() => {
-            setsizeModal(false);
-          }, 5000);
-        }
-      }
-    } catch (error) {
-      console.log(error);
-    }
-  }
+  const handleSelectImage = async () => {
+    const { Alert } = require('react-native');
+    Alert.alert(
+      'Upload Image',
+      'Select image source:',
+      [
+        {
+          text: '📷 Take Photo (Camera)',
+          onPress: async () => {
+            try {
+              const open = await launchCamera({
+                mediaType: 'photo',
+                quality: 0.8,
+                includeBase64: true,
+              });
+              if (open?.assets?.[0]) {
+                setImgUri(open.assets[0].uri);
+                setImage(open.assets[0].uri);
+              }
+            } catch (e) {
+              console.log(e);
+            }
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const open = await launchImageLibrary(options);
+              if (open?.assets?.[0]) {
+                setImgUri(open.assets[0].uri);
+                setImage(open.assets[0].uri);
+              }
+            } catch (e) {
+              console.log(e);
+            }
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
+  };
 
   return (
     <View style={[{paddingBottom: 10}]}>
@@ -53,7 +71,7 @@ function FileUpload({label, placeholder, labelColor,setImage, error}) {
           {label}
         </Text>
       ) : null}
-      <TouchableOpacity onPress={()=>goToGallery()}
+      <TouchableOpacity onPress={()=>handleSelectImage()}
         style={[
           {
             borderWidth: 1.5,

@@ -3,6 +3,9 @@
  * Manages household job requests through the Agency-Brokerage model.
  * Business Rule: Households NEVER access candidates directly.
  * All matching goes through licensed Agents/Brokers.
+ * 
+ * Storage keys are prefixed with "broker_" to clarify this app stores
+ * broker-owned cached data ABOUT households they serve, not household user data.
  */
 import React, {createContext, useState, useCallback} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -124,14 +127,14 @@ export const JobRequestProvider = ({children}) => {
     setHouseholdRequests(prev => {
       const existing = prev[householdId] || [];
       const updated  = [request, ...existing];
-      AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
+      AsyncStorage.setItem(`broker_hh_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
       return {...prev, [householdId]: updated};
     });
 
     // Also add to available pool for agents
     setAvailableRequests(prev => {
       const updated = [request, ...prev];
-      AsyncStorage.setItem('available_job_requests', JSON.stringify(updated)).catch(()=>{});
+      AsyncStorage.setItem('broker_available_requests', JSON.stringify(updated)).catch(()=>{});
       return updated;
     });
 
@@ -146,14 +149,14 @@ export const JobRequestProvider = ({children}) => {
 
     setAvailableRequests(prev => {
       const next = prev.map(updateFn);
-      AsyncStorage.setItem('available_job_requests', JSON.stringify(next)).catch(() => {});
+      AsyncStorage.setItem('broker_available_requests', JSON.stringify(next)).catch(() => {});
       return next;
     });
     setHouseholdRequests(prev => {
       const next = {};
       Object.keys(prev).forEach(householdId => {
         next[householdId] = prev[householdId].map(updateFn);
-        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
+        AsyncStorage.setItem(`broker_hh_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
       });
       return next;
     });
@@ -267,7 +270,7 @@ export const JobRequestProvider = ({children}) => {
             updated_at:         now,
           };
         });
-        AsyncStorage.setItem('available_job_requests', JSON.stringify(next)).catch(() => {});
+        AsyncStorage.setItem('broker_available_requests', JSON.stringify(next)).catch(() => {});
         return next;
       });
 
@@ -288,7 +291,7 @@ export const JobRequestProvider = ({children}) => {
               updated_at:         now,
             };
           });
-          AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
+          AsyncStorage.setItem(`broker_hh_requests_${householdId}`, JSON.stringify(next[householdId])).catch(() => {});
         });
         return next;
       });
@@ -376,14 +379,14 @@ export const JobRequestProvider = ({children}) => {
 
     setAvailableRequests(prev => {
       const updated = prev.map(updateRequest);
-      AsyncStorage.setItem('available_job_requests', JSON.stringify(updated)).catch(() => {});
+      AsyncStorage.setItem('broker_available_requests', JSON.stringify(updated)).catch(() => {});
       return updated;
     });
     setHouseholdRequests(prev => {
       const updated = {};
       Object.keys(prev).forEach(hhId => {
         updated[hhId] = prev[hhId].map(updateRequest);
-        AsyncStorage.setItem(`job_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(() => {});
+        AsyncStorage.setItem(`broker_hh_requests_${hhId}`, JSON.stringify(updated[hhId])).catch(() => {});
       });
       return updated;
     });
@@ -618,12 +621,12 @@ export const JobRequestProvider = ({children}) => {
   // ── Load from storage ────────────────────────────────────────────────────
   const loadRequests = useCallback(async (householdId) => {
     try {
-      const raw = await AsyncStorage.getItem(`job_requests_${householdId}`);
+      const raw = await AsyncStorage.getItem(`broker_hh_requests_${householdId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
         setHouseholdRequests(prev => ({...prev, [householdId]: parsed}));
       }
-      const avail = await AsyncStorage.getItem('available_job_requests');
+      const avail = await AsyncStorage.getItem('broker_available_requests');
       if (avail) setAvailableRequests(JSON.parse(avail));
     } catch (_) {}
   }, []);
@@ -639,7 +642,7 @@ export const JobRequestProvider = ({children}) => {
    */
   const fetchHouseholdRequests = useCallback(async (householdId) => {
     try {
-      const raw = await AsyncStorage.getItem(`job_requests_${householdId}`);
+      const raw = await AsyncStorage.getItem(`broker_hh_requests_${householdId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
         setHouseholdRequests(prev => ({...prev, [householdId]: parsed}));
@@ -684,7 +687,7 @@ export const JobRequestProvider = ({children}) => {
         const merged = serverNormalized.length > 0
           ? [...serverNormalized, ...localOnly]
           : existingLocal;
-        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(merged)).catch(()=>{});
+        AsyncStorage.setItem(`broker_hh_requests_${householdId}`, JSON.stringify(merged)).catch(()=>{});
         return {...prev, [householdId]: merged};
       });
     }
@@ -701,7 +704,7 @@ export const JobRequestProvider = ({children}) => {
       // Normalize party-service /household-requests/available response.
       // Preserve any broker-side local proposal state already cached in AsyncStorage,
       // otherwise a later refresh can clear the visible "Proposal Sent" badge.
-      const cachedRaw = await AsyncStorage.getItem('available_job_requests');
+      const cachedRaw = await AsyncStorage.getItem('broker_available_requests');
       const cached = cachedRaw ? JSON.parse(cachedRaw) : [];
 
       const normalized = result.data.map(r => {
@@ -793,19 +796,19 @@ export const JobRequestProvider = ({children}) => {
         };
       });
       setAvailableRequests(normalized);
-      AsyncStorage.setItem('available_job_requests', JSON.stringify(normalized)).catch(()=>{});
+      AsyncStorage.setItem('broker_available_requests', JSON.stringify(normalized)).catch(()=>{});
     } else {
       // Server failed — clear stale cache so broker doesn't see old requests
       // Only use cache if it's a network error (offline), not a server error (502)
       if (result.message === 'Network error') {
         try {
-          const avail = await AsyncStorage.getItem('available_job_requests');
+          const avail = await AsyncStorage.getItem('broker_available_requests');
           if (avail) setAvailableRequests(JSON.parse(avail));
         } catch (_) {}
       } else {
         // Server error (502, 401, etc.) — clear cache and show empty
         setAvailableRequests([]);
-        AsyncStorage.removeItem('available_job_requests').catch(() => {});
+        AsyncStorage.removeItem('broker_available_requests').catch(() => {});
       }
     }
     return result;
@@ -838,7 +841,7 @@ export const JobRequestProvider = ({children}) => {
       setHouseholdRequests(prev => {
         const existing = prev[householdId] || [];
         const updated  = [request, ...existing];
-        AsyncStorage.setItem(`job_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
+        AsyncStorage.setItem(`broker_hh_requests_${householdId}`, JSON.stringify(updated)).catch(()=>{});
         return {...prev, [householdId]: updated};
       });
       return request;

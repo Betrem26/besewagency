@@ -19,6 +19,7 @@ import GrowingTextInput from '../../../../components/Input/GrowingTextInput';
 import MultiSelect from '../../../../components/Input/MultiSelect';
 import {REACT_NATIVE_GET_JOB_CATEGORY} from '@env'
 import SuccessFailModal from '../../../../components/modal/SuccessFailModal';
+import {JOB_URL} from '../../../../config/api';
 
 function AddJob({ navigation }) {
 
@@ -161,7 +162,7 @@ function AddJob({ navigation }) {
  const fetchCatagory = async () => {
       try {
         const response = await fetch(
-          'https://job.besewonline.com/job-category',
+          `${JOB_URL}/job-category`,
           {
             headers: {
               Accept: 'application/json',
@@ -238,7 +239,7 @@ console.log(category);
   });
   console.log(jobData.skills);
 const addJob=()=>{
-  const url = 'https://job.besewonline.com/job-common';
+  const url = `${JOB_URL}/job-common`;
   const data = {
     jobCategoryId: jobData.job_catagory._id,
     jobName: jobData.job_title,

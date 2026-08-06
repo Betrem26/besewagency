@@ -29,6 +29,7 @@ import Button from '../../../components/Button/Button';
 import {PreferenceContext} from '../../../Hooks/useContext/Preference';
 import BottomConfirmation from '../../../components/modal/BottomConfirmation';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
+import {CANDIDATE_URL} from '../../../config/api';
 
 const EMPTY_CANDIDATES = [];
 
@@ -81,7 +82,7 @@ export default function Candidates({navigation}) {
 
 
       useEffect(() => {
-        const url = 'https://candidate.besewonline.com/candidate-profiles';
+        const url = CANDIDATE_URL + '/candidate-profiles';
         setIsLoading(true);
         fetch(url, {
           method: 'GET',

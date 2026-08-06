@@ -29,6 +29,7 @@ import Step3Health from './steps/Step3Health';
 import Step4References from './steps/Step4References';
 import Step5Skills from './steps/Step5Skills';
 import Step6Review from './steps/Step6Review';
+import {CANDIDATE_URL} from '../../../../config/api';
 
 const STEPS = [
   {label: 'Personal', icon: 'account-outline'},
@@ -240,7 +241,7 @@ function AddCandidates({navigation}) {
             name: `photo.${ext}`,
           });
         }
-        await fetch('https://candidate.besewonline.com/candidate-profiles', {
+        await fetch(CANDIDATE_URL + '/candidate-profiles', {
           method: 'POST',
           headers: {Accept: 'application/json'},
           body: formData,

@@ -17,7 +17,7 @@ import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import CustomTextInput from '../../../components/Input/CustomTextInput';
 import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
@@ -152,32 +152,75 @@ export default function HealthVerificationForm({candidateId, candidateName}) {
   };
 
   const pickImage = async (field) => {
-    try {
-      const res = await launchImageLibrary({
-        mediaType: 'photo',
-        selectionLimit: 1,
-        includeBase64: false,
-      });
-      if (res.assets && res.assets[0]) {
-        if (res.assets[0].fileSize > 5 * 1024 * 1024) {
-          Alert.alert('File too large', 'Please select an image under 5 MB.');
-          return;
-        }
-        set(field, res.assets[0].uri);
-      }
-    } catch (e) {
-      console.log('Image pick error', e);
-    }
+    Alert.alert(
+      'Upload Document Photo',
+      'Choose photo source:',
+      [
+        {
+          text: '📷 Take Photo (Camera)',
+          onPress: async () => {
+            try {
+              const res = await launchCamera({
+                mediaType: 'photo',
+                quality: 0.8,
+                saveToPhotos: false,
+              });
+              if (res.assets && res.assets[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Please select an image under 5 MB.');
+                  return;
+                }
+                set(field, res.assets[0].uri);
+              }
+            } catch (e) {
+              console.log('Camera error', e);
+            }
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const res = await launchImageLibrary({
+                mediaType: 'photo',
+                selectionLimit: 1,
+                includeBase64: false,
+              });
+              if (res.assets && res.assets[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Please select an image under 5 MB.');
+                  return;
+                }
+                set(field, res.assets[0].uri);
+              }
+            } catch (e) {
+              console.log('Gallery error', e);
+            }
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   };
 
   const validate = () => {
     const e = {};
-    if (!form.medical_cert_photo)  e.medical_cert_photo  = 'Please upload medical certificate';
-    if (!form.medical_cert_date)   e.medical_cert_date   = 'Please enter certificate date';
-    if (!form.health_status)       e.health_status       = 'Please select health status';
-    if (!form.clinic_name)         e.clinic_name         = 'Please enter clinic/hospital name';
-    if (!form.tb_result)           e.tb_result           = 'Please select TB test result';
-    if (!form.tb_test_date)        e.tb_test_date        = 'Please enter TB test date';
+    const existingData = getScoreData(candidateId || 'demo');
+    if (!form.medical_cert_photo && !existingData.medical_cert_photo && !existingData.medical_cert_valid) {
+      e.medical_cert_photo = 'Please upload medical certificate';
+    }
+    if (!form.health_status && !existingData.health_status) {
+      e.health_status = 'Please select health status';
+    }
+    if (form.medical_cert_expiry) {
+      const parts = form.medical_cert_expiry.split('/');
+      if (parts.length === 3) {
+        const expDate = new Date(+parts[2], +parts[1] - 1, +parts[0]);
+        if (isNaN(expDate.getTime())) {
+          e.medical_cert_expiry = 'Invalid date format (use DD/MM/YYYY)';
+        }
+      }
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };

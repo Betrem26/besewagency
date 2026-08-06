@@ -4,36 +4,31 @@
  * Centralized API layer for all broker-side operations.
  *
  * Services used:
- *   job-service  (JOB_URL  — port 1203)  → worker-requests, household-assignments
- *   party-service (PARTY_URL)            → employer/employees (worker registration & list)
- *   account-service (ACCOUNT_URL)        → auth, company data, broker search
+ *   job-service      (JOB_URL)        → household-assignments
+ *   party-service    (PARTY_URL)      → domestic-workers, household-requests, contracts, brokers
+ *   account-service  (ACCOUNT_URL)    → auth, company data, broker search
+ *   matching-service (MATCHING_URL)   → worker ranking
  *
- * Flow:
- *   Household → POST /worker-requests          (household creates request)
- *   Broker    → GET  /worker-requests           (broker sees open requests)
- *   Broker    → PATCH /worker-requests/:id/assign (broker assigns worker)
- *   Broker    → POST  /household-assignments    (broker creates formal assignment record)
- *   Broker    → GET   /household-assignments/broker/:partyId (broker's assignments)
- *   Household → GET   /household-assignments/household/:partyId (household sees assignment)
- *   Household → PUT   /household-assignments/:id/rate (rate worker)
- *   Broker    → GET   /employer/employees       (broker's registered workers)
- *   Broker    → POST  /employer/employees       (register a new domestic worker)
+ * Worker Registration Flow (broker registers a domestic worker):
+ *   Step 1 — POST /party-profiles/simple-registration  → creates worker party profile, returns party_id
+ *   Step 2 — POST /domestic-workers                    → registers domestic worker profile under broker
+ *
+ * NOTE: POST /employer/employees is for agency's own OFFICE STAFF (HR system) — NOT for domestic workers.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {JOB_URL, PARTY_URL, ACCOUNT_URL, COMMISSION_URL, MATCHING_URL} from '../config/api';
 
-const LOCAL_PARTY_URL = 'https://stage-party.besewonline.com'; // staging fallback
-
 // ── Local worker storage helpers ──────────────────────────────────────────────
-const LOCAL_WORKERS_KEY = 'broker_local_workers';
-
 // Per-broker storage key — prevents workers from leaking between accounts
 const getBrokerWorkersKey = async () => {
   try {
     const partyId = await AsyncStorage.getItem('partyId');
-    return partyId ? `broker_local_workers_${partyId}` : LOCAL_WORKERS_KEY;
-  } catch (_) { return LOCAL_WORKERS_KEY; }
+    // Always use per-broker key — legacy shared key migration complete
+    return partyId ? `broker_local_workers_${partyId}` : 'broker_local_workers_unknown';
+  } catch (_) { 
+    return 'broker_local_workers_unknown'; 
+  }
 };
 
 const saveWorkerLocally = async (worker) => {
@@ -50,30 +45,10 @@ const getLocalWorkers = async () => {
   try {
     const key = await getBrokerWorkersKey();
     const raw = await AsyncStorage.getItem(key);
-    const workers = raw ? JSON.parse(raw) : [];
-
-    // Migrate old shared key data to per-broker key (one-time, silent)
-    if (key !== LOCAL_WORKERS_KEY) {
-      const oldRaw = await AsyncStorage.getItem(LOCAL_WORKERS_KEY);
-      if (oldRaw) {
-        const oldWorkers = JSON.parse(oldRaw);
-        if (oldWorkers.length > 0) {
-          // Merge old workers into per-broker key
-          const merged = {...Object.fromEntries(workers.map(w => [w.party_id||w._id, w]))};
-          oldWorkers.forEach(w => {
-            const id = w.party_id || w._id;
-            if (id && !merged[id]) merged[id] = w;
-          });
-          const mergedList = Object.values(merged);
-          await AsyncStorage.setItem(key, JSON.stringify(mergedList));
-          // Remove old shared key after migration
-          await AsyncStorage.removeItem(LOCAL_WORKERS_KEY);
-          return mergedList;
-        }
-      }
-    }
-    return workers;
-  } catch (_) { return []; }
+    return raw ? JSON.parse(raw) : [];
+  } catch (_) { 
+    return []; 
+  }
 };
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -276,39 +251,26 @@ export const deleteAssignment = async (id) => {
  * Tries local party-service first, falls back to AsyncStorage.
  */
 /**
- * getBrokerWorkers — fast: show local cache first, then sync from network in background.
- * Returns locally stored workers immediately (no waiting for network).
+ * getBrokerWorkers — returns local cache immediately, syncs from server in background.
+ * Server source: GET /domestic-workers?broker_party_id={id}
+ * This is the correct endpoint — domestic workers are registered under a broker,
+ * not as agency HR employees.
  */
 export const getBrokerWorkers = async () => {
-  // Always return local cache immediately for fast UI
   const local = await getLocalWorkers();
 
-  // Kick off background sync — updates AsyncStorage silently
+  // Background sync from server
   (async () => {
     try {
       const h = await headers();
       const brokerPartyId = await AsyncStorage.getItem('partyId');
+      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
 
-      // Primary Production Endpoint: /employer/employees
-      let res = await fetch(`${PARTY_URL}/employer/employees`, {headers: h});
-      
-      // Secondary Production Endpoint: /party-profiles/find-by-party-type/2
-      if (!res.ok && res.status === 404) {
-        res = await fetch(`${PARTY_URL}/party-profiles/find-by-party-type/2`, {headers: h});
-      }
-
-      // Staging Endpoint Fallback: /domestic-workers
-      if (!res.ok && res.status === 404) {
-        const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
-        res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
-      }
+      const res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
 
       if (res.ok) {
         const data = await parseResponse(res);
-        const allList = Array.isArray(data) ? data : data?.data || data?.employees || [];
-        const list = brokerPartyId
-          ? allList.filter(w => !w.broker_party_id || w.broker_party_id === brokerPartyId)
-          : allList;
+        const list = Array.isArray(data) ? data : data?.data || data?.workers || [];
         if (list.length > 0) {
           const localMap = {};
           local.forEach(w => { localMap[w.party_id || w._id || w.id] = w; });
@@ -316,7 +278,6 @@ export const getBrokerWorkers = async () => {
           const key = await getBrokerWorkersKey();
           await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
         }
-        return;
       }
     } catch (_) {}
   })();
@@ -327,16 +288,18 @@ export const getBrokerWorkers = async () => {
 /**
  * Register a new domestic worker profile in Party Service.
  *
- * DTO fields (only party_id is required):
- *   party_id, offered_services, employment_type, availability_status,
- *   preferred_location, experience_years, salary_expectation, salary_currency,
- *   accepts_live_in, broker_party_id
+ * Correct broker flow (confirmed from party-service API docs):
+ *   Step 1 — POST /party-profiles/simple-registration  → gets party_id for the worker
+ *   Step 2 — POST /domestic-workers                    → registers domestic worker profile under broker
+ *
+ * POST /employer/employees is for agency's own STAFF (HR), NOT for domestic workers.
+ * POST /domestic-workers description: "Called by a licensed broker to register a domestic worker."
  */
 export const registerDomesticWorker = async (dto) => {
   const h = await headers();
 
-  // Only send fields the server's CreateDomesticWorkerProfileDto accepts
-  const servicePayload = {
+  // Build the CreateDomesticWorkerProfileDto — only fields the server accepts
+  const workerPayload = {
     party_id:            dto.party_id,
     offered_services:    dto.offered_services,
     employment_type:     dto.employment_type,
@@ -347,58 +310,42 @@ export const registerDomesticWorker = async (dto) => {
     salary_currency:     dto.salary_currency || 'ETB',
     accepts_live_in:     dto.accepts_live_in,
     special_skills:      dto.special_skills || [],
-    // Part-time schedule fields (now supported by server)
+    broker_party_id:     dto.broker_party_id,
     available_days:      dto.available_days,
     available_slots:     dto.available_slots,
     multi_household:     dto.multi_household,
   };
-  Object.keys(servicePayload).forEach(k => {
-    if (servicePayload[k] === undefined) delete servicePayload[k];
+  // Remove undefined fields
+  Object.keys(workerPayload).forEach(k => {
+    if (workerPayload[k] === undefined) delete workerPayload[k];
   });
 
-  // Primary Production Endpoint: /party-profiles/simple-registration
   try {
-    let res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
+    const res = await fetch(`${PARTY_URL}/domestic-workers`, {
       method: 'POST',
       headers: h,
-      body: JSON.stringify({
-        party_type_id: 2, // domestic worker
-        first_name: dto.first_name || dto.full_name || 'Worker',
-        phone: dto.phone_number || dto.phone || '',
-        broker_party_id: dto.broker_party_id,
-        ...dto,
-      }),
+      body: JSON.stringify(workerPayload),
     });
 
-    // Staging Endpoint Fallback: /domestic-workers
-    if (!res.ok && res.status === 404) {
-      res = await fetch(`${PARTY_URL}/domestic-workers`, {
-        method: 'POST',
-        headers: h,
-        body: JSON.stringify(servicePayload),
-      });
+    if (res.status === 409) {
+      // Worker already registered — treat as success
+      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
+      return {...workerPayload, _note: 'already_registered'};
     }
 
-    if (res.status === 409) {
-      await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
-      return {...servicePayload, _note: 'already_registered'};
-    }
     if (res.ok || res.status === 201) {
       const data = await parseResponse(res);
       await saveWorkerLocally({...dto, _source: 'service', createdAt: new Date().toISOString()});
       return data;
     }
-  } catch (_) {}
 
-  // 2. Fallback: save to AsyncStorage (works offline or when local service not running)
-  const localRecord = {
-    ...dto,
-    _source: 'local',
-    _id: dto.party_id,
-    createdAt: new Date().toISOString(),
-  };
-  await saveWorkerLocally(localRecord);
-  return localRecord;
+    // Server returned an error — propagate it
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.message || errData.error || `HTTP ${res.status}`);
+
+  } catch (err) {
+    throw err; // Let RegisterDomesticWorker.js handle the error and show user feedback
+  }
 };
 
 /**
@@ -609,18 +556,18 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
 
 /**
  * Search brokers for household directory.
- * Uses GET /brokers/search — returns only party_type=3 (BROKER) profiles.
- * Falls back to /party-profiles/find-by-parytype/3 if brokers/search unavailable.
+ * GET /brokers/search — returns only party_type=3 (BROKER) profiles.
+ * Falls back to /party-profiles/find-by-party-type/3 if /brokers/search unavailable.
  */
 export const searchBrokers = async (location = '') => {
   const h = await headers();
+
+  // Primary: /brokers/search
   try {
-    // Primary: /brokers/search (returns verified brokers)
     const params = new URLSearchParams();
     if (location) params.append('location', location);
     params.append('is_verified', 'true');
     const query = params.toString() ? `?${params.toString()}` : '';
-
     const res = await fetch(`${PARTY_URL}/brokers/search${query}`, {headers: h});
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -629,12 +576,9 @@ export const searchBrokers = async (location = '') => {
     }
   } catch (_) {}
 
-  // Fallback: /party-profiles/find-by-party-type/3 (broker type)
+  // Fallback: /party-profiles/find-by-party-type/3 (broker type id=3)
   try {
-    const res = await fetch(
-      `${PARTY_URL}/party-profiles/find-by-party-type/3`,
-      {headers: h},
-    );
+    const res = await fetch(`${PARTY_URL}/party-profiles/find-by-party-type/3`, {headers: h});
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : data?.data || data?.profiles || [];
@@ -651,15 +595,7 @@ export const searchBrokers = async (location = '') => {
     }
   } catch (_) {}
 
-  // Last fallback: old agency endpoint
-  try {
-    const res = await fetch(`${PARTY_URL}/party-profiles/find-by-parytype/agency`, {headers: h});
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json().catch(() => ({}));
-    return Array.isArray(data) ? data : data?.data || [];
-  } catch (e) {
-    throw new Error('Could not load brokers. ' + (e?.message || ''));
-  }
+  throw new Error('Could not load brokers. Please check your connection.');
 };
 
 /**
@@ -683,7 +619,7 @@ export const rankWorkersForRequest = async (request, workerPartyIds) => {
           salary_budget:   request.salary_budget || request.offered_salary || 0,
         },
         worker_party_ids: workerPartyIds,
-        party_service_url: LOCAL_PARTY_URL, // use staging — has domestic-workers
+        party_service_url: PARTY_URL, // use production — domestic-workers endpoints are live
       }),
     });
     if (res.ok) {

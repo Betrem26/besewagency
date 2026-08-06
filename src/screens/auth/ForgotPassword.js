@@ -15,8 +15,9 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import {useLocalization} from '../../Hooks/useContext/Preference';
+import {ACCOUNT_URL} from '../../config/api';
 
-const BASE = 'https://account.besewonline.com';
+const BASE = ACCOUNT_URL;
 
 // 3 steps: enter phone/email → enter OTP → set new password
 const STEP = {PHONE:0, OTP:1, NEWPASS:2, DONE:3};

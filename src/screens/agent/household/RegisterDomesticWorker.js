@@ -561,7 +561,7 @@ export default function RegisterDomesticWorker({navigation}) {
 
   const doSubmit = async (brokerPartyId, sanitizedBrokerId) => {
     try {
-      // Step 1 — Create a PartyProfile for the worker so they get a real party_id with their name
+      // Step 1 — Create a PartyProfile for the worker → gets a real server-issued party_id
       let workerPartyId = null;
       try {
         const partyResult = await registerWorkerPartyProfile({
@@ -572,13 +572,12 @@ export default function RegisterDomesticWorker({navigation}) {
         });
         workerPartyId = partyResult?.party_id || partyResult?._id || partyResult?.data?.party_id;
       } catch (partyErr) {
-        // If party-service rejects (e.g. duplicate phone), generate a fallback ID
-        // The worker name is stored locally so display still works
+        // Party profile creation failed — cannot proceed without a real party_id
+        throw new Error('Could not create worker profile on server. Check your connection and try again.');
       }
 
-      // Fallback: generate a local ID if party-service didn't return one
       if (!workerPartyId) {
-        workerPartyId = `DW-${sanitizedBrokerId}-${Date.now().toString(36).toUpperCase()}`;
+        throw new Error('Server did not return a party ID for the worker. Please try again.');
       }
 
       // Step 2 — Register the domestic worker profile linked to that party_id
@@ -651,7 +650,7 @@ export default function RegisterDomesticWorker({navigation}) {
             name: fileName,
           });
           await fetch(
-            `https://stage-party.besewonline.com/parties/${encodeURIComponent(workerPartyId)}/documents`,
+            `${PARTY_URL}/parties/${encodeURIComponent(workerPartyId)}/documents`,
             {method: 'POST', headers: uploadHeaders, body: formData},
           );
         } catch (_) {} // best-effort — never block registration

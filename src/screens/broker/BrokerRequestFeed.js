@@ -113,7 +113,7 @@ export default function BrokerRequestFeed({navigation, route}) {
   };
 
 
-  const renderTabBar = () => (
+  const renderTabBar = useCallback(() => (
     <View style={styles.tabBar}>
       {TABS.map(t => (
         <TouchableOpacity key={t.key} style={[styles.tab, activeTab === t.key && styles.tabActive]}
@@ -123,7 +123,7 @@ export default function BrokerRequestFeed({navigation, route}) {
         </TouchableOpacity>
       ))}
     </View>
-  );
+  ), [activeTab, TABS]);
 
   const renderEmpty = () => (
     <View style={[styles.card, {alignItems: 'center', padding: 40}]}> 
@@ -318,13 +318,18 @@ export default function BrokerRequestFeed({navigation, route}) {
                   <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>{req.status === REQUEST_STATUS.MATCH_ACCEPTED ? 'Match Accepted' : 'Proposal Sent'}</Text>
                 </View>
                 {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
-                  <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={()=>navigation.navigate('create-contract',{
-                    workerId: req.worker_party_id || req.candidate_party_id || '',
-                    workerName: req.worker_name || req.candidate_name || 'Worker',
-                    householdId: req.household_id || '',
-                    householdName: req.household_name || 'Household',
-                    requestId: req.id,
-                  })}>
+                  <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={() => {
+                    const firstProp = (Array.isArray(req.proposals) && req.proposals[0]) ? req.proposals[0] : (req.proposal || {});
+                    navigation.navigate('create-contract', {
+                      workerId: firstProp.worker_id || req.worker_party_id || req.candidate_party_id || '',
+                      workerName: firstProp.worker_name || req.worker_name || req.candidate_name || 'Domestic Worker',
+                      householdId: req.household_id || '',
+                      householdName: req.household_name || 'Household Head',
+                      jobType: req.job_type || 'Full-Time Live-In',
+                      salary: firstProp.proposed_salary || req.offered_salary || '',
+                      requestId: req.id,
+                    });
+                  }}>
                     <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
                     <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>Create Contract</Text>
                   </TouchableOpacity>
@@ -349,16 +354,17 @@ export default function BrokerRequestFeed({navigation, route}) {
       <TransparentNav back title="Household Requests"/>
       <FlatList
         data={currentData}
+        extraData={activeTab}
         keyExtractor={(req, idx) => String(req.id || req._id || req.request_id || idx)}
         renderItem={renderRequestItem}
         ListHeaderComponent={renderTabBar}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={<View style={{height:30}} />}
         contentContainerStyle={[styles.scroll, currentData.length === 0 && {flex:1}]}
-        initialNumToRender={6}
-        maxToRenderPerBatch={8}
-        windowSize={7}
-        removeClippedSubviews
+        initialNumToRender={8}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={false}
       />
       <SuccessFailModal
         modalVisibility={modal.visible} setModalVisibility={v=>setModal(p=>({...p,visible:v}))}

@@ -24,6 +24,7 @@ import SuccessFailModal from '../../../../components/modal/SuccessFailModal';
 
 import {REACT_NATIVE_GET_VACANCIES} from '@env';
 import DatePicker from 'react-native-date-picker';
+import {JOB_URL} from '../../../../config/api';
 
 function AddEmployeeDetails({navigation, route}) {
   const passedData = route?.params?.jobData && route?.params?.jobData;
@@ -157,9 +158,10 @@ function AddEmployeeDetails({navigation, route}) {
     }
     return true;
   };
+
   const addVacancy = () => {
     setIsLoading(false);
-    const url = 'https://job.besewonline.com/vacancies';
+    const url = `${JOB_URL}/vacancies`;
     const data = {
       employerType: passedData.employer_type,
       employer: 'Example Company',

@@ -5,19 +5,18 @@
 import React, {createContext, useState, useCallback, useContext} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AuthContext} from './AuthContext';
+import {PARTY_URL} from '../../config/api';
 
 export const ContractContext = createContext();
 
-const PARTY_BASE = 'https://party.besewonline.com';
+const PARTY_BASE = PARTY_URL;
 
 export const CONTRACT_TYPES = [
-  {id: 1, name: 'Full-time Domestic Worker'},
-  {id: 2, name: 'Part-time / Gig Worker'},
-  {id: 3, name: 'Live-in Worker'},
-  {id: 4, name: 'Live-out Worker'},
-  {id: 5, name: 'Nanny / Childcare'},
-  {id: 6, name: 'Elderly Care'},
-  {id: 7, name: 'Cook / Catering'},
+  {id: 1, name: 'Full-Time Live-In'},
+  {id: 2, name: 'Full-Time Live-Out'},
+  {id: 3, name: 'Full-Time Nanny / Childcare'},
+  {id: 4, name: 'Full-Time Elderly Care'},
+  {id: 5, name: 'Full-Time Housemaid / Cook'},
 ];
 
 export const CONTRACT_STATUS = {

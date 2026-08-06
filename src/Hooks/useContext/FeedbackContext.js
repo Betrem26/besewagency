@@ -12,11 +12,11 @@
  */
 import React, {createContext, useCallback, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ACCOUNT_URL} from '../../config/api';
 
 export const FeedbackContext = createContext();
 
-const ACCOUNT_BASE =
-  'https://account.besewonline.com';
+const ACCOUNT_BASE = ACCOUNT_URL;
 const LOCAL_WORKER_PREFIX = 'feedback_worker_';
 const LOCAL_BROKER_INBOX = 'feedback_broker_inbox';
 
