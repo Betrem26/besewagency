@@ -232,6 +232,15 @@ export default function BrokerRequestFeed({navigation, route}) {
                         <View style={{flex:1}}>
                           <Text style={{fontSize:scale(12), color:'#1B5E20', fontFamily:'Nunito-Bold'}}>{p.worker_name || p.reference_code || `Worker ${pi+1}`}{p.worker_age ? `  ·  Age ${p.worker_age}` : ''}</Text>
                           {p.experience_summary ? <Text style={{fontSize:scale(10), color:'#2E7D32', fontFamily:'Kanit-Regular', marginTop:2}}>{p.experience_summary}</Text> : null}
+                          {Array.isArray(p.work_history) && p.work_history.length > 0 && (
+                            <View style={{marginTop:4}}>
+                              {p.work_history.map((wh, wi) => (
+                                <Text key={wi} style={{fontSize:scale(9), color:'#1B5E20', fontFamily:'Kanit-Regular'}}>
+                                  🏠 {wh.employer}{wh.position ? ` · ${wh.position}` : ''}{wh.years ? ` (${wh.years}yr)` : ''}
+                                </Text>
+                              ))}
+                            </View>
+                          )}
                           {p.proposed_salary ? <Text style={{fontSize:scale(10), color:'#16A34A', fontFamily:'Nunito-Bold', marginTop:2}}>Agreed Salary: {p.proposed_salary}</Text> : null}
                           <View style={{flexDirection:'row', gap:8, marginTop:4}}>
                             <Text style={{fontSize:scale(9), color: p.id_verified ? '#2E7D32' : '#9CA3AF', fontFamily:'Kanit-Regular'}}>{p.id_verified ? '✓ ID Verified' : '✗ ID'}</Text>
@@ -280,6 +289,11 @@ export default function BrokerRequestFeed({navigation, route}) {
                           <View style={{flex:1}}>
                             <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#111827'}}>{p.worker_name || `Candidate ${pidx + 1}`}{p.worker_age ? `  ·  Age ${p.worker_age}` : ''}</Text>
                             <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#6B7280'}}>{p.experience_summary || '—'}</Text>
+                            {Array.isArray(p.work_history) && p.work_history.length > 0 && p.work_history.map((wh, wi) => (
+                              <Text key={wi} style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#374151'}}>
+                                🏠 {wh.employer}{wh.position ? ` · ${wh.position}` : ''}{wh.years ? ` (${wh.years}yr)` : ''}
+                              </Text>
+                            ))}
                           </View>
                           <View style={{backgroundColor: p.trust_score >= 70 ? '#E8F5E9' : p.trust_score >= 55 ? '#FFEDD5' : '#FEE2E2', borderRadius:8, paddingHorizontal:8, paddingVertical:4, alignItems:'center'}}>
                             <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(13), color: p.trust_score >= 70 ? '#2E7D32' : p.trust_score >= 55 ? '#B45309' : '#DC2626'}}>{p.trust_score ?? 0}</Text>

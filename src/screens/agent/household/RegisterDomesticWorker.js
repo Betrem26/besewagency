@@ -25,6 +25,7 @@ import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {WORKING_DAYS} from '../../../Hooks/useContext/JobRequestContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile} from '../../../services/BrokerApiService';
+import {PARTY_URL} from '../../../config/api';
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
 const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','gardening','driving','security'];
@@ -402,6 +403,12 @@ export default function RegisterDomesticWorker({navigation}) {
   const [languagesOpen, setLanguagesOpen] = useState(false);
   const [employType, setEmployType]       = useState('');
   const [salaryExpect, setSalaryExpect]   = useState('');
+  // Work history — where the worker previously worked
+  // Each entry: { employer, position, years }
+  const [workHistory, setWorkHistory]     = useState([]);
+  const [whEmployer, setWhEmployer]       = useState('');
+  const [whPosition, setWhPosition]       = useState('');
+  const [whYears, setWhYears]             = useState('');
   // Part-time schedule
   const [availableDays, setAvailableDays]   = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
@@ -440,6 +447,7 @@ export default function RegisterDomesticWorker({navigation}) {
     setFullName(''); setPhone('+251'); setLocation(''); setGender(''); setAge('');
     setServices([]); setCustomService(''); setServicesOpen(false); setExperience('');
     setLanguages(['Amharic']); setLanguagesOpen(false); setEmployType(''); setSalaryExpect('');
+    setWorkHistory([]); setWhEmployer(''); setWhPosition(''); setWhYears('');
     setAvailableDays([]); setAvailableSlots([]);
     setIdType(''); setIdNumber(''); setIdDob(''); setIdRegion(''); setIdWoreda('');
     setIdFront(''); setIdBack('');
@@ -671,6 +679,34 @@ export default function RegisterDomesticWorker({navigation}) {
 
       await registerDomesticWorker(payload);
 
+      // Step 2b — Save work history to party-service /experience (best-effort)
+      if (workHistory.length > 0 && workerPartyId) {
+        const token = await AsyncStorage.getItem('userToken');
+        const h = {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        };
+        for (let i = 0; i < workHistory.length; i++) {
+          const wh = workHistory[i];
+          fetch(`${PARTY_URL}/experience`, {
+            method: 'POST',
+            headers: h,
+            body: JSON.stringify({
+              sn:          i + 1,
+              company:     wh.employer,
+              level:       'Worker',
+              position:    wh.position || 'Domestic Worker',
+              salary:      0,
+              no_of_years: Number(wh.years) || 1,
+              start_date:  new Date(Date.now() - Number(wh.years || 1) * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+              end_date:    new Date().toISOString().slice(0, 10),
+              party_id:    workerPartyId,
+            }),
+          }).catch(() => {}); // best-effort — never block registration
+        }
+      }
+
       // Update TrustScoreContext with verified flags based on what was collected
       // This makes the trust score reflect real data immediately
       const idDone      = !!(idNumber && idFront);
@@ -896,6 +932,67 @@ export default function RegisterDomesticWorker({navigation}) {
                   value={employType} onSelect={setEmployType} placeholder="Select type" />
                 <Field label="Salary Expectation (ETB/month)" value={salaryExpect}
                   onChange={setSalaryExpect} placeholder="e.g. 3500" keyboardType="number-pad" />
+
+                {/* ── Work History ── */}
+                <View style={s.fieldWrap}>
+                  <Text style={s.label}>Previous Work History (optional)</Text>
+                  <Text style={{fontSize:scale(11), color:'#6B7280', fontFamily:'Kanit-Regular', marginBottom:8}}>
+                    Ask the worker where they previously worked. This will be shared with households in proposals.
+                  </Text>
+
+                  {/* Recorded entries */}
+                  {workHistory.map((wh, idx) => (
+                    <View key={idx} style={s.whRow}>
+                      <MaterialCommunityIcons name="briefcase-outline" size={16} color={color.primary}/>
+                      <View style={{flex:1, marginLeft:8}}>
+                        <Text style={{fontSize:scale(12), fontFamily:'Nunito-Bold', color:'#111827'}}>{wh.employer}</Text>
+                        <Text style={{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280'}}>
+                          {wh.position || 'Domestic Worker'}{wh.years ? ` · ${wh.years} yr${wh.years > 1 ? 's' : ''}` : ''}
+                        </Text>
+                      </View>
+                      <TouchableOpacity onPress={() => setWorkHistory(prev => prev.filter((_,i)=>i!==idx))}
+                        hitSlop={{top:8,bottom:8,left:8,right:8}}>
+                        <AntDesign name="close" size={14} color={color.outline}/>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+
+                  {/* Add entry form */}
+                  <Field label="Employer / Household Name" value={whEmployer}
+                    onChange={setWhEmployer} placeholder="e.g. Almaz Bekele, Meseret Family"
+                    autoCapitalize="words" />
+                  <View style={{flexDirection:'row', gap:8}}>
+                    <View style={{flex:1.5}}>
+                      <Field label="Role / Position" value={whPosition}
+                        onChange={setWhPosition} placeholder="e.g. Housemaid, Nanny"
+                        autoCapitalize="words" />
+                    </View>
+                    <View style={{flex:1}}>
+                      <Field label="Years" value={whYears}
+                        onChange={setWhYears} placeholder="e.g. 2"
+                        keyboardType="number-pad" />
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={s.addBtn}
+                    onPress={() => {
+                      if (!whEmployer.trim()) {
+                        Alert.alert('Required', 'Enter employer or household name.');
+                        return;
+                      }
+                      setWorkHistory(prev => [...prev, {
+                        employer: whEmployer.trim(),
+                        position: whPosition.trim(),
+                        years:    whYears ? Number(whYears) : 1,
+                      }]);
+                      setWhEmployer('');
+                      setWhPosition('');
+                      setWhYears('');
+                    }}>
+                    <AntDesign name="plus" size={14} color={color.primary}/>
+                    <Text style={s.addBtnText}>Add Work History Entry</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
 
@@ -959,6 +1056,7 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Languages',          Array.isArray(languages) ? languages.join(', ') : languages],
                   ['Employment Type',    employType || '—'],
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
+                  ['Previous Work',      workHistory.length ? workHistory.map(w => `${w.employer}${w.position ? ' ('+w.position+')' : ''}${w.years ? ' '+w.years+'yr' : ''}`).join(', ') : 'None recorded'],
                   ['ID Type',            idType || '—'],
                   ['ID Number',          idNumber || '—'],
                   ['ID Front Photo',     idFront ? '✓ Uploaded' : 'Not uploaded'],
@@ -1056,8 +1154,9 @@ const s = StyleSheet.create({
   dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
   dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
   dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
-  addBtn:      {backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
+  addBtn:      {flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
   addBtnText:  {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: '#fff'},
+  whRow:       {flexDirection:'row', alignItems:'center', backgroundColor:'#F0F4FF', borderRadius:10, padding:10, marginBottom:8, borderWidth:1, borderColor:color.primary+'30'},
   selectedList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
   selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: color.primary},
   selectedChipText: {fontSize: scale(11), color: '#fff', fontFamily: 'Nunito-Bold'},

@@ -229,6 +229,7 @@ export const JobRequestProvider = ({children}) => {
       proposed_salary_amount: proposal.proposed_salary_amount,
       proposed_start_date:    proposal.proposed_start_date,
       agent_note:             proposal.agent_note,
+      work_history:           Array.isArray(proposal.work_history) ? proposal.work_history : [],
       sent_at:                new Date().toISOString(),
     };
 
