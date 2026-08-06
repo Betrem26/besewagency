@@ -195,8 +195,10 @@ export default function BrokerEditProfileScreen({navigation}) {
             country:      form.country || 'Ethiopia',
             region:       form.region.trim()  || undefined,
             subcity:      form.subcity.trim() || undefined,
-            city:         form.subcity.trim() || undefined, // party-service stores city = subcity
+            city:         form.subcity.trim() || undefined,
             woreda:       form.woreda.trim()  || undefined,
+            entity_type:  'BROKER',
+            party_type:   {id: 3, name: 'broker'},
             party_id:     partyProfile?.party_id || userInfo?.party_id,
           },
           photoUri ? {photo: photoUri} : {},
@@ -308,16 +310,16 @@ export default function BrokerEditProfileScreen({navigation}) {
               />
             ) : (
               <Field
-                label={form.region ? 'City / Town' : 'City / Town (select region first)'}
+                label="Subcity / City"
                 value={form.subcity}
                 onChange={v => set('subcity', v)}
-                placeholder={form.region ? `e.g. Bahir Dar, Gondar` : 'Select region first'}
+                placeholder={form.region ? 'e.g. Bahir Dar, Gondar, Mekelle' : 'Select region first'}
                 autoCapitalize="words"
               />
             )}
 
             <Field
-              label="Woreda / Neighborhood"
+              label="Woreda"
               value={form.woreda}
               onChange={v => set('woreda', v)}
               placeholder="e.g. 03, Bole Medhanialem"

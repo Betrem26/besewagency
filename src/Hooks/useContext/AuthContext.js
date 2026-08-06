@@ -12,7 +12,7 @@ import {
   REACT_NATIVE_ACCOUNTS,
   REACT_NATIVE_GET_ACCOUNTS,
 } from '@env';
-import {ACCOUNT_URL, AGENCY_URL} from '../../config/api';
+import {ACCOUNT_URL, AGENCY_URL, PARTY_URL} from '../../config/api';
 import {JobRequestContext} from './JobRequestContext';
 import {ContractContext} from './ContractContext';
 
@@ -420,6 +420,32 @@ export const AuthProvider = ({children}) => {
     }
     if (accountId) {
       await AsyncStorage.setItem('accountId', String(accountId));
+    }
+
+    // ── Push location to party-service if we have pending signup location ──
+    // SimpleRegistrationDto ignores region/subcity — must be updated separately.
+    // Only do this on first login after signup (when pendingRegion was set).
+    const locationToSave = normalizedUserInfo.region || pendingRegion;
+    if ((pendingRegion || pendingSubcity) && resolvedPartyId && token) {
+      const locationPayload = {};
+      if (normalizedUserInfo.region  || pendingRegion)  locationPayload.region  = normalizedUserInfo.region  || pendingRegion;
+      if (normalizedUserInfo.subcity || pendingSubcity) {
+        locationPayload.subcity = normalizedUserInfo.subcity || pendingSubcity;
+        locationPayload.city    = normalizedUserInfo.subcity || pendingSubcity;
+      }
+      if (normalizedUserInfo.woreda  || pendingWoreda)  locationPayload.woreda  = normalizedUserInfo.woreda  || pendingWoreda;
+      locationPayload.entity_type         = 'BROKER';
+      locationPayload.specialized_in      = 'Domestic Worker Placement';
+
+      fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(resolvedPartyId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(locationPayload),
+      }).catch(() => {}); // best-effort — never block login
     }
   };
 

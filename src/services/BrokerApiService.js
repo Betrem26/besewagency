@@ -479,11 +479,10 @@ export const checkAllServices = async () => {
 
 /**
  * Register broker in party-service — TWO STEPS:
- * 1. POST /party-profiles/simple-registration with party_type.id: 3 (BROKER, not 2=Agency)
- * 2. POST /brokers → registers broker service profile with service areas
- *
- * CRITICAL: party_type.id MUST be 3 (BROKER) so broker appears in household directory.
- * id:2 = corporate agency — do NOT use for individual licensed brokers.
+ * 1. POST /party-profiles/simple-registration with party_type.id: 3 (BROKER)
+ * 2. PUT  /party-profiles/{partyId}            with region, subcity, woreda, entity_type
+ *    (SimpleRegistrationDto ignores location fields — must be updated separately)
+ * 3. POST /brokers → registers broker service profile with service areas
  */
 export const registerBrokerProfile = async ({
   name, phone_number, email,
@@ -492,7 +491,7 @@ export const registerBrokerProfile = async ({
 }) => {
   const h = await headers();
 
-  // Step 1 — Party profile with broker type
+  // Step 1 — Create party profile
   const partyRes = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
     method: 'POST',
     headers: h,
@@ -500,14 +499,9 @@ export const registerBrokerProfile = async ({
       name:         name.trim(),
       ...(phone_number ? {phone_number: phone_number.trim()} : {}),
       ...(email        ? {email: email.trim().toLowerCase()}  : {}),
-      party_type:   {id: 3, name: 'broker'},  // id:3 = BROKER
+      party_type:   {id: 3, name: 'broker'},
       entity_type:  'BROKER',
       country:      'Ethiopia',
-      ...(region   ? {region}   : {}),
-      ...(subcity  ? {subcity}  : {}),
-      ...(woreda   ? {woreda}   : {}),
-      specialized_in: 'Domestic Worker Placement',
-      verification_status: 'VERIFIED',
       created_by:   '_self',
     }),
   });
@@ -515,17 +509,38 @@ export const registerBrokerProfile = async ({
   const partyId = partyData?.party_id || partyData?._id;
   if (!partyId) throw new Error('Could not create broker party profile');
 
-  // Step 2 — Register as broker (best-effort — party profile already created)
+  // Step 2 — Update profile with location (SimpleRegistrationDto ignores these fields)
+  // PUT /party-profiles/{partyId} accepts free-form updates
+  if (region || subcity || woreda) {
+    fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(partyId)}`, {
+      method: 'PUT',
+      headers: h,
+      body: JSON.stringify({
+        ...(region  ? {region}  : {}),
+        ...(subcity ? {subcity, city: subcity} : {}),  // city = subcity for search
+        ...(woreda  ? {woreda}  : {}),
+        entity_type:          'BROKER',
+        specialized_in:       'Domestic Worker Placement',
+        verification_status:  'VERIFIED',
+        service_areas:        [region, subcity].filter(Boolean),
+      }),
+    }).catch(() => {}); // best-effort
+  }
+
+  // Step 3 — Register in brokers collection
   fetch(`${PARTY_URL}/brokers`, {
     method: 'POST',
     headers: h,
     body: JSON.stringify({
       party_id:                    partyId,
-      company_id:                  partyId,  // fallback until company is set up
+      company_id:                  partyId,
       commission_rate:             commission_rate || 10,
       commission_first_month_only: true,
       service_areas:               [region, subcity].filter(Boolean),
       max_workers_capacity:        50,
+      region,
+      subcity,
+      city:                        subcity,
     }),
   }).catch(() => {});
 
@@ -556,23 +571,39 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
 
 /**
  * Search brokers for household directory.
- * GET /brokers/search — returns only party_type=3 (BROKER) profiles.
- * Falls back to /party-profiles/find-by-party-type/3 if /brokers/search unavailable.
+ * GET /party/brokers?type=BROKER&region=X&subcity=Y — supports location filter.
+ * Falls back to /party-profiles/find-by-party-type/3 if unavailable.
  */
 export const searchBrokers = async (location = '') => {
   const h = await headers();
 
-  // Primary: /brokers/search
+  // Primary: /party/brokers with location filter (no auth required)
   try {
     const params = new URLSearchParams();
-    if (location) params.append('location', location);
-    params.append('is_verified', 'true');
-    const query = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${PARTY_URL}/brokers/search${query}`, {headers: h});
+    params.append('type', 'BROKER');
+    if (location) {
+      // Try as subcity first (most specific), then as region
+      params.append('subcity', location);
+    }
+    const query = `?${params.toString()}`;
+    const res = await fetch(`${PARTY_URL}/party/brokers${query}`, {headers: h});
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : data?.data || data?.brokers || [];
       if (list.length > 0) return list;
+
+      // If subcity search returned nothing, try by region
+      if (location) {
+        const params2 = new URLSearchParams();
+        params2.append('type', 'BROKER');
+        params2.append('region', location);
+        const res2 = await fetch(`${PARTY_URL}/party/brokers?${params2.toString()}`, {headers: h});
+        if (res2.ok) {
+          const data2 = await res2.json().catch(() => ({}));
+          const list2 = Array.isArray(data2) ? data2 : data2?.data || data2?.brokers || [];
+          if (list2.length > 0) return list2;
+        }
+      }
     }
   } catch (_) {}
 
