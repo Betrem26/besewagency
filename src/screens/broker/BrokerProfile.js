@@ -257,6 +257,15 @@ export default function BrokerProfile({navigation}) {
               <Text style={s.heroName} numberOfLines={1}>{name}</Text>
               {email ? <Text style={s.heroEmail} numberOfLines={1}>{email}</Text> : null}
 
+              {/* Compact trust mini merged into hero */}
+              <TouchableOpacity activeOpacity={0.85} onPress={() => setShowTrustDetails(s => !s)} style={[s.trustMini, {marginTop:8}]}> 
+                <MaterialCommunityIcons name="shield-star-outline" size={16} color={trustData.levelColor}/>
+                <View style={{marginLeft:8}}>
+                  <Text style={{fontSize:14, fontFamily:'Nunito-Bold', color:trustData.levelColor}} numberOfLines={1}>{trustData.level}</Text>
+                  <Text style={{fontSize:12, fontFamily:'Kanit-Regular', color:'#6B7280'}}>{trustData.total_score}/100</Text>
+                </View>
+              </TouchableOpacity>
+
               {/* Status pill */}
               <View style={[s.statusPill,
                 isPending
@@ -284,15 +293,11 @@ export default function BrokerProfile({navigation}) {
 
         {/* ── Stats row ───────────────────────────────────────────────────── */}
         <View style={s.statsRow}>
-          <StatTile icon="briefcase-check-outline" value={String(placements)} label="Placements" accent="#6366F1"/>
-          <View style={s.statDivider}/>
           <StatTile
             icon="star-outline"
             value={rating > 0 ? Number(rating).toFixed(1) : '—'}
             label="Rating"
             accent="#F59E0B"/>
-          <View style={s.statDivider}/>
-          <StatTile icon="percent-outline" value={`${commissionRate}%`} label="Commission" accent="#10B981"/>
           <View style={s.statDivider}/>
           <StatTile icon="shield-check-outline" value={`${trustData.total_score}`} label="Trust" accent={trustData.levelColor}/>
         </View>
@@ -373,13 +378,12 @@ export default function BrokerProfile({navigation}) {
             <Text style={s.cardTitle}>Profile Details</Text>
           </View>
 
-          {[
+            {[
             {icon:'phone-outline',               label:'Phone',       val: phone || '—'},
             {icon:'map-marker-outline',          label:'City',        val: city || '—'},
             {icon:'map-outline',                 label:'Region',      val: region || '—'},
             {icon:'office-building-outline',     label:'Company',     val: companyName || '—'},
             {icon:'card-account-details-outline',label:'License No.', val: licenseNumber || '—'},
-            {icon:'percent-outline',             label:'Commission',  val: `${commissionRate}% first-month`},
           ].map((row, i, arr) => (
             <View key={i} style={[s.infoRow, i === arr.length - 1 && {borderBottomWidth: 0}]}>
               <View style={s.infoIconWrap}>

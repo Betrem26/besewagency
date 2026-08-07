@@ -12,8 +12,7 @@
  * All data comes from the accepted proposal via route.params.
  * Broker does NOT manually enter worker/household phone or address.
  */
-import React, {useContext, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useContext, useState} from 'react';import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,6 +23,7 @@ import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
+import {getBrokerWorkers} from '../../../services/BrokerApiService';
 
 const CONTRACT_TYPES = [
   {id: 1, name: 'Full-Time Live-In'},
@@ -97,6 +97,19 @@ export default function CreateContractScreen({navigation, route}) {
   const set = (k, v) => {
     setForm(p => ({...p, [k]: v}));
     setErrors(p => ({...p, [k]: ''}));
+
+  // If workerName not passed (empty proposal), resolve from local roster cache
+  React.useEffect(() => {
+    if (!workerName && workerId) {
+      getBrokerWorkers().then(workers => {
+        const w = (Array.isArray(workers) ? workers : []).find(
+          wk => (wk.party_id || wk._id || wk.id) === workerId
+        );
+        const name = w?.full_name || w?.name || '';
+        if (name) setForm(p => ({...p, worker_name: name}));
+      }).catch(() => {});
+    }
+  }, [workerId, workerName]);
   };
 
   const validate = () => {

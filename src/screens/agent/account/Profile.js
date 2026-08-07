@@ -172,7 +172,6 @@ export default function AgentProfile({navigation}) {
     {icon:'account-group-outline', label:'Manage Employees',  color:'#9C27B0', route:'manage-employees', params:{AccountInfo:{agency_name: agencyName}}},
     {icon:'briefcase-plus-outline',label:'Post a Job',         color:'#3680E1', route:'postjob'},
     {icon:'compare-horizontal',    label:'Match Workers',      color:'#FF9800', route:'match-screen'},
-    {icon:'cash-multiple',         label:'Commissions',        color:'#4CAF50', route:'commission-screen'},
     {icon:'chart-bar',             label:'Reports',            color:'#E91E63', route:'reports'},
     {icon:'cog-outline',           label:'Settings',           color:'#607D8B', route:'settings'},
   ];

@@ -81,7 +81,7 @@ export default function BrokerRequestFeed({navigation, route}) {
   ), [dataSource, isMineReq]);
 
   const proposalsSentReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED, 'proposal_sent', 'proposal_received', 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, 'proposal_sent', 'proposal_received'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const acceptedReqs = useMemo(() => dataSource.filter(r =>

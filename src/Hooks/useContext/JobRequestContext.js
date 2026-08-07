@@ -670,14 +670,17 @@ export const JobRequestProvider = ({children}) => {
         salary_range:     r.offered_salary
                             ? `${r.offered_salary} ${r.currency || 'ETB'}`
                             : r.salary_range || '—',
-        status:           r.status === 'pending'     ? REQUEST_STATUS.PENDING
-                        : r.status === 'claimed'     ? REQUEST_STATUS.ASSIGNED
-                        : r.status === 'proposal_received' ? REQUEST_STATUS.PROPOSAL_SENT
-                        : r.status === 'match_accepted' ? REQUEST_STATUS.MATCH_ACCEPTED
-                        : r.status === 'interview_scheduled' ? REQUEST_STATUS.INTERVIEW_SCHEDULED
-                        : r.status === 'active'      ? REQUEST_STATUS.ACTIVE
-                        : r.status === 'completed'   ? REQUEST_STATUS.COMPLETED
-                        : r.status || REQUEST_STATUS.PENDING,
+        status:           (() => {
+                            const s = String(r.status || '').toLowerCase().trim();
+                            if (s === 'pending') return REQUEST_STATUS.PENDING;
+                            if (s === 'claimed' || s === 'assigned_to_agency' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
+                            if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
+                            if (s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                            if (s === 'interview_scheduled') return REQUEST_STATUS.INTERVIEW_SCHEDULED;
+                            if (s === 'active') return REQUEST_STATUS.ACTIVE;
+                            if (s === 'completed') return REQUEST_STATUS.COMPLETED;
+                            return REQUEST_STATUS.PENDING;
+                          })(),
         location_summary: r.location_summary || r.subcity || r.region,
         subcity:          r.subcity,
         region:           r.region || 'Addis Ababa',
@@ -743,14 +746,16 @@ export const JobRequestProvider = ({children}) => {
           notes:            r.notes || r.special_instructions || '',
           required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
           employment_type:  r.arrangement || r.employment_type,
-          status:           r.status === 'pending'             ? REQUEST_STATUS.PENDING
-                          : r.status === 'assigned_to_agency'  ? REQUEST_STATUS.ASSIGNED
-                          : r.status === 'claimed'             ? REQUEST_STATUS.ASSIGNED
-                          : r.status === 'proposal_received'   ? REQUEST_STATUS.PROPOSAL_SENT
-                          : r.status === 'match_accepted'      ? REQUEST_STATUS.MATCH_ACCEPTED
-                          : r.status === 'active'              ? REQUEST_STATUS.ACTIVE
-                          : r.status === 'completed'           ? REQUEST_STATUS.COMPLETED
-                          : r.status || REQUEST_STATUS.PENDING,
+          status:           (() => {
+                              const s = String(r.status || '').toLowerCase().trim();
+                              if (s === 'pending') return REQUEST_STATUS.PENDING;
+                              if (s === 'assigned_to_agency' || s === 'claimed' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
+                              if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
+                              if (s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                              if (s === 'active') return REQUEST_STATUS.ACTIVE;
+                              if (s === 'completed') return REQUEST_STATUS.COMPLETED;
+                              return REQUEST_STATUS.PENDING;
+                            })(),
           agency_id:        r.agency_id || r.broker_party_id || null,
           agency_name:      r.agency_name || null,
           created_at:       r.created_at || r.createdAt || new Date().toISOString(),
