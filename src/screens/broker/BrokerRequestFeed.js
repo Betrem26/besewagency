@@ -149,7 +149,7 @@ export default function BrokerRequestFeed({navigation, route}) {
       label: req.status || 'Unknown',
       color: color.textGray,
       bg: '#F5F5F5',
-      icon: 'help-circle-outline',
+      icon: 'information-outline',
     };
     const isMine = isMineReq(req);
     return (

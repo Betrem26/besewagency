@@ -282,47 +282,19 @@ export default function BrokerProfile({navigation}) {
 
         </LinearGradient>
 
-        {/* ── Stats row with trust column on right ───────────────────────────── */}
-        <View style={s.statsWrap}>
-          <View style={s.statsRowLeft}>
-            <StatTile icon="briefcase-check-outline" value={String(placements)} label="Placements" accent="#6366F1"/>
-            <View style={s.statDivider}/>
-            <StatTile
-              icon="star-outline"
-              value={rating > 0 ? Number(rating).toFixed(1) : '—'}
-              label="Rating"
-              accent="#F59E0B"/>
-            <View style={s.statDivider}/>
-            <StatTile icon="percent-outline" value={`${commissionRate}%`} label="Commission" accent="#10B981"/>
-          </View>
-
-          <View style={s.trustColumn}>
-            <TouchableOpacity style={s.trustMini} activeOpacity={0.85} onPress={() => setShowTrustDetails(s => !s)}>
-              <MaterialCommunityIcons name="shield-check-outline" size={18} color={trustData.levelColor} />
-              <View style={{marginLeft:8}}>
-                <Text style={{fontFamily:'Nunito-Bold', fontSize:16, color:'#111827'}}>{trustData.total_score}</Text>
-                <Text style={{fontFamily:'Kanit-Regular', fontSize:11, color:'#6B7280'}}>{trustData.level}</Text>
-              </View>
-            </TouchableOpacity>
-
-            {showTrustDetails && (
-              <View style={s.trustDetailsInline}>
-                <View style={s.trustBarBgSmall}>
-                  <View style={[s.trustBarFill, {width: `${trustData.total_score}%`, backgroundColor: trustData.levelColor}]}/>
-                </View>
-                {[
-                  {label: 'ID rate', pts: trustData.breakdown.id_rate},
-                  {label: 'Health', pts: trustData.breakdown.health_rate},
-                  {label: 'Placements', pts: trustData.breakdown.placement_rate},
-                ].map((it, i) => (
-                  <View key={i} style={{flexDirection:'row', justifyContent:'space-between', marginTop:6}}>
-                    <Text style={{fontSize:12, color:'#6B7280'}}>{it.label}</Text>
-                    <Text style={{fontSize:12, color:'#111827', fontFamily:'Nunito-Bold'}}>{it.pts || 0}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
+        {/* ── Stats row ───────────────────────────────────────────────────── */}
+        <View style={s.statsRow}>
+          <StatTile icon="briefcase-check-outline" value={String(placements)} label="Placements" accent="#6366F1"/>
+          <View style={s.statDivider}/>
+          <StatTile
+            icon="star-outline"
+            value={rating > 0 ? Number(rating).toFixed(1) : '—'}
+            label="Rating"
+            accent="#F59E0B"/>
+          <View style={s.statDivider}/>
+          <StatTile icon="percent-outline" value={`${commissionRate}%`} label="Commission" accent="#10B981"/>
+          <View style={s.statDivider}/>
+          <StatTile icon="shield-check-outline" value={`${trustData.total_score}`} label="Trust" accent={trustData.levelColor}/>
         </View>
 
         {/* ── Trust Score Card (collapsible) ────────────────────────────────── */}
@@ -464,7 +436,7 @@ export default function BrokerProfile({navigation}) {
             onPress={() => {}}/>
 
           <MenuRow
-            icon="help-circle-outline"
+            icon="information-outline"
             iconBg="#FFFBEB"
             iconColor="#F59E0B"
             label="Help & Support"

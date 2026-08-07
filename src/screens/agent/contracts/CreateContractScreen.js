@@ -128,37 +128,39 @@ export default function CreateContractScreen({navigation, route}) {
         setIsLoading(false);
         return;
       }
+      const contractType = typeof form.contract_type === 'object'
+        ? form.contract_type.name
+        : form.contract_type;
+      const grossSalary = Number(form.gross_salary);
+      const commission  = Math.round(grossSalary * 0.05); // 5% platform fee
+
       const contract = {
-        worker_id:       workerId,
-        worker_name:     form.worker_name,
-        household_id:    householdId,
-        household_name:  form.household_name,
-        request_id:      requestId,
-        contract_type:   typeof form.contract_type === 'object'
-          ? form.contract_type.name
-          : form.contract_type,
-        gross_salary:    Number(form.gross_salary),
-        salary_currency: 'ETB',
-        start_date:      form.start_date,
-        end_date:        form.end_date,
-        work_hours:      typeof form.work_hours === 'object'
-          ? form.work_hours.name
-          : form.work_hours,
-        rest_day:        typeof form.rest_day === 'object'
-          ? form.rest_day.name
-          : form.rest_day,
-        payment_cycle:   typeof form.payment_cycle === 'object'
-          ? form.payment_cycle.name
-          : form.payment_cycle,
-        notice_period:   form.notice_period,
-        live_in:         form.live_in,
-        annual_leave:    Number(form.annual_leave),
-        sick_leave:      Number(form.sick_leave),
-        maternity_leave: Number(form.maternity_leave),
-        public_holidays: true,
-        status:          asDraft ? CONTRACT_STATUS.DRAFT : CONTRACT_STATUS.PENDING,
-        created_at:      new Date().toISOString(),
-        signatures:      {},
+        // ── Required fields (CreateHouseholdContractDto) ──
+        worker_id:              workerId,
+        worker_name:            form.worker_name,
+        request_id:             requestId,
+        contract_type_name:     contractType,
+        gross_salary:           grossSalary,
+        start_date:             form.start_date,
+        broker_commission_etb:  commission,
+        // ── Optional fields ──
+        household_id:           householdId,
+        household_name:         form.household_name,
+        salary_currency:        'ETB',
+        arrangement:            contractType,
+        end_date:               form.end_date,
+        working_hours:          typeof form.work_hours === 'object' ? form.work_hours.name : form.work_hours,
+        rest_day:               typeof form.rest_day === 'object' ? form.rest_day.name : form.rest_day,
+        payment_cycle:          typeof form.payment_cycle === 'object' ? form.payment_cycle.name : form.payment_cycle,
+        notice_period:          form.notice_period,
+        live_in:                form.live_in,
+        annual_leave:           Number(form.annual_leave),
+        sick_leave:             Number(form.sick_leave),
+        maternity_leave:        Number(form.maternity_leave),
+        public_holidays:        true,
+        status:                 asDraft ? CONTRACT_STATUS.DRAFT : CONTRACT_STATUS.PENDING,
+        created_at:             new Date().toISOString(),
+        signatures:             {},
       };
       const savedId = await saveContract(contract);
       setModal({
