@@ -338,9 +338,21 @@ export default function BrokerRequestFeed({navigation, route}) {
                 {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
                   <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={() => {
                     const firstProp = (Array.isArray(req.proposals) && req.proposals[0]) ? req.proposals[0] : (req.proposal || {});
+                    // worker_id = candidate_party_id = reference_code = worker_party_id (all same value — worker's party_id)
+                    const workerId = firstProp.worker_id ||
+                                     firstProp.worker_party_id ||
+                                     firstProp.candidate_party_id ||
+                                     firstProp.reference_code ||
+                                     req.worker_party_id ||
+                                     req.candidate_party_id || '';
+                    const workerName = firstProp.worker_name ||
+                                       firstProp.name ||
+                                       firstProp.full_name ||
+                                       req.worker_name ||
+                                       req.candidate_name || '';
                     navigation.navigate('create-contract', {
-                      workerId: firstProp.worker_id || firstProp.candidate_party_id || firstProp.reference_code || req.worker_party_id || req.candidate_party_id || '',
-                      workerName: firstProp.worker_name || firstProp.name || firstProp.full_name || req.worker_name || req.candidate_name || '',
+                      workerId,
+                      workerName,
                       householdId: req.household_id || '',
                       householdName: req.household_name || 'Household Head',
                       jobType: req.job_type || 'Full-Time Live-In',

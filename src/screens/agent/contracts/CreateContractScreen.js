@@ -122,6 +122,12 @@ export default function CreateContractScreen({navigation, route}) {
   const handleCreate = async (asDraft = false) => {
     setIsLoading(true);
     try {
+      // Validate worker_id — required by party-service contracts endpoint
+      if (!workerId && !form.worker_name?.trim()) {
+        setModal({visible:true, fail:true, title:'Missing Worker', message:'Worker ID is missing. Go back and create the contract from an accepted proposal.'});
+        setIsLoading(false);
+        return;
+      }
       const contract = {
         worker_id:       workerId,
         worker_name:     form.worker_name,

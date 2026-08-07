@@ -208,9 +208,11 @@ export const JobRequestProvider = ({children}) => {
       broker_name:           ownerAgencyName,
       agency_name:           ownerAgencyName,
       reference_code:        proposal.reference_code,
+      worker_id:             proposal.worker_id || proposal.candidate_party_id || proposal.worker_party_id || proposal.reference_code,
+      worker_party_id:       proposal.worker_party_id || proposal.candidate_party_id || proposal.reference_code,
       job_type:               proposal.job_type,
       // worker display fields — shown to broker on proposals tab
-      worker_name:            proposal.worker_name,
+      worker_name:            proposal.worker_name || 'Worker',
       worker_age:             proposal.worker_age,
       worker_location:        proposal.worker_location,
       experience_summary:     proposal.experience_summary,

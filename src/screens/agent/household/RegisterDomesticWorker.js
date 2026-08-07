@@ -467,9 +467,16 @@ export default function RegisterDomesticWorker({navigation}) {
 
 
   const addCustomService = useCallback(() => {
-    const custom = customService.trim();
+    const custom = customService.trim().toLowerCase();
     if (!custom) {
       Alert.alert('Enter a custom service', 'Type a service name and tap Add.');
+      return;
+    }
+    if (!SERVICES.includes(custom)) {
+      Alert.alert(
+        'Invalid service',
+        `Allowed services are: ${SERVICES.join(', ')}.`
+      );
       return;
     }
     if (services.includes(custom)) {
@@ -543,6 +550,14 @@ export default function RegisterDomesticWorker({navigation}) {
     if (step === 1) {
       if (services.length === 0) {
         Alert.alert('Required', 'Select at least one service'); return false;
+      }
+      const invalidServices = services.filter(sv => !SERVICES.includes(sv));
+      if (invalidServices.length > 0) {
+        Alert.alert(
+          'Invalid service selected',
+          `The following services are not allowed: ${invalidServices.join(', ')}. Allowed values are: ${SERVICES.join(', ')}.`
+        );
+        return false;
       }
       // Part-time removed — brokers only register full-time/live-in/live-out workers
     }

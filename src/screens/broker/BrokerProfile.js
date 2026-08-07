@@ -13,6 +13,80 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {getBrokerWorkers} from '../../services/BrokerApiService';
+import {ContractContext} from '../../Hooks/useContext/ContractContext';
+
+// ── Broker Trust Score Calculator ─────────────────────────────────────────────
+// Score = quality ratios (0-100), not raw counts
+// Each factor is a percentage-based rate so large rosters don't inflate score
+const calcBrokerTrustScore = (workers, contracts, userInfo, partyProfile) => {
+  const scores = {};
+
+  // 1. Phone verified (10pts)
+  const isVerified = userInfo?.status === 'active' || partyProfile?.status === 'Active';
+  scores.phone_verified = isVerified ? 10 : 0;
+
+  // 2. Profile complete (10pts) — name + region + license
+  const hasName    = !!(userInfo?.profile_name || partyProfile?.name);
+  const hasRegion  = !!(userInfo?.region || partyProfile?.region);
+  const hasLicense = !!(userInfo?.license_number || userInfo?.liscence_number || partyProfile?.license_number);
+  scores.profile_complete = (hasName ? 4 : 0) + (hasRegion ? 3 : 0) + (hasLicense ? 3 : 0);
+
+  // 3. ID verification rate (20pts) — verified workers / total workers
+  const total = workers.length;
+  if (total > 0) {
+    const idVerified = workers.filter(w => w.id_verified).length;
+    scores.id_rate = Math.round((idVerified / total) * 20);
+  } else {
+    scores.id_rate = 0;
+  }
+
+  // 4. Health cert rate (20pts) — health verified workers / total workers
+  if (total > 0) {
+    const healthVerified = workers.filter(w => w.health_verified).length;
+    scores.health_rate = Math.round((healthVerified / total) * 20);
+  } else {
+    scores.health_rate = 0;
+  }
+
+  // 5. Placement success rate (25pts) — active+completed / total workers registered
+  const contractList = Object.values(contracts || {});
+  const activePlacements = contractList.filter(c =>
+    c.status === 'active' || c.status === 'completed'
+  ).length;
+  if (total > 0) {
+    const rate = Math.min(1, activePlacements / total);
+    scores.placement_rate = Math.round(rate * 25);
+  } else {
+    scores.placement_rate = activePlacements > 0 ? 10 : 0; // reward placements even without workers in cache
+  }
+
+  // 6. Average household rating (15pts)
+  const ratedContracts = contractList.filter(c => c.household_rating > 0);
+  if (ratedContracts.length > 0) {
+    const avgRating = ratedContracts.reduce((sum, c) => sum + c.household_rating, 0) / ratedContracts.length;
+    scores.rating = Math.round((avgRating / 5) * 15);
+  } else {
+    scores.rating = 0;
+  }
+
+  const total_score = Math.min(100,
+    scores.phone_verified +
+    scores.profile_complete +
+    scores.id_rate +
+    scores.health_rate +
+    scores.placement_rate +
+    scores.rating
+  );
+
+  let level = 'New Broker';
+  let levelColor = '#9CA3AF';
+  if (total_score >= 80) { level = 'Top Broker';    levelColor = '#F59E0B'; }
+  else if (total_score >= 60) { level = 'Trusted';  levelColor = '#10B981'; }
+  else if (total_score >= 40) { level = 'Growing';  levelColor = '#3B82F6'; }
+
+  return {total_score, level, levelColor, breakdown: scores};
+};
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
 
 const {width} = Dimensions.get('window');
@@ -63,25 +137,41 @@ function InfoChip({icon, text}) {
 export default function BrokerProfile({navigation}) {
   const {userInfo, logout, getAccountStatus} = useContext(AuthContext);
   const {partyProfile, companyProfile, getMyPartyProfile, getMyCompany, loadCachedPartyProfile} = useContext(PartyContext);
+  const {contracts, loadContracts} = useContext(ContractContext);
 
   const [isLoading,    setIsLoading]    = useState(false);
   const [refreshing,   setRefreshing]   = useState(false);
   const [accountStatus, setAccountStatus] = useState(null);
   const [imgFailed,    setImgFailed]    = useState(false);
+  const [workers,      setWorkers]      = useState([]);
+  const [trustData,    setTrustData]    = useState({total_score: 0, level: 'New Broker', levelColor: '#9CA3AF', breakdown: {}});
+  const [showTrustDetails, setShowTrustDetails] = useState(false);
 
   const load = useCallback(async () => {
     setIsLoading(true);
-    await Promise.allSettled([
+    const [,,, workerResult] = await Promise.allSettled([
       getMyPartyProfile(),
       getMyCompany(),
       getAccountStatus()
         .then(r => { if (r?.success) setAccountStatus(r.data); })
         .catch(() => {}),
+      getBrokerWorkers(),
+      loadContracts().catch(() => {}),
     ]);
+    if (workerResult?.status === 'fulfilled') {
+      const wList = Array.isArray(workerResult.value) ? workerResult.value : [];
+      setWorkers(wList);
+    }
     setIsLoading(false);
-  }, [getMyPartyProfile, getMyCompany, getAccountStatus]);
+  }, [getMyPartyProfile, getMyCompany, getAccountStatus, loadContracts]);
 
   useEffect(() => { loadCachedPartyProfile?.(); load(); }, []);
+
+  // Recalculate trust score whenever workers, contracts or profile changes
+  useEffect(() => {
+    const data = calcBrokerTrustScore(workers, contracts, userInfo, partyProfile);
+    setTrustData(data);
+  }, [workers, contracts, userInfo, partyProfile]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -192,17 +282,92 @@ export default function BrokerProfile({navigation}) {
 
         </LinearGradient>
 
-        {/* ── Stats row ────────────────────────────────────────────────────── */}
-        <View style={s.statsRow}>
-          <StatTile icon="briefcase-check-outline" value={String(placements)} label="Placements" accent="#6366F1"/>
-          <View style={s.statDivider}/>
-          <StatTile
-            icon="star-outline"
-            value={rating > 0 ? Number(rating).toFixed(1) : '—'}
-            label="Rating"
-            accent="#F59E0B"/>
-          <View style={s.statDivider}/>
-          <StatTile icon="percent-outline" value={`${commissionRate}%`} label="Commission" accent="#10B981"/>
+        {/* ── Stats row with trust column on right ───────────────────────────── */}
+        <View style={s.statsWrap}>
+          <View style={s.statsRowLeft}>
+            <StatTile icon="briefcase-check-outline" value={String(placements)} label="Placements" accent="#6366F1"/>
+            <View style={s.statDivider}/>
+            <StatTile
+              icon="star-outline"
+              value={rating > 0 ? Number(rating).toFixed(1) : '—'}
+              label="Rating"
+              accent="#F59E0B"/>
+            <View style={s.statDivider}/>
+            <StatTile icon="percent-outline" value={`${commissionRate}%`} label="Commission" accent="#10B981"/>
+          </View>
+
+          <View style={s.trustColumn}>
+            <TouchableOpacity style={s.trustMini} activeOpacity={0.85} onPress={() => setShowTrustDetails(s => !s)}>
+              <MaterialCommunityIcons name="shield-check-outline" size={18} color={trustData.levelColor} />
+              <View style={{marginLeft:8}}>
+                <Text style={{fontFamily:'Nunito-Bold', fontSize:16, color:'#111827'}}>{trustData.total_score}</Text>
+                <Text style={{fontFamily:'Kanit-Regular', fontSize:11, color:'#6B7280'}}>{trustData.level}</Text>
+              </View>
+            </TouchableOpacity>
+
+            {showTrustDetails && (
+              <View style={s.trustDetailsInline}>
+                <View style={s.trustBarBgSmall}>
+                  <View style={[s.trustBarFill, {width: `${trustData.total_score}%`, backgroundColor: trustData.levelColor}]}/>
+                </View>
+                {[
+                  {label: 'ID rate', pts: trustData.breakdown.id_rate},
+                  {label: 'Health', pts: trustData.breakdown.health_rate},
+                  {label: 'Placements', pts: trustData.breakdown.placement_rate},
+                ].map((it, i) => (
+                  <View key={i} style={{flexDirection:'row', justifyContent:'space-between', marginTop:6}}>
+                    <Text style={{fontSize:12, color:'#6B7280'}}>{it.label}</Text>
+                    <Text style={{fontSize:12, color:'#111827', fontFamily:'Nunito-Bold'}}>{it.pts || 0}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* ── Trust Score Card (collapsible) ────────────────────────────────── */}
+        <View style={s.trustCard}>
+          <TouchableOpacity activeOpacity={0.85} onPress={() => setShowTrustDetails(s => !s)} style={s.trustHeader}>
+            <MaterialCommunityIcons name="shield-star-outline" size={20} color={trustData.levelColor}/>
+            <Text style={[s.trustTitle, {color: trustData.levelColor}]}>{trustData.level}</Text>
+            <View style={{flex:1}}/>
+            <Text style={s.trustScore}>{trustData.total_score}<Text style={s.trustScoreMax}>/100</Text></Text>
+            <MaterialCommunityIcons name={showTrustDetails ? 'chevron-up' : 'chevron-down'} size={18} color={trustData.levelColor} style={{marginLeft:8}}/>
+          </TouchableOpacity>
+
+          {showTrustDetails && (
+            <>
+              {/* Progress bar */}
+              <View style={s.trustBarBg}>
+                <View style={[s.trustBarFill, {width: `${trustData.total_score}%`, backgroundColor: trustData.levelColor}]}/>
+              </View>
+              {/* Breakdown */}
+              <View style={s.trustBreakdown}>
+                {[
+                  {label: 'Phone verified',     pts: trustData.breakdown.phone_verified,   max: 10},
+                  {label: 'Profile complete',   pts: trustData.breakdown.profile_complete, max: 10},
+                  {label: 'ID verification rate',    pts: trustData.breakdown.id_rate,     max: 20},
+                  {label: 'Health cert rate',   pts: trustData.breakdown.health_rate,      max: 20},
+                  {label: 'Placement rate',     pts: trustData.breakdown.placement_rate,   max: 25},
+                  {label: 'Household rating',   pts: trustData.breakdown.rating,           max: 15},
+                ].map((item, i) => (
+                  <View key={i} style={s.trustRow}>
+                    <Text style={s.trustRowLabel}>{item.label}</Text>
+                    <View style={s.trustRowBarBg}>
+                      <View style={[s.trustRowBarFill, {
+                        width: item.max > 0 ? `${Math.round(((item.pts||0)/item.max)*100)}%` : '0%',
+                        backgroundColor: (item.pts||0) >= item.max ? '#10B981' : trustData.levelColor,
+                      }]}/>
+                    </View>
+                    <Text style={s.trustRowPts}>{item.pts||0}/{item.max}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={s.trustHint}>
+                Improve your score by verifying more workers, completing placements and getting household ratings.
+              </Text>
+            </>
+          )}
         </View>
 
         {/* ── Verify Phone banner ───────────────────────────────────────────── */}
@@ -451,6 +616,39 @@ const s = StyleSheet.create({
   statVal: {fontSize: scale(17), fontFamily: 'Nunito-Bold', color: '#111827', marginBottom: 2},
   statLbl: {fontSize: scale(10), fontFamily: 'Kanit-Regular', color: '#6B7280'},
   statDivider: {width: 1, backgroundColor: '#F3F4F6', marginVertical: 12},
+  statsWrap: {flexDirection: 'row', marginHorizontal: 16, marginTop: -1, alignItems: 'flex-start'},
+  statsRowLeft: {
+    flexDirection: 'row',
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    elevation: 6,
+    shadowColor: '#000', shadowOpacity: 0.08,
+    shadowOffset: {width: 0, height: 3}, shadowRadius: 8,
+    overflow: 'hidden',
+    alignItems: 'center',
+  },
+  trustColumn: {width: 120, marginLeft: 12, alignItems: 'flex-end'},
+  trustMini: {backgroundColor:'#fff', borderRadius:12, padding:10, alignItems:'center', flexDirection:'row', elevation:2, shadowColor:'#000', shadowOpacity:0.06, shadowOffset:{width:0,height:2}, shadowRadius:6},
+  trustDetailsInline: {backgroundColor:'#fff', borderRadius:12, padding:10, marginTop:8, width:120, elevation:2, shadowColor:'#000', shadowOpacity:0.06, shadowOffset:{width:0,height:2}, shadowRadius:6},
+  trustBarBgSmall: {height:6, backgroundColor:'#F3F4F6', borderRadius:4, marginTop:6, overflow:'hidden'},
+
+  // ── Trust Score Card ──────────────────────────────────────────────────────
+  trustCard:   {backgroundColor:'#fff', borderRadius:16, marginHorizontal:16, marginTop:16, padding:16, elevation:3,
+    shadowColor:'#000', shadowOpacity:0.08, shadowRadius:8, shadowOffset:{width:0,height:2}},
+  trustHeader: {flexDirection:'row', alignItems:'center', gap:8, marginBottom:10},
+  trustTitle:  {fontSize:scale(15), fontFamily:'Nunito-Bold'},
+  trustScore:  {fontSize:scale(26), fontFamily:'Nunito-Bold', color:'#111827'},
+  trustScoreMax:{fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#9CA3AF'},
+  trustBarBg:  {height:8, backgroundColor:'#F3F4F6', borderRadius:4, marginBottom:14, overflow:'hidden'},
+  trustBarFill:{height:8, borderRadius:4},
+  trustBreakdown:{gap:8},
+  trustRow:    {flexDirection:'row', alignItems:'center', gap:8},
+  trustRowLabel:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280', width:130},
+  trustRowBarBg:{flex:1, height:6, backgroundColor:'#F3F4F6', borderRadius:3, overflow:'hidden'},
+  trustRowBarFill:{height:6, borderRadius:3},
+  trustRowPts: {fontSize:scale(11), fontFamily:'Nunito-Bold', color:'#374151', width:36, textAlign:'right'},
+  trustHint:   {fontSize:scale(10), fontFamily:'Kanit-Regular', color:'#9CA3AF', marginTop:12, lineHeight:15},
 
   // ── Verify banner ─────────────────────────────────────────────────────────
   verifyWrap: {
