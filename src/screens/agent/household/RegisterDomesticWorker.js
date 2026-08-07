@@ -36,7 +36,6 @@ const WOREDA_LIST   = ['Woreda 01','Woreda 02','Woreda 03','Woreda 04','Woreda 0
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
 const LANGUAGE_OPTIONS = ['Amharic','English','Oromo','Tigrinya','Somali','Afar','Arabic','French'];
-const LOCATIONS     = ['Bole','Kirkos','Arada','Yeka','Kolfe Keranio','Akaky Kaliti','Nifas Silk-Lafto','Lideta','Gullele','Addis Ketema'];
 const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
 
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -528,8 +527,8 @@ export default function RegisterDomesticWorker({navigation}) {
       if (phone.replace(/\D/g, '').length < 11) {
         Alert.alert('Required', 'Enter valid phone (+251...)'); return false;
       }
-      if (!location) {
-        Alert.alert('Required', 'Select preferred work location'); return false;
+      if (!location.trim()) {
+        Alert.alert('Required', 'Enter preferred work location'); return false;
       }
     }
     if (step === 1) {
@@ -827,9 +826,8 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
                 <Field label="Phone Number *" value={phone} onChange={setPhone}
                   placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
-                <SimpleDropdown label="Preferred Work Location *" options={LOCATIONS}
-                  value={location} onSelect={setLocation} placeholder="Select subcity / area" />
-                <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
+                <Field label="Preferred Work Location *" value={location} onChange={setLocation}
+                  placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />                <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
                   value={gender} onSelect={setGender} placeholder="Select gender" />
                 <Field label="Age" value={age} onChange={setAge}
                   placeholder="e.g. 28" keyboardType="number-pad" />
