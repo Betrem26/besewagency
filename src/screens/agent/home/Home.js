@@ -10,6 +10,7 @@ import {AuthContext}       from '../../../Hooks/useContext/AuthContext';
 import Dashboard  from './homeComponents/DashBoard';
 import Employees  from './homeComponents/Employees';
 import Companies  from './homeComponents/Companies';
+import FloatingLanguageButton from '../../../components/FloatingLanguageButton';
 
 function Home({navigation}) {
   const {translate}  = useContext(PreferenceContext);
@@ -45,6 +46,7 @@ function Home({navigation}) {
     <View style={[{flex: 1, backgroundColor: color.white}]}>
       <TopNavigationBar />
       <View style={[{backgroundColor: color.white, flex: 1}]}>
+
         <TopFilterMenu
           items={['overview', 'companies', 'employees']}
           onSelect={val => setFilter(val)}
@@ -62,6 +64,7 @@ function Home({navigation}) {
         </View>
         {/* </ScrollView> */}
       </View>
+      <FloatingLanguageButton />
     </View>
   );
 }

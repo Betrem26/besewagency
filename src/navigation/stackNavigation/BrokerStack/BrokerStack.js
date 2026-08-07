@@ -18,6 +18,8 @@ import AddCandidates        from '../../../screens/agent/candidates/addCandidate
 import Candidates            from '../../../screens/agent/candidates/Candidates';
 import Commisions            from '../../../screens/agent/commisions/Commisions';
 import BrokerEditProfileScreen from '../../../screens/broker/BrokerEditProfileScreen';
+import EscrowStatusScreen   from '../../../screens/broker/EscrowStatusScreen';
+import ReportsAnalyticsScreen from '../../../screens/broker/ReportsAnalyticsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -45,7 +47,9 @@ export default function BrokerStack() {
       <Stack.Screen name="references"          component={ReferenceSystem}/>
       <Stack.Screen name="dispute"             component={DisputeScreen}/>
       <Stack.Screen name="salary-tracker"      component={SalaryTrackerScreen}/>
-      {/* Household rating is a household task ΓÇö not exposed to brokers */}
+      <Stack.Screen name="escrow-status"       component={EscrowStatusScreen}/>
+      <Stack.Screen name="reports-analytics"   component={ReportsAnalyticsScreen}/>
+      {/* Household rating is a household task — not exposed to brokers */}
     </Stack.Navigator>
   );
 }

@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
-  Linking,
   Alert,
 } from 'react-native';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
@@ -25,7 +24,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {COMMISSION_URL} from '../../../config/api';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
-import {initiateCommissionPayment} from '../../../services/BrokerApiService';
+import {initiateCommissionPayment, getEscrowStats} from '../../../services/BrokerApiService';
 
 const SORT_OPTIONS = [
   {id: 1, name: 'sort_by_date'},
@@ -38,6 +37,7 @@ export default function Commisions({navigation}) {
 
   const [commissions, setCommissions]       = useState([]);
   const [stats, setStats]                   = useState(null);
+  const [escrowStats, setEscrowStats]       = useState(null);
   const [isLoading, setIsLoading]           = useState(true);
   const [refreshing, setRefreshing]         = useState(false);
   const [commissionFilter, setCommissionFilter] = useState(SORT_OPTIONS[0]);
@@ -120,16 +120,53 @@ export default function Commisions({navigation}) {
       Alert.alert('No Pending Amount', 'You have no pending commissions to collect.');
       return;
     }
-
-    // Show payout info — platform transfers to broker's registered phone/bank
+    const brokerPartyId = userInfo?.party_id || userInfo?.partyId || userInfo?._id || '';
     Alert.alert(
       `Collect ${pendingAmount.toLocaleString()} ETB`,
-      `Your commission of ${pendingAmount.toLocaleString()} ETB is pending.\n\nHow you receive it:\n• Household pays the platform (Besew)\n• Platform transfers your 10% commission to your registered TeleBirr or bank account\n• You will receive an SMS notification when transferred\n\nMake sure your TeleBirr number or bank account is registered in your broker profile.`,
+      `Your commission of ${pendingAmount.toLocaleString()} ETB is pending payment.\n\nSelect how you'd like to receive it:`,
       [
-        {text: 'OK'},
+        {text: 'Cancel', style: 'cancel'},
         {
-          text: 'Contact Support',
-          onPress: () => Linking.openURL('https://besewonline.com/support').catch(() => {}),
+          text: 'Via TeleBirr',
+          onPress: async () => {
+            setRequesting(true);
+            try {
+              const phone = userInfo?.phone_number || userInfo?.mobile || '';
+              await initiateCommissionPayment({
+                amount: pendingAmount,
+                currency: 'ETB',
+                brokerPartyId,
+                payoutPhone: phone,
+              });
+              Alert.alert(
+                'Payout Requested ✓',
+                `Your payout of ${pendingAmount.toLocaleString()} ETB has been submitted.\n\nYou will receive an SMS confirmation when transferred to your TeleBirr (${phone || 'registered number'}).`,
+              );
+              await fetchData();
+            } catch (e) {
+              Alert.alert('Error', e?.message || 'Payout request failed. Please try again or contact support.');
+            } finally {
+              setRequesting(false);
+            }
+          },
+        },
+        {
+          text: 'Via Bank Transfer',
+          onPress: () => {
+            navigation.navigate('payment-page', {
+              amount: pendingAmount,
+              description: `Commission payout — ${pendingAmount.toLocaleString()} ETB`,
+              type: 'commission_payout',
+              onSuccess: async ({reference}) => {
+                await initiateCommissionPayment({
+                  amount: pendingAmount,
+                  currency: 'ETB',
+                  brokerPartyId,
+                }).catch(() => {});
+                Alert.alert('Payout Initiated ✓', `Reference: ${reference}`);
+              },
+            });
+          },
         },
       ],
     );
@@ -173,15 +210,29 @@ export default function Commisions({navigation}) {
         {/* Request Payment button — visible when there's pending commission */}
         {pendingAmount > 0 && (
           <TouchableOpacity
-            style={styles.paymentBtn}
-            onPress={handleRequestPayment}>
-            <MaterialCommunityIcons name="cash-check" size={18} color="#fff"/>
+            style={[styles.paymentBtn, requesting && {opacity: 0.6}]}
+            onPress={handleRequestPayment}
+            disabled={requesting}>
+            {requesting ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <MaterialCommunityIcons name="cash-check" size={18} color="#fff"/>
+            )}
             <Text style={styles.paymentBtnText}>
-              {pendingAmount.toLocaleString()} ETB pending — How to collect?
+              {pendingAmount.toLocaleString()} ETB pending — Collect now
             </Text>
-            <MaterialCommunityIcons name="information-outline" size={16} color="#fff"/>
+            <MaterialCommunityIcons name="chevron-right" size={16} color="#fff"/>
           </TouchableOpacity>
         )}
+
+        {/* Escrow status shortcut */}
+        <TouchableOpacity
+          style={styles.escrowBtn}
+          onPress={() => navigation.navigate('escrow-status')}>
+          <MaterialCommunityIcons name="lock-outline" size={16} color={color.primary} />
+          <Text style={styles.escrowBtnText}>View Escrow Status</Text>
+          <MaterialCommunityIcons name="chevron-right" size={14} color={color.primary} />
+        </TouchableOpacity>
 
         {/* Sort control */}
         <View style={styles.sortRow}>
@@ -202,15 +253,120 @@ export default function Commisions({navigation}) {
         {isLoading ? (
           <ActivityIndicator color={color.primary} style={{marginTop: 40}} />
         ) : commissions.length === 0 ? (
-          <View style={styles.empty}>
-            <MaterialCommunityIcons name="cash-remove" size={56} color={color.outline} />
-            <Text style={[textStyles.text_Bold, {fontSize: scale(15), marginTop: 12}]}>
-              No commissions yet
-            </Text>
-            <Text style={[textStyles.text_regular_gray, {fontSize: scale(12), textAlign: 'center', marginTop: 4}]}>
-              Commissions appear here after you complete placements
-            </Text>
-          </View>
+          <ScrollView
+            contentContainerStyle={styles.onboardingScroll}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[color.primary]} />
+            }>
+
+            {/* Rate highlight card */}
+            <View style={styles.rateCard}>
+              <View style={styles.rateIconWrap}>
+                <MaterialCommunityIcons name="percent" size={28} color="#fff" />
+              </View>
+              <View style={{flex: 1}}>
+                <Text style={styles.rateTitle}>You earn 10% per placement</Text>
+                <Text style={styles.rateSub}>
+                  For every successful domestic worker placement, you receive 10% of the worker's first-month gross salary — paid securely via escrow.
+                </Text>
+              </View>
+            </View>
+
+            {/* Fee breakdown example */}
+            <View style={styles.exampleCard}>
+              <Text style={styles.exampleTitle}>Example: 5,000 ETB salary worker</Text>
+              {[
+                {label: 'Worker gross salary',    val: '5,000 ETB', color: '#111827'},
+                {label: 'Your commission (10%)',  val: '+ 500 ETB',  color: '#0E9F6E', bold: true},
+                {label: 'Platform fee (5%)',       val: '250 ETB',   color: '#6B7280'},
+                {label: 'Household pays total',   val: '5,750 ETB', color: color.primary, bold: true},
+              ].map((row, i) => (
+                <View key={i} style={[styles.exRow, i === 3 && styles.exRowTotal]}>
+                  <Text style={[styles.exLabel, row.bold && {fontFamily: 'Nunito-Bold'}]}>{row.label}</Text>
+                  <Text style={[styles.exVal, {color: row.color}, row.bold && {fontFamily: 'Nunito-Bold'}]}>{row.val}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* How it works steps */}
+            <Text style={styles.sectionTitle}>How it works</Text>
+            {[
+              {
+                step: '1',
+                icon: 'home-search-outline',
+                color: '#3B82F6',
+                bg: '#EFF6FF',
+                title: 'Household posts a request',
+                desc: 'A household lists what kind of domestic worker they need — cook, cleaner, nanny, etc.',
+              },
+              {
+                step: '2',
+                icon: 'account-group-outline',
+                color: '#8B5CF6',
+                bg: '#F5F3FF',
+                title: 'You propose your best worker',
+                desc: 'Match and send a proposal from your roster. The household reviews and selects.',
+              },
+              {
+                step: '3',
+                icon: 'lock-outline',
+                color: '#D97706',
+                bg: '#FFF7E6',
+                title: 'Household pays into escrow',
+                desc: 'Once they accept, the household\'s payment is held securely in escrow. Funds are protected for both parties.',
+              },
+              {
+                step: '4',
+                icon: 'check-circle-outline',
+                color: '#0E9F6E',
+                bg: '#E6F7F0',
+                title: 'Placement confirmed → you get paid',
+                desc: 'After the worker starts, escrow is released. Your 10% commission is transferred to your TeleBirr or bank account.',
+              },
+            ].map((item, i) => (
+              <View key={i} style={styles.stepCard}>
+                <View style={[styles.stepIconWrap, {backgroundColor: item.bg}]}>
+                  <MaterialCommunityIcons name={item.icon} size={22} color={item.color} />
+                </View>
+                <View style={styles.stepDivider} />
+                <View style={{flex: 1}}>
+                  <Text style={styles.stepTitle}>{item.title}</Text>
+                  <Text style={styles.stepDesc}>{item.desc}</Text>
+                </View>
+                <View style={[styles.stepBadge, {backgroundColor: item.bg}]}>
+                  <Text style={[styles.stepBadgeText, {color: item.color}]}>{item.step}</Text>
+                </View>
+              </View>
+            ))}
+
+            {/* Payout methods */}
+            <Text style={styles.sectionTitle}>Payout methods</Text>
+            <View style={styles.payoutRow}>
+              {[
+                {icon: 'cellphone', label: 'TeleBirr',     color: '#EF4444', bg: '#FEF2F2'},
+                {icon: 'bank',      label: 'Bank Transfer', color: '#3B82F6', bg: '#EFF6FF'},
+                {icon: 'cash',      label: 'CBE Birr',     color: '#0E9F6E', bg: '#E6F7F0'},
+              ].map((m, i) => (
+                <View key={i} style={[styles.payoutChip, {backgroundColor: m.bg}]}>
+                  <MaterialCommunityIcons name={m.icon} size={18} color={m.color} />
+                  <Text style={[styles.payoutChipText, {color: m.color}]}>{m.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* CTA */}
+            <TouchableOpacity
+              style={styles.ctaBtn}
+              onPress={() => navigation.navigate('broker-requests')}
+              activeOpacity={0.85}>
+              <MaterialCommunityIcons name="magnify" size={20} color="#fff" />
+              <Text style={styles.ctaBtnText}>Browse Household Requests</Text>
+              <MaterialCommunityIcons name="chevron-right" size={18} color="#fff" />
+            </TouchableOpacity>
+
+            <View style={{height: 40}} />
+          </ScrollView>
         ) : (
           <ScrollView
             style={{backgroundColor: color.white}}
@@ -309,6 +465,27 @@ const styles = {
     fontFamily: 'Nunito-Bold',
     fontSize: scale(14),
     color: '#fff',
+    flex: 1,
+    textAlign: 'center',
+  },
+  escrowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: color.light_primary,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: color.primary,
+  },
+  escrowBtnText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: color.primary,
+    flex: 1,
   },
   empty: {
     flex: 1,
@@ -328,5 +505,165 @@ const styles = {
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',
+  },
+
+  // ── Onboarding / how-it-works ──────────────────────────────────────────────
+  onboardingScroll: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    backgroundColor: '#F4F6FB',
+  },
+  sectionTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: '#111827',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+
+  // Rate card
+  rateCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    backgroundColor: color.primary,
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 4,
+    elevation: 4,
+    shadowColor: color.primary,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+  },
+  rateIconWrap: {
+    width: 52, height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rateTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(16),
+    color: '#fff',
+    marginBottom: 4,
+  },
+  rateSub: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: 'rgba(255,255,255,0.85)',
+    lineHeight: scale(16),
+  },
+
+  // Example breakdown card
+  exampleCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 12,
+    elevation: 2,
+  },
+  exampleTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(12),
+    color: '#6B7280',
+    marginBottom: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  exRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  exRowTotal: {
+    borderBottomWidth: 0,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1.5,
+    borderTopColor: '#E5E7EB',
+  },
+  exLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#374151'},
+  exVal:   {fontFamily: 'Kanit-Regular', fontSize: scale(12)},
+
+  // Step cards
+  stepCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 8,
+    elevation: 1,
+    gap: 12,
+  },
+  stepIconWrap: {
+    width: 44, height: 44,
+    borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepDivider: {width: 0},
+  stepTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(13),
+    color: '#111827',
+    marginBottom: 3,
+  },
+  stepDesc: {
+    fontFamily: 'Kanit-Regular',
+    fontSize: scale(11),
+    color: '#6B7280',
+    lineHeight: scale(16),
+  },
+  stepBadge: {
+    width: 24, height: 24,
+    borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  stepBadgeText: {fontFamily: 'Nunito-Bold', fontSize: scale(11)},
+
+  // Payout chips row
+  payoutRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
+  },
+  payoutChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  payoutChipText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(10),
+  },
+
+  // CTA button
+  ctaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: color.primary,
+    borderRadius: 14,
+    paddingVertical: 15,
+    marginTop: 20,
+    elevation: 4,
+    shadowColor: color.primary,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  ctaBtnText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: scale(14),
+    color: '#fff',
   },
 };

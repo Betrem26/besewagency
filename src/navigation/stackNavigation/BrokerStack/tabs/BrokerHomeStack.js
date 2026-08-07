@@ -2,10 +2,12 @@ import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 
 // Broker core screens
-import BrokerDashboard       from '../../../../screens/broker/BrokerDashboard';
-import EnhancedHomeScreen    from '../../../../screens/EnhancedHomeScreen';
-import BrokerRequestFeed     from '../../../../screens/broker/BrokerRequestFeed';
-import BrokerProfile         from '../../../../screens/broker/BrokerProfile';
+import BrokerDashboard         from '../../../../screens/broker/BrokerDashboard';
+import EnhancedHomeScreen      from '../../../../screens/EnhancedHomeScreen';
+import BrokerRequestFeed       from '../../../../screens/broker/BrokerRequestFeed';
+import BrokerProfile           from '../../../../screens/broker/BrokerProfile';
+import ReportsAnalyticsScreen  from '../../../../screens/broker/ReportsAnalyticsScreen';
+import EscrowStatusScreen      from '../../../../screens/broker/EscrowStatusScreen';
 
 // Domestic worker management (broker side)
 import MyWorkers              from '../../../../screens/agent/household/MyWorkers';
@@ -64,7 +66,9 @@ export default function BrokerHomeStack() {
       <Stack.Screen name="RegisterCandidate"       component={AddCandidates}/>
       <Stack.Screen name="PostJob"                 component={BrokerRequestFeed}/>
       <Stack.Screen name="SearchCandidates"        component={Candidates}/>
-      <Stack.Screen name="Reports"                 component={TrustScoreDashboard}/>
+      <Stack.Screen name="Reports"                 component={ReportsAnalyticsScreen}/>
+      <Stack.Screen name="reports-analytics"       component={ReportsAnalyticsScreen}/>
+      <Stack.Screen name="escrow-status"           component={EscrowStatusScreen}/>
 
       {/* ΓöÇΓöÇ Domestic worker roster ΓöÇΓöÇ */}
       <Stack.Screen name="broker-candidates"       component={Candidates}/>

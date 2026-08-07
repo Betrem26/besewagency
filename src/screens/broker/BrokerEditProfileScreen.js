@@ -2,69 +2,56 @@ import React, {useContext, useEffect, useMemo, useState} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Alert, ActivityIndicator, Image,
-  StatusBar, Modal, FlatList,
+  StatusBar, Modal, FlatList, Dimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {color, textStyles} from '../../styles/Styles';
+import LinearGradient from 'react-native-linear-gradient';
+import {color} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import AntDesign from 'react-native-vector-icons/AntDesign';
-import TransparentNav from '../../components/TopNavigation/TransparentNav/TransparentNav';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
 import {PARTY_URL} from '../../config/api';
 
-// ── Ethiopian location data ────────────────────────────────────────────────────
+const {width} = Dimensions.get('window');
+
 const ETHIOPIA_REGIONS = [
   'Addis Ababa','Amhara','Oromia','Tigray','Sidama',
   'SNNPR','Somali','Afar','Benishangul-Gumuz','Gambela','Harari','Dire Dawa',
 ];
-
 const ADDIS_SUBCITIES = [
   'Addis Ketema','Akaky Kaliti','Arada','Bole','Gullele',
   'Kirkos','Kolfe Keranio','Lideta','Nifas Silk-Lafto','Yeka',
 ];
 
-// ── Picker component ───────────────────────────────────────────────────────────
-function PickerField({label, value, options, onChange, placeholder, disabled}) {
+// ── Picker bottom sheet ───────────────────────────────────────────────────────
+function PickerField({label, value, options, onChange, placeholder, icon}) {
   const [open, setOpen] = useState(false);
   return (
-    <View style={pf.wrap}>
-      <Text style={pf.label}>{label}</Text>
-      <TouchableOpacity
-        style={[pf.btn, disabled && pf.btnDisabled]}
-        onPress={() => !disabled && setOpen(true)}
-        activeOpacity={disabled ? 1 : 0.75}>
-        <Text style={value ? pf.value : pf.placeholder}>
+    <View style={f.wrap}>
+      <Text style={f.label}>{label}</Text>
+      <TouchableOpacity style={[f.input, value && f.inputFilled]} onPress={() => setOpen(true)} activeOpacity={0.75}>
+        {icon && <MaterialCommunityIcons name={icon} size={16} color={value ? color.primary : '#9CA3AF'} style={{marginRight: 8}}/>}
+        <Text style={value ? f.inputText : f.inputPlaceholder} numberOfLines={1}>
           {value || placeholder || 'Select…'}
         </Text>
-        <MaterialCommunityIcons
-          name="chevron-down"
-          size={18}
-          color={disabled ? '#D1D5DB' : '#6B7280'}/>
+        <MaterialCommunityIcons name="chevron-down" size={18} color="#9CA3AF"/>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={pf.overlay}>
+        <View style={f.overlay}>
           <TouchableOpacity style={{flex:1}} onPress={() => setOpen(false)}/>
-          <View style={pf.sheet}>
-            <View style={pf.handle}/>
-            <Text style={pf.sheetTitle}>{label}</Text>
+          <View style={f.sheet}>
+            <View style={f.handle}/>
+            <Text style={f.sheetTitle}>{label}</Text>
             <FlatList
-              data={options}
-              keyExtractor={item => item}
+              data={options} keyExtractor={item => item}
               renderItem={({item}) => (
-                <TouchableOpacity
-                  style={[pf.option, value === item && pf.optionActive]}
-                  onPress={() => {onChange(item); setOpen(false);}}>
-                  <Text style={[pf.optionText, value === item && pf.optionTextActive]}>
-                    {item}
-                  </Text>
-                  {value === item && (
-                    <MaterialCommunityIcons name="check-circle" size={18} color={color.primary}/>
-                  )}
+                <TouchableOpacity style={[f.option, value === item && f.optionActive]}
+                  onPress={() => { onChange(item); setOpen(false); }}>
+                  <Text style={[f.optionText, value === item && f.optionTextActive]}>{item}</Text>
+                  {value === item && <MaterialCommunityIcons name="check-circle" size={18} color={color.primary}/>}
                 </TouchableOpacity>
               )}
-              showsVerticalScrollIndicator={false}
             />
           </View>
         </View>
@@ -73,367 +60,298 @@ function PickerField({label, value, options, onChange, placeholder, disabled}) {
   );
 }
 
-const pf = StyleSheet.create({
-  wrap:      {marginBottom: 12},
-  label:     {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#374151', marginBottom: 6},
-  btn:       {flexDirection:'row', alignItems:'center', justifyContent:'space-between', backgroundColor:'#F9FAFB', borderWidth:1.5, borderColor:'#D1D5DB', borderRadius:10, paddingHorizontal:12, paddingVertical:13},
-  btnDisabled:{borderColor:'#E5E7EB', backgroundColor:'#F3F4F6'},
-  value:     {flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#111827'},
-  placeholder:{flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#9CA3AF'},
-  overlay:   {flex:1, backgroundColor:'rgba(0,0,0,0.5)', justifyContent:'flex-end'},
-  sheet:     {backgroundColor:'#fff', borderTopLeftRadius:20, borderTopRightRadius:20, paddingTop:8, maxHeight:'65%'},
-  handle:    {width:40, height:4, borderRadius:2, backgroundColor:'#E0E0E0', alignSelf:'center', marginBottom:12},
-  sheetTitle:{fontSize:scale(15), fontFamily:'Nunito-Bold', color:'#111827', paddingHorizontal:20, marginBottom:8},
-  option:    {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:20, paddingVertical:14, borderBottomWidth:1, borderColor:'#F3F4F6'},
-  optionActive:    {backgroundColor:'#EEF2FF'},
-  optionText:      {fontSize:scale(14), fontFamily:'Kanit-Regular', color:'#374151'},
-  optionTextActive:{color:color.primary, fontFamily:'Nunito-Bold'},
-});
-
-// ─── Defined outside component to prevent re-mount on every keystroke ─────────
-function Field({label, value, onChange, placeholder, keyboardType, autoCapitalize}) {
+// ── Text input field ──────────────────────────────────────────────────────────
+function Field({label, value, onChange, placeholder, keyboardType, autoCapitalize, icon, editable = true}) {
   return (
-    <View style={styles.fieldGroup}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor="#9CA3AF"
-        keyboardType={keyboardType || 'default'}
-        autoCapitalize={autoCapitalize || 'words'}
-        autoCorrect={false}
-        blurOnSubmit={false}
-        returnKeyType="next"
-        style={styles.input}
-      />
+    <View style={f.wrap}>
+      <Text style={f.label}>{label}</Text>
+      <View style={[f.input, !editable && f.inputDisabled, value && f.inputFilled]}>
+        {icon && <MaterialCommunityIcons name={icon} size={16} color={value ? color.primary : '#9CA3AF'} style={{marginRight: 8}}/>}
+        <TextInput
+          value={value} onChangeText={onChange}
+          placeholder={placeholder} placeholderTextColor="#9CA3AF"
+          keyboardType={keyboardType || 'default'}
+          autoCapitalize={autoCapitalize || 'words'}
+          autoCorrect={false} blurOnSubmit={false}
+          editable={editable}
+          style={f.inputText}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ── Section header ────────────────────────────────────────────────────────────
+function Section({icon, iconColor, iconBg, title, children}) {
+  return (
+    <View style={s.sectionWrap}>
+      <View style={s.sectionHeader}>
+        <View style={[s.sectionIconBox, {backgroundColor: iconBg}]}>
+          <MaterialCommunityIcons name={icon} size={16} color={iconColor}/>
+        </View>
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      <View style={s.sectionBody}>{children}</View>
     </View>
   );
 }
 
 export default function BrokerEditProfileScreen({navigation}) {
   const {userInfo, userToken, updateAccountProfile, syncLocalAvatar, setUserInfo} = useContext(AuthContext);
-  const {
-    partyProfile, companyProfile,
-    getMyPartyProfile, getMyCompany,
-    updatePartyProfile, simpleRegister,
-  } = useContext(PartyContext);
+  const {partyProfile, companyProfile, getMyPartyProfile, getMyCompany, updatePartyProfile} = useContext(PartyContext);
 
   const [form, setForm] = useState({
-    name:             '',
-    phone:            '',
-    email:            '',
-    region:           '',
-    subcity:          '',
-    woreda:           '',
-    country:          'Ethiopia',
-    license_number:   '',
-    tin_number:       '',
-    commission_rate:  '10',
+    name: '', phone: '', email: '',
+    region: '', subcity: '', woreda: '', country: 'Ethiopia',
+    license_number: '', tin_number: '', commission_rate: '10',
   });
-  const [saving, setSaving]   = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [saving,   setSaving]   = useState(false);
+  const [loading,  setLoading]  = useState(true);
   const [photoUri, setPhotoUri] = useState(null);
+
+  const set = (field, value) => setForm(prev => ({...prev, [field]: value}));
 
   useEffect(() => {
     const hydrate = async () => {
       setLoading(true);
-      // Always load from server first — server is source of truth for profile edit.
-      // Only fall back to current session's userInfo (from this login), never from stale cache.
-      const [partyResult, companyResult] = await Promise.allSettled([
-        getMyPartyProfile(),
-        getMyCompany(),
-      ]);
+      const [partyResult, companyResult] = await Promise.allSettled([getMyPartyProfile(), getMyCompany()]);
       const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : null;
       const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : null;
-
-      // Current session userInfo — fresh from this login, safe to use
       const u = userInfo || {};
-
       setForm({
-        name:            party?.name            || company?.name           || u.profile_name || u.agency_name || '',
-        phone:           party?.phone_number    || u.phonenumber           || u.phone_number || '',
-        email:           party?.email           || company?.email          || u.email        || '',
-        region:          party?.region          || company?.region         || u.region       || '',
-        subcity:         party?.subcity         || party?.city             || company?.subcity || u.subcity  || '',
-        woreda:          party?.woreda          || company?.woreda         || u.woreda       || '',
-        country:         party?.country         || 'Ethiopia',
-        license_number:  company?.liscence_number || u.liscence_number    || u.license_number || '',
-        tin_number:      company?.tin_number    || u.tin_number            || '',
+        name:            party?.name || company?.name || u.profile_name || u.agency_name || '',
+        phone:           party?.phone_number || u.phonenumber || u.phone_number || '',
+        email:           party?.email || company?.email || u.email || '',
+        region:          party?.region || company?.region || u.region || '',
+        subcity:         party?.subcity || party?.city || company?.subcity || u.subcity || '',
+        woreda:          party?.woreda || company?.woreda || u.woreda || '',
+        country:         party?.country || 'Ethiopia',
+        license_number:  party?.license_number || party?.liscence_number || company?.liscence_number || company?.license_number || u.license_number || u.liscence_number || '',
+        tin_number:      company?.tin_number || u.tin_number || '',
         commission_rate: String(company?.commission_rate || u.commission_rate || '10'),
       });
-
-      // Auto-sync: if party profile has no location but userInfo does, push it silently
-      const partyId = party?.party_id || userInfo?.party_id;
-      const hasPartyLocation = !!(party?.region || party?.subcity || party?.city);
-      const hasUserLocation  = !!(userInfo?.region || userInfo?.subcity || userInfo?.city);
-      if (partyId && !hasPartyLocation && hasUserLocation) {
-        const token = await AsyncStorage.getItem('userToken');
-        if (token) {
-          const regionVal  = userInfo?.region  || '';
-          const subcityVal = userInfo?.subcity || userInfo?.city || '';
-          const woredaVal  = userInfo?.woreda  || '';
-          const PARTY_BASE = 'https://party.besewonline.com';
-          fetch(`${PARTY_BASE}/party-profiles/${encodeURIComponent(partyId)}`, {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              ...(regionVal  ? {region: regionVal}               : {}),
-              ...(subcityVal ? {subcity: subcityVal, city: subcityVal} : {}),
-              ...(woredaVal  ? {woreda: woredaVal}               : {}),
-            }),
-          }).catch(() => {}); // fire and forget — non-blocking
-        }
-      }
-
       setLoading(false);
     };
     hydrate();
-  }, []); // run once on mount
+  }, []);
 
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;
-    if (partyProfile?._localPhoto) return partyProfile._localPhoto;
-    return resolvePartyPhotoUrl(partyProfile) || resolvePartyPhotoUrl(companyProfile) || userInfo?.profilePicture || userInfo?.avatar || null;
+    return resolvePartyPhotoUrl(partyProfile) || resolvePartyPhotoUrl(companyProfile) || userInfo?.profilePicture || null;
   }, [companyProfile, partyProfile, photoUri, userInfo]);
 
-  const set = (field, value) => setForm(prev => ({...prev, [field]: value}));
+  const initials = (form.name || 'B').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
   const handleSave = async () => {
-    if (!form.name.trim()) {
-      Alert.alert('Required', 'Please enter your broker name.');
-      return;
-    }
+    if (!form.name.trim()) { Alert.alert('Required', 'Please enter your broker name.'); return; }
     setSaving(true);
     try {
-      // 1. Update account-service (name, phone, email)
       const accountId = userInfo?.account_id || userInfo?.id || userInfo?._id || userInfo?.party_id;
-      await updateAccountProfile({
-        account_id:   accountId,
-        profile_name: form.name.trim(),
-        phonenumber:  form.phone.trim(),
-        email:        form.email.trim(),
-      }).catch(() => {});
-
-      // 2. Try to update party profile & brokers collection
+      await updateAccountProfile({account_id: accountId, profile_name: form.name.trim(), phonenumber: form.phone.trim(), email: form.email.trim()}).catch(() => {});
       const activePartyId = partyProfile?.party_id || userInfo?.party_id;
       if (activePartyId) {
-        await updatePartyProfile(
-          {
-            name:                form.name.trim(),
-            phone_number:        form.phone.trim() || undefined,
-            country:             form.country || 'Ethiopia',
-            region:              form.region.trim()  || undefined,
-            subcity:             form.subcity.trim() || undefined,
-            city:                form.subcity.trim() || form.region.trim() || undefined,
-            woreda:              form.woreda.trim()  || undefined,
-            entity_type:         'BROKER',
-            party_type:          {id: 3, name: 'broker'},
-            verification_status: 'VERIFIED',
-            is_active:           true,
-            service_areas:       [form.region.trim(), form.subcity.trim()].filter(Boolean),
-            party_id:            activePartyId,
-          },
-          photoUri ? {photo: photoUri} : {},
-        ).catch(() => {});
-
-        // Always sync /brokers collection (used by Household Web directory)
+        await updatePartyProfile({
+          name: form.name.trim(), phone_number: form.phone.trim() || undefined,
+          region: form.region.trim() || undefined, subcity: form.subcity.trim() || undefined,
+          city: form.subcity.trim() || form.region.trim() || undefined, woreda: form.woreda.trim() || undefined,
+          entity_type: 'BROKER', party_type: {id: 3, name: 'broker'}, verification_status: 'VERIFIED',
+          is_active: true, service_areas: [form.region.trim(), form.subcity.trim()].filter(Boolean), party_id: activePartyId,
+        }, photoUri ? {photo: photoUri} : {}).catch(() => {});
         const token = userToken || (await AsyncStorage.getItem('userToken'));
-        fetch(`${PARTY_URL}/brokers`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(token ? {Authorization: `Bearer ${token}`} : {}),
-          },
-          body: JSON.stringify({
-            party_id:            activePartyId,
-            company_id:          activePartyId,
-            name:                form.name.trim(),
-            phone:               form.phone.trim() || undefined,
-            region:              form.region.trim(),
-            subcity:             form.subcity.trim(),
-            city:                form.subcity.trim() || form.region.trim(),
-            verification_status: 'VERIFIED',
-            status:              'active',
-            verified:            true,
-            phone_verified:      true,
-            is_active:           true,
-            entity_type:         'BROKER',
-            commission_rate:     Number(form.commission_rate) || 10,
-          }),
-        }).catch(() => {});
-      } else {
-        // No party profile yet — create one with correct broker type (id:3) & verified status
-        const {registerBrokerProfile} = require('../../services/BrokerApiService');
-        await registerBrokerProfile({
-          name:            form.name.trim(),
-          phone_number:    form.phone.trim() || undefined,
-          email:           form.email.trim() || undefined,
-          region:          form.region.trim()  || undefined,
-          subcity:         form.subcity.trim() || undefined,
-          woreda:          form.woreda.trim()  || undefined,
-          commission_rate: Number(form.commission_rate) || 10,
-          license_number:  form.license_number.trim() || undefined,
-        }).then(result => {
-          if (result?.party_id) {
-            const updated = {...(userInfo || {}), party_id: result.party_id, verification_status: 'VERIFIED'};
-            setUserInfo(updated);
-            AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
-          }
+        fetch(`${PARTY_URL}/brokers`, {method: 'POST',
+          headers: {'Content-Type': 'application/json', Accept: 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
+          body: JSON.stringify({party_id: activePartyId, company_id: activePartyId, name: form.name.trim(),
+            phone: form.phone.trim() || undefined, region: form.region.trim(), subcity: form.subcity.trim(),
+            city: form.subcity.trim() || form.region.trim(), verification_status: 'VERIFIED',
+            status: 'active', verified: true, is_active: true, entity_type: 'BROKER',
+            commission_rate: Number(form.commission_rate) || 10}),
         }).catch(() => {});
       }
-
-      // 3. Persist ALL fields to local userInfo immediately
-      //    This is the source of truth for the profile screen
       const merged = {
-        ...(userInfo || {}),
-        profile_name:     form.name.trim(),
-        agency_name:      form.name.trim(),
-        phonenumber:      form.phone.trim(),
-        phone_number:     form.phone.trim(),
-        email:            form.email.trim(),
-        region:           form.region.trim(),
-        subcity:          form.subcity.trim(),
-        city:             form.subcity.trim(), // keep city in sync
-        woreda:           form.woreda.trim(),
-        liscence_number:  form.license_number.trim(),
-        license_number:   form.license_number.trim(),
-        tin_number:       form.tin_number.trim(),
-        commission_rate:  Number(form.commission_rate) || 10,
+        ...(userInfo || {}), profile_name: form.name.trim(), agency_name: form.name.trim(),
+        phonenumber: form.phone.trim(), phone_number: form.phone.trim(), email: form.email.trim(),
+        region: form.region.trim(), subcity: form.subcity.trim(), city: form.subcity.trim(),
+        woreda: form.woreda.trim(), liscence_number: form.license_number.trim(),
+        license_number: form.license_number.trim(), tin_number: form.tin_number.trim(),
+        commission_rate: Number(form.commission_rate) || 10,
       };
       setUserInfo(merged);
       await AsyncStorage.setItem('userInfo', JSON.stringify(merged));
-
-      // 4. Save to persistent key that is NOT wiped on logout
-      const profileKey = `savedBrokerProfile_${(form.email || form.phone || userInfo?.email || userInfo?.account_id || 'broker').trim().toLowerCase()}`;
-      await AsyncStorage.setItem(profileKey, JSON.stringify(merged)).catch(() => {});
-      await AsyncStorage.setItem('lastSavedBrokerProfile', JSON.stringify(merged)).catch(() => {});
-
       if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
-
       setSaving(false);
-      Alert.alert('Profile Saved', 'Your broker profile has been updated.');
+      Alert.alert('Profile Saved ✓', 'Your broker profile has been updated.');
       navigation.goBack();
     } catch (e) {
       setSaving(false);
-      Alert.alert('Error', e?.message || 'Could not save profile. Please try again.');
+      Alert.alert('Error', e?.message || 'Could not save. Please try again.');
     }
   };
 
+  if (loading) {
+    return (
+      <View style={{flex:1, backgroundColor:'#F1F5FB', alignItems:'center', justifyContent:'center'}}>
+        <ActivityIndicator size="large" color={color.primary}/>
+        <Text style={{marginTop:12, fontFamily:'Kanit-Regular', color:'#6B7280', fontSize:scale(13)}}>Loading profile…</Text>
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.root}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F4F6FB"/>
-      <TransparentNav back title="edit_profile" />
-      {loading ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={color.primary} /></View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.card}>
-            {/* Avatar */}
-            <View style={styles.avatarWrap}>
-              {displayPhoto ? (
-                <Image source={{uri: displayPhoto}} style={styles.avatar} />
-              ) : (
-                <View style={styles.avatarFallback}>
-                  <MaterialCommunityIcons name="briefcase-account" size={48} color={color.primary} />
-                </View>
-              )}
-            </View>
-            <Text style={[textStyles.text_Bold, styles.title]}>Broker Profile</Text>
-            <Text style={[textStyles.text_regular_gray, styles.subtitle]}>Update your display details</Text>
+    <View style={s.root}>
+      <StatusBar barStyle="light-content" backgroundColor="#1A1F5E" translucent/>
 
-            {/* Section: Personal */}
-            <SectionHeader icon="account-outline" color="#3680E1" label="Personal Info" />
-            <Field label="Full Name *"  value={form.name}  onChange={v => set('name', v)}  placeholder="Your name" />
-            <Field label="Phone"        value={form.phone} onChange={v => set('phone', v)} placeholder="+251XXXXXXXXX" keyboardType="phone-pad" autoCapitalize="none" />
-            <Field label="Email"        value={form.email} onChange={v => set('email', v)} placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
-            {/* Section: Location — critical for household matching */}
-            <SectionHeader icon="map-marker-outline" color="#3680E1" label="Service Location" />
-
-            <PickerField
-              label="Region *"
-              value={form.region}
-              options={ETHIOPIA_REGIONS}
-              onChange={v => {set('region', v); set('subcity', '');}}
-              placeholder="Select your region"
-            />
-
-            {form.region === 'Addis Ababa' ? (
-              <PickerField
-                label="Subcity"
-                value={form.subcity}
-                options={ADDIS_SUBCITIES}
-                onChange={v => set('subcity', v)}
-                placeholder="Select subcity"
-              />
-            ) : (
-              <Field
-                label="Subcity / City"
-                value={form.subcity}
-                onChange={v => set('subcity', v)}
-                placeholder={form.region ? 'e.g. Bahir Dar, Gondar, Mekelle' : 'Select region first'}
-                autoCapitalize="words"
-              />
-            )}
-
-            <Field
-              label="Woreda"
-              value={form.woreda}
-              onChange={v => set('woreda', v)}
-              placeholder="e.g. 03, Bole Medhanialem"
-              autoCapitalize="none"
-            />
-
-            {/* Section: Broker Info */}
-            <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Broker Info" />
-            <Field label="License Number"      value={form.license_number}  onChange={v => set('license_number', v)}  placeholder="e.g. BR-2024-0042" autoCapitalize="characters" />
-            <Field label="TIN Number"          value={form.tin_number}      onChange={v => set('tin_number', v)}      placeholder="e.g. 0123456789" keyboardType="numeric" autoCapitalize="none" />
-            <Field label="Commission Rate (%)" value={form.commission_rate} onChange={v => set('commission_rate', v)} placeholder="10" keyboardType="numeric" autoCapitalize="none" />
-
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <>
-                  <MaterialCommunityIcons name="content-save-outline" size={18} color="#fff" />
-                  <Text style={styles.saveText}>Save Profile</Text>
-                </>
-              )}
+        {/* ── Gradient hero header ── */}
+        <LinearGradient colors={['#1A1F5E','#3D52D5','#5B74F5']} start={{x:0,y:0}} end={{x:1,y:1}} style={s.hero}>
+          {/* Top bar: back + title + done */}
+          <View style={s.heroTopBar}>
+            <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+              <MaterialCommunityIcons name="arrow-left" size={20} color="#fff"/>
+            </TouchableOpacity>
+            <Text style={s.heroTopTitle}>Edit Profile</Text>
+            <TouchableOpacity style={s.saveTopBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
+              {saving
+                ? <ActivityIndicator size="small" color="#fff"/>
+                : <Text style={s.saveTopText}>Done</Text>}
             </TouchableOpacity>
           </View>
-        </ScrollView>
-      )}
+
+          {/* Avatar centered below */}
+          <View style={s.heroCenter}>
+            <TouchableOpacity style={s.avatarOuter} activeOpacity={0.85}>
+              {displayPhoto ? (
+                <Image source={{uri: displayPhoto}} style={s.avatarImg}/>
+              ) : (
+                <View style={s.avatarInner}>
+                  <Text style={s.initialsText}>{initials}</Text>
+                </View>
+              )}
+              <View style={s.camBadge}>
+                <MaterialCommunityIcons name="camera" size={11} color="#fff"/>
+              </View>
+            </TouchableOpacity>
+            <Text style={s.heroName}>{form.name || 'Broker Profile'}</Text>
+            <Text style={s.heroSub}>Tap avatar to change photo</Text>
+          </View>
+        </LinearGradient>
+
+        {/* ── Sections ── */}
+        <View style={s.body}>
+
+          <Section icon="account-outline" iconColor="#3B82F6" iconBg="#EFF6FF" title="Personal Info">
+            <Field label="Full Name *" value={form.name}  onChange={v => set('name', v)}  placeholder="Your broker name" icon="account-outline"/>
+            <Field label="Phone"       value={form.phone} onChange={v => set('phone', v)} placeholder="+251XXXXXXXXX" keyboardType="phone-pad" autoCapitalize="none" icon="phone-outline"/>
+            <Field label="Email"       value={form.email} onChange={v => set('email', v)} placeholder="email@example.com" keyboardType="email-address" autoCapitalize="none" icon="email-outline"/>
+          </Section>
+
+          <Section icon="map-marker-outline" iconColor="#10B981" iconBg="#E6F7F0" title="Service Location">
+            <PickerField label="Region *" value={form.region} options={ETHIOPIA_REGIONS}
+              onChange={v => {set('region', v); set('subcity', '');}} placeholder="Select your region" icon="map-outline"/>
+            {form.region === 'Addis Ababa'
+              ? <PickerField label="Subcity" value={form.subcity} options={ADDIS_SUBCITIES}
+                  onChange={v => set('subcity', v)} placeholder="Select subcity" icon="city-variant-outline"/>
+              : <Field label="Subcity / City" value={form.subcity} onChange={v => set('subcity', v)}
+                  placeholder={form.region ? 'e.g. Bahir Dar, Gondar' : 'Select region first'} icon="city-variant-outline"/>}
+            <Field label="Woreda" value={form.woreda} onChange={v => set('woreda', v)}
+              placeholder="e.g. 03, Bole Medhanialem" autoCapitalize="none" icon="map-marker-radius-outline"/>
+          </Section>
+
+          <Section icon="briefcase-outline" iconColor="#8B5CF6" iconBg="#F5F3FF" title="Broker Info">
+            <Field label="License Number" value={form.license_number} onChange={v => set('license_number', v)}
+              placeholder="e.g. BR-2024-0042" autoCapitalize="characters" icon="card-account-details-outline"/>
+            <Field label="TIN Number" value={form.tin_number} onChange={v => set('tin_number', v)}
+              placeholder="e.g. 0123456789" keyboardType="numeric" autoCapitalize="none" icon="identifier"/>
+            <Field label="Commission Rate (%)" value={form.commission_rate} onChange={v => set('commission_rate', v)}
+              placeholder="10" keyboardType="numeric" autoCapitalize="none" icon="percent-outline"/>
+          </Section>
+
+          {/* ── Save button ── */}
+          <TouchableOpacity style={[s.saveBtn, saving && {opacity: 0.7}]} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
+            {saving
+              ? <ActivityIndicator color="#fff"/>
+              : (<>
+                  <MaterialCommunityIcons name="content-save-outline" size={20} color="#fff"/>
+                  <Text style={s.saveBtnText}>Save Changes</Text>
+                </>)}
+          </TouchableOpacity>
+
+          <View style={{height: 30}}/>
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
-const SectionHeader = ({icon, color: c, label}) => (
-  <View style={styles.sectionHeader}>
-    <MaterialCommunityIcons name={icon} size={16} color={c} />
-    <Text style={[styles.label, {color: c, marginBottom: 0, marginLeft: 6}]}>{label}</Text>
-  </View>
-);
+// ── Field styles ──────────────────────────────────────────────────────────────
+const f = StyleSheet.create({
+  wrap:            {marginBottom: 14},
+  label:           {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#374151', marginBottom: 6},
+  input:           {flexDirection:'row', alignItems:'center', backgroundColor:'#F9FAFB', borderWidth:1.5,
+                    borderColor:'#E5E7EB', borderRadius:12, paddingHorizontal:14, paddingVertical:13, minHeight: 48},
+  inputFilled:     {borderColor: color.primary + '60', backgroundColor:'#FAFBFF'},
+  inputDisabled:   {backgroundColor:'#F3F4F6', borderColor:'#E5E7EB'},
+  inputText:       {flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#111827', padding:0},
+  inputPlaceholder:{flex:1, fontSize:scale(13), fontFamily:'Kanit-Regular', color:'#9CA3AF'},
+  overlay:   {flex:1, backgroundColor:'rgba(0,0,0,0.5)', justifyContent:'flex-end'},
+  sheet:     {backgroundColor:'#fff', borderTopLeftRadius:24, borderTopRightRadius:24, paddingTop:8, maxHeight:'65%', paddingBottom:20},
+  handle:    {width:40, height:4, borderRadius:2, backgroundColor:'#E0E0E0', alignSelf:'center', marginBottom:16},
+  sheetTitle:{fontSize:scale(16), fontFamily:'Nunito-Bold', color:'#111827', paddingHorizontal:20, marginBottom:8},
+  option:         {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingHorizontal:20, paddingVertical:14, borderBottomWidth:1, borderColor:'#F3F4F6'},
+  optionActive:   {backgroundColor:'#EEF2FF'},
+  optionText:     {fontSize:scale(14), fontFamily:'Kanit-Regular', color:'#374151'},
+  optionTextActive:{color:color.primary, fontFamily:'Nunito-Bold'},
+});
 
-const styles = StyleSheet.create({
-  root:           {flex: 1, backgroundColor: '#F4F6FB'},
-  center:         {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  scroll:         {padding: 16, paddingBottom: 40},
-  card:           {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2},
-  avatarWrap:     {alignItems: 'center', marginBottom: 10},
-  avatar:         {width: 90, height: 90, borderRadius: 45},
-  avatarFallback: {width: 90, height: 90, borderRadius: 45, backgroundColor: '#EAF2FF', alignItems: 'center', justifyContent: 'center'},
-  title:          {fontSize: scale(18), textAlign: 'center'},
-  subtitle:       {fontSize: scale(12), textAlign: 'center', marginBottom: 16},
-  sectionHeader:  {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#E5E7EB', paddingBottom: 6, marginTop: 16, marginBottom: 10},
-  fieldGroup:     {marginBottom: 12},
-  label:          {fontSize: scale(12), color: '#374151', marginBottom: 6, fontFamily: 'Nunito-Bold'},
-  input:          {borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: scale(13), backgroundColor: '#F9FAFB', color: '#111827'},
-  saveBtn:        {marginTop: 16, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
-  saveText:       {color: '#fff', fontSize: scale(14), fontFamily: 'Nunito-Bold'},
+// ── Screen styles ─────────────────────────────────────────────────────────────
+const s = StyleSheet.create({
+  root:   {flex:1, backgroundColor:'#F1F5FB'},
+  scroll: {paddingBottom: 30},
+
+  // Hero
+  hero: {paddingTop: 52, paddingBottom: 30, paddingHorizontal: 16},
+  heroTopBar: {flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom: 24},
+  backBtn: {width:40, height:40, borderRadius:20, backgroundColor:'rgba(255,255,255,0.15)',
+    alignItems:'center', justifyContent:'center'},
+  heroTopTitle: {fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#fff', flex:1, textAlign:'center'},
+  heroCenter: {alignItems:'center'},
+  heroRight: {width:52, alignItems:'flex-end'},
+
+  // Avatar
+  avatarOuter: {width:88, height:88, borderRadius:44, backgroundColor:'rgba(255,255,255,0.2)',
+    alignItems:'center', justifyContent:'center', marginBottom:12},
+  avatarImg:   {width:82, height:82, borderRadius:41},
+  avatarInner: {width:82, height:82, borderRadius:41, backgroundColor:'rgba(255,255,255,0.18)',
+    alignItems:'center', justifyContent:'center'},
+  initialsText:{fontSize:scale(26), fontFamily:'Nunito-Bold', color:'#fff'},
+  camBadge:    {position:'absolute', right:2, bottom:2, width:24, height:24, borderRadius:12,
+    backgroundColor:'#F97316', borderWidth:2, borderColor:'#fff', alignItems:'center', justifyContent:'center'},
+  heroName: {fontFamily:'Nunito-Bold', fontSize:scale(17), color:'#fff', marginBottom:3, textAlign:'center'},
+  heroSub:  {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'rgba(255,255,255,0.75)', textAlign:'center'},
+
+  // Top Save
+  saveTopBtn: {backgroundColor:'rgba(255,255,255,0.2)', borderRadius:20, paddingHorizontal:16, paddingVertical:9,
+    borderWidth:1, borderColor:'rgba(255,255,255,0.35)', minWidth:64, alignItems:'center', justifyContent:'center'},
+  saveTopText:{fontFamily:'Nunito-Bold', fontSize:scale(13), color:'#fff'},
+
+  // Body
+  body: {paddingHorizontal:16, paddingTop:16},
+
+  // Section
+  sectionWrap:   {marginBottom:16},
+  sectionHeader: {flexDirection:'row', alignItems:'center', gap:10, marginBottom:14},
+  sectionIconBox:{width:34, height:34, borderRadius:10, alignItems:'center', justifyContent:'center'},
+  sectionTitle:  {fontFamily:'Nunito-Bold', fontSize:scale(14), color:'#111827'},
+  sectionBody:   {backgroundColor:'#fff', borderRadius:16, padding:16, elevation:2,
+    shadowColor:'#000', shadowOpacity:0.05, shadowOffset:{width:0,height:2}, shadowRadius:6},
+
+  // Save button
+  saveBtn:     {
+    flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8,
+    backgroundColor: color.primary,
+    borderRadius:16, paddingVertical:17, marginTop:8,
+    elevation:6,
+    shadowColor: color.primary, shadowOpacity:0.35, shadowOffset:{width:0,height:4}, shadowRadius:10,
+  },
+  saveBtnText: {fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#fff'},
 });

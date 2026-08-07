@@ -102,7 +102,7 @@ export default function BrokerProfile({navigation}) {
   const city           = partyProfile?.city || companyProfile?.city || userInfo?.city || '';
   const region         = partyProfile?.region || companyProfile?.region || userInfo?.region || '';
   const companyName    = companyProfile?.company_name || companyProfile?.name || partyProfile?.name || '';
-  const licenseNumber  = companyProfile?.license_number || companyProfile?.liscence_number || partyProfile?.license_number || '';
+  const licenseNumber  = userInfo?.license_number || userInfo?.liscence_number || companyProfile?.license_number || companyProfile?.liscence_number || partyProfile?.license_number || partyProfile?.liscence_number || '';
   const commissionRate = partyProfile?.commission_rate || companyProfile?.commission_rate || userInfo?.commission_rate || 10;
   const placements     = partyProfile?.number_of_completed_projects || companyProfile?.total_placements || 0;
   const rating         = partyProfile?.average_rating || 0;
@@ -113,7 +113,7 @@ export default function BrokerProfile({navigation}) {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#1A1F5E" translucent/>
+      <StatusBar barStyle="light-content" backgroundColor="#1A1F5E" translucent={false}/>
 
       <ScrollView
         contentContainerStyle={s.scroll}
@@ -128,9 +128,10 @@ export default function BrokerProfile({navigation}) {
           start={{x: 0, y: 0}} end={{x: 1, y: 1}}
           style={s.hero}>
 
-          {/* Top bar */}
-          <View style={s.heroBar}>
-            <Text style={s.heroTitle}>Account</Text>
+          {/* Avatar row — no top bar, avatar goes straight to top with logout floating right */}
+          <View style={s.heroTopActions}>
+            <View style={{width: 36}}/>
+            <View style={{flex: 1}}/>
             <TouchableOpacity onPress={handleLogout} style={s.logoutBtn}>
               <MaterialCommunityIcons name="logout-variant" size={18} color="rgba(255,255,255,0.9)"/>
             </TouchableOpacity>
@@ -331,20 +332,15 @@ const s = StyleSheet.create({
 
   // ── Hero ──────────────────────────────────────────────────────────────────
   hero: {
-    paddingTop: 54,
+    paddingTop: 8,
     paddingBottom: 24,
     paddingHorizontal: 20,
   },
-  heroBar: {
+  heroTopActions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 22,
-  },
-  heroTitle: {
-    fontSize: scale(20),
-    fontFamily: 'Nunito-Bold',
-    color: '#fff',
+    justifyContent: 'flex-end',
+    marginBottom: 8,
   },
   logoutBtn: {
     width: 36, height: 36, borderRadius: 18,

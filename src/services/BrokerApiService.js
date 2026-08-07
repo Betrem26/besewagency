@@ -691,3 +691,128 @@ export const getCompanyData = async (companyId) => {
 
 // Alias for backward compatibility
 export const getBrokerProfile = getCompanyData;
+
+// ── Escrow (commission-service /escrow) ───────────────────────────────────────
+
+/**
+ * Get payment breakdown for a given gross salary (no auth required).
+ * GET /escrow/breakdown?grossSalary=X
+ * Returns: { grossSalary, brokerCommission, platformFee, workerTakeHome, totalHouseholdPays, currency }
+ */
+export const getEscrowBreakdown = async (grossSalary) => {
+  const res = await fetch(
+    `${COMMISSION_URL}/escrow/breakdown?grossSalary=${encodeURIComponent(grossSalary)}`,
+    {headers: {Accept: 'application/json'}},
+  );
+  return parseResponse(res);
+};
+
+/**
+ * Create escrow — household deposits funds for a placement (HELD state).
+ * POST /escrow/create
+ */
+export const createEscrow = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/escrow/create`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get escrow for a specific placement.
+ * GET /escrow/placement/:placementId
+ */
+export const getEscrowByPlacement = async (placementId) => {
+  const h = await headers();
+  const res = await fetch(
+    `${COMMISSION_URL}/escrow/placement/${encodeURIComponent(placementId)}`,
+    {headers: h},
+  );
+  return parseResponse(res);
+};
+
+/**
+ * Get all escrows for the current broker.
+ * GET /escrow/broker/:brokerPartyId
+ */
+export const getBrokerEscrows = async (brokerPartyId) => {
+  const h = await headers();
+  const res = await fetch(
+    `${COMMISSION_URL}/escrow/broker/${encodeURIComponent(brokerPartyId)}`,
+    {headers: h},
+  );
+  return parseResponse(res);
+};
+
+/**
+ * Get all escrows for a household party.
+ * GET /escrow/household/:householdPartyId
+ */
+export const getHouseholdEscrows = async (householdPartyId) => {
+  const h = await headers();
+  const res = await fetch(
+    `${COMMISSION_URL}/escrow/household/${encodeURIComponent(householdPartyId)}`,
+    {headers: h},
+  );
+  return parseResponse(res);
+};
+
+/**
+ * Raise a dispute on an escrow entry.
+ * POST /escrow/dispute
+ */
+export const disputeEscrow = async ({ escrowId, disputeReason, raisedBy }) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/escrow/dispute`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({ escrowId, disputeReason, raisedBy }),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get escrow stats (admin/agency only).
+ * GET /escrow/stats
+ */
+export const getEscrowStats = async () => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/escrow/stats`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Initiate commission payout request for broker.
+ * Submits the broker's pending commissions for payout via TeleBirr/bank.
+ * POST /commission/orders (creates a payout order)
+ */
+export const initiateCommissionPayment = async ({ amount, currency = 'ETB', brokerPartyId, payoutPhone, payoutBank }) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/orders`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({
+      amount,
+      currency,
+      description: `Broker commission payout — ${amount.toLocaleString()} ${currency}`,
+      order_type: 'commission_payment',
+      customer_info: {
+        customer_id:   brokerPartyId,
+        customer_name: 'Broker',
+      },
+      payment_details: {
+        payment_method: payoutPhone ? 'telebirr' : 'bank_transfer',
+        ...(payoutPhone ? {phone_number: payoutPhone} : {}),
+        ...(payoutBank  ? {bank_account: payoutBank}  : {}),
+      },
+      metadata: {
+        type: 'broker_commission_payout',
+        broker_party_id: brokerPartyId,
+      },
+    }),
+  });
+  return parseResponse(res);
+};

@@ -37,6 +37,8 @@ export function navigateBroker(navigation, target) {
     'contract-detail':       {tab: 'broker-cont-tab', screen: 'contract-detail'},
     'salary-tracker':        {tab: 'broker-cont-tab', screen: 'salary-tracker'},
     'dispute':               {tab: 'broker-cont-tab', screen: 'dispute'},
+    'escrow-status':         {tab: 'broker-cont-tab', screen: 'escrow-status'},
+    'reports-analytics':     {tab: 'broker-cont-tab', screen: 'reports-analytics'},
 
     // ── Account tab ───────────────────────────────────────────────────
     'broker-acc-tab':        {tab: 'broker-acc-tab'},

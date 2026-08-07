@@ -126,7 +126,7 @@ function ActionRow({icon, iconBg, iconColor, title, subtitle, onPress}) {
 // ─── main screen ──────────────────────────────────────────────────────────────
 export default function EnhancedHomeScreen({navigation}) {
   const {userInfo}     = useContext(AuthContext);
-  const {partyProfile, getMyPartyProfile} = useContext(PartyContext);
+  const {partyProfile, companyProfile, getMyPartyProfile} = useContext(PartyContext);
 
   const [refreshing,   setRefreshing]   = useState(false);
   const [requests,     setRequests]     = useState([]);
@@ -223,7 +223,14 @@ export default function EnhancedHomeScreen({navigation}) {
   // ── derived ────────────────────────────────────────────────────────────────
   const name     = partyProfile?.name || userInfo?.profile_name || userInfo?.agency_name || 'Broker';
   const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  const photoUri = resolvePartyPhotoUrl(partyProfile?.photo || partyProfile);
+  // Try every possible photo field across partyProfile, companyProfile and userInfo
+  const rawPhoto =
+    partyProfile?.photo || partyProfile?.profilePicture || partyProfile?.profile_picture ||
+    partyProfile?.avatar || partyProfile?.image ||
+    userInfo?.profilePicture || userInfo?.profile_picture ||
+    userInfo?.photo || userInfo?.avatar ||
+    companyProfile?.logo || companyProfile?.photo || null;
+  const photoUri = resolvePartyPhotoUrl(rawPhoto) || (typeof rawPhoto === 'string' && rawPhoto.startsWith('http') ? rawPhoto : null);
   const [imgError, setImgError] = useState(false);
 
   const hour = new Date().getHours();
@@ -405,7 +412,7 @@ export default function EnhancedHomeScreen({navigation}) {
             <ActionRow
               icon="chart-bar-stacked" iconBg="#F5F3FF" iconColor={C.purple}
               title="Reports & Analytics" subtitle="Performance and earnings overview"
-              onPress={() => navigation.navigate('broker-commissions')}/>
+              onPress={() => navigation.navigate('reports-analytics')}/>
           </View>
         </Animated.View>
 
@@ -446,22 +453,22 @@ const s = StyleSheet.create({
   // Avatar
   avatarBtn: {position:'relative'},
   avatarImg: {
-    width:46, height:46, borderRadius:23,
-    borderWidth:2, borderColor:'rgba(255,255,255,0.5)',
+    width:52, height:52, borderRadius:26,
+    borderWidth:2.5, borderColor:'rgba(255,255,255,0.7)',
   },
   avatarFallback: {
-    width:46, height:46, borderRadius:23,
-    backgroundColor:'rgba(255,255,255,0.22)',
-    borderWidth:2, borderColor:'rgba(255,255,255,0.45)',
+    width:52, height:52, borderRadius:26,
+    backgroundColor:'rgba(255,255,255,0.25)',
+    borderWidth:2.5, borderColor:'rgba(255,255,255,0.6)',
     alignItems:'center', justifyContent:'center',
   },
   avatarInitials: {
-    fontSize:scale(16), fontFamily:'Nunito-Bold', color:'#fff',
+    fontSize:scale(17), fontFamily:'Nunito-Bold', color:'#fff',
     letterSpacing:0.5,
   },
   avatarDot: {
     position:'absolute', bottom:1, right:1,
-    width:12, height:12, borderRadius:6,
+    width:13, height:13, borderRadius:7,
     backgroundColor:'#34D399',
     borderWidth:2, borderColor:'#4F46E5',
   },
