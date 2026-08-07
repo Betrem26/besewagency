@@ -135,9 +135,13 @@ export default function CreateContractScreen({navigation, route}) {
   const handleCreate = async (asDraft = false) => {
     setIsLoading(true);
     try {
+      // Log what we have for debugging
+      console.log('[CreateContract] workerId:', workerId, 'workerName:', form.worker_name, 'requestId:', requestId);
+
       // Validate worker_id — required by party-service contracts endpoint
-      if (!workerId && !form.worker_name?.trim()) {
-        setModal({visible:true, fail:true, title:'Missing Worker', message:'Worker ID is missing. Go back and create the contract from an accepted proposal.'});
+      if (!workerId) {
+        setModal({visible:true, fail:true, title:'Missing Worker ID',
+          message:'Worker ID not found. Please go back to HH Requests → Accepted tab and tap Create Contract from there.'});
         setIsLoading(false);
         return;
       }

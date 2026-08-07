@@ -360,7 +360,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                       requestId: req.id,
                     });
                   }}>
-                    <MaterialCommunityIcons name="file-plus-outline" size={14} color="#fff"/>
+                    <MaterialCommunityIcons name="file-document-edit-outline" size={14} color="#fff"/>
                     <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>Create Contract</Text>
                   </TouchableOpacity>
                 )}
