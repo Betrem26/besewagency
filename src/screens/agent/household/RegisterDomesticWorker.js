@@ -18,21 +18,25 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {launchImageLibrary} from 'react-native-image-picker';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import {WORKING_DAYS} from '../../../Hooks/useContext/JobRequestContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile} from '../../../services/BrokerApiService';
+import {PARTY_URL} from '../../../config/api';
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
 const SERVICES      = ['cleaning','cooking','childcare','eldercare','laundry','gardening','driving','security'];
 const EMPLOY_TYPES  = ['full-time','live-in','live-out'];
 const ID_TYPES      = ['National ID','Kebele ID','Passport','Driving Licence'];
 const REGIONS       = ['Addis Ababa','Amhara','Oromia','Tigray','SNNPR','Somali','Dire Dawa','Afar'];
+const WOREDA_LIST   = ['Woreda 01','Woreda 02','Woreda 03','Woreda 04','Woreda 05','Woreda 06','Woreda 07','Woreda 08','Woreda 09','Woreda 10','Woreda 11','Woreda 12','Woreda 13','Woreda 14','Woreda 15'];
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
+const LANGUAGE_OPTIONS = ['Amharic','English','Oromo','Tigrinya','Somali','Afar','Arabic','French'];
+const LOCATIONS     = ['Bole','Kirkos','Arada','Yeka','Kolfe Keranio','Akaky Kaliti','Nifas Silk-Lafto','Lideta','Gullele','Addis Ketema'];
 const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
 
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -393,10 +397,18 @@ export default function RegisterDomesticWorker({navigation}) {
   // Step 2 — Services
   const [services, setServices]           = useState([]);
   const [customService, setCustomService] = useState('');
+  const [servicesOpen, setServicesOpen]   = useState(false);
   const [experience, setExperience]       = useState('');
-  const [languages, setLanguages]         = useState('Amharic');
+  const [languages, setLanguages]         = useState(['Amharic']);
+  const [languagesOpen, setLanguagesOpen] = useState(false);
   const [employType, setEmployType]       = useState('');
   const [salaryExpect, setSalaryExpect]   = useState('');
+  // Work history — where the worker previously worked
+  // Each entry: { employer, position, years }
+  const [workHistory, setWorkHistory]     = useState([]);
+  const [whEmployer, setWhEmployer]       = useState('');
+  const [whPosition, setWhPosition]       = useState('');
+  const [whYears, setWhYears]             = useState('');
   // Part-time schedule
   const [availableDays, setAvailableDays]   = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
@@ -425,6 +437,26 @@ export default function RegisterDomesticWorker({navigation}) {
     [],
   );
 
+  const toggleLanguage = useCallback(
+    lang => setLanguages(prev => prev.includes(lang) ? prev.filter(x => x !== lang) : [...prev, lang]),
+    [],
+  );
+
+  // Reset all form fields — used by "Add Another" on step 4
+  const resetForm = useCallback(() => {
+    setFullName(''); setPhone('+251'); setLocation(''); setGender(''); setAge('');
+    setServices([]); setCustomService(''); setServicesOpen(false); setExperience('');
+    setLanguages(['Amharic']); setLanguagesOpen(false); setEmployType(''); setSalaryExpect('');
+    setWorkHistory([]); setWhEmployer(''); setWhPosition(''); setWhYears('');
+    setAvailableDays([]); setAvailableSlots([]);
+    setIdType(''); setIdNumber(''); setIdDob(''); setIdRegion(''); setIdWoreda('');
+    setIdFront(''); setIdBack('');
+    setMedCertPhoto(''); setMedCertDate(''); setMedStatus(''); setClinicName('');
+    setTbResult(''); setTbDate(''); setTbPhoto(''); setFirstAidPhoto('');
+    setStep(0);
+    scrollTop();
+  }, []);
+
 
   const addCustomService = useCallback(() => {
     const custom = customService.trim();
@@ -445,16 +477,47 @@ export default function RegisterDomesticWorker({navigation}) {
   }, []);
 
   const pickImage = useCallback(async setter => {
-    try {
-      const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
-      if (res.assets?.[0]) {
-        if (res.assets[0].fileSize > 5 * 1024 * 1024) {
-          Alert.alert('File too large', 'Max 5 MB');
-          return;
-        }
-        setter(res.assets[0].uri);
-      }
-    } catch (_) {}
+    Alert.alert(
+      'Upload Document Photo',
+      'Choose photo source:',
+      [
+        {
+          text: '📷 Take Photo',
+          onPress: async () => {
+            try {
+              const res = await launchCamera({
+                mediaType: 'photo',
+                quality: 0.8,
+                saveToPhotos: false,
+              });
+              if (res.assets?.[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Max 5 MB');
+                  return;
+                }
+                setter(res.assets[0].uri);
+              }
+            } catch (_) {}
+          },
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: async () => {
+            try {
+              const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
+              if (res.assets?.[0]) {
+                if (res.assets[0].fileSize > 5 * 1024 * 1024) {
+                  Alert.alert('File too large', 'Max 5 MB');
+                  return;
+                }
+                setter(res.assets[0].uri);
+              }
+            } catch (_) {}
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   }, []);
 
   const validate = useCallback(() => {
@@ -465,8 +528,8 @@ export default function RegisterDomesticWorker({navigation}) {
       if (phone.replace(/\D/g, '').length < 11) {
         Alert.alert('Required', 'Enter valid phone (+251...)'); return false;
       }
-      if (!location.trim()) {
-        Alert.alert('Required', 'Enter preferred location'); return false;
+      if (!location) {
+        Alert.alert('Required', 'Select preferred work location'); return false;
       }
     }
     if (step === 1) {
@@ -561,7 +624,7 @@ export default function RegisterDomesticWorker({navigation}) {
 
   const doSubmit = async (brokerPartyId, sanitizedBrokerId) => {
     try {
-      // Step 1 — Create a PartyProfile for the worker so they get a real party_id with their name
+      // Step 1 — Create a PartyProfile for the worker → gets a real server-issued party_id
       let workerPartyId = null;
       try {
         const partyResult = await registerWorkerPartyProfile({
@@ -572,13 +635,12 @@ export default function RegisterDomesticWorker({navigation}) {
         });
         workerPartyId = partyResult?.party_id || partyResult?._id || partyResult?.data?.party_id;
       } catch (partyErr) {
-        // If party-service rejects (e.g. duplicate phone), generate a fallback ID
-        // The worker name is stored locally so display still works
+        // Party profile creation failed — cannot proceed without a real party_id
+        throw new Error('Could not create worker profile on server. Check your connection and try again.');
       }
 
-      // Fallback: generate a local ID if party-service didn't return one
       if (!workerPartyId) {
-        workerPartyId = `DW-${sanitizedBrokerId}-${Date.now().toString(36).toUpperCase()}`;
+        throw new Error('Server did not return a party ID for the worker. Please try again.');
       }
 
       // Step 2 — Register the domestic worker profile linked to that party_id
@@ -600,7 +662,7 @@ export default function RegisterDomesticWorker({navigation}) {
         phone_number:        phone.trim(),
         gender:              gender || 'not_specified',
         age:                 age ? Number(age) : undefined,
-        languages:           languages.split(',').map(l => l.trim()).filter(Boolean),
+        languages:           languages.length ? languages : ['Amharic'],
         id_type:             idType,
         id_number:           idNumber,
         date_of_birth:       idDob,
@@ -616,6 +678,34 @@ export default function RegisterDomesticWorker({navigation}) {
       };
 
       await registerDomesticWorker(payload);
+
+      // Step 2b — Save work history to party-service /experience (best-effort)
+      if (workHistory.length > 0 && workerPartyId) {
+        const token = await AsyncStorage.getItem('userToken');
+        const h = {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        };
+        for (let i = 0; i < workHistory.length; i++) {
+          const wh = workHistory[i];
+          fetch(`${PARTY_URL}/experience`, {
+            method: 'POST',
+            headers: h,
+            body: JSON.stringify({
+              sn:          i + 1,
+              company:     wh.employer,
+              level:       'Worker',
+              position:    wh.position || 'Domestic Worker',
+              salary:      0,
+              no_of_years: Number(wh.years) || 1,
+              start_date:  new Date(Date.now() - Number(wh.years || 1) * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+              end_date:    new Date().toISOString().slice(0, 10),
+              party_id:    workerPartyId,
+            }),
+          }).catch(() => {}); // best-effort — never block registration
+        }
+      }
 
       // Update TrustScoreContext with verified flags based on what was collected
       // This makes the trust score reflect real data immediately
@@ -651,7 +741,7 @@ export default function RegisterDomesticWorker({navigation}) {
             name: fileName,
           });
           await fetch(
-            `https://stage-party.besewonline.com/parties/${encodeURIComponent(workerPartyId)}/documents`,
+            `${PARTY_URL}/parties/${encodeURIComponent(workerPartyId)}/documents`,
             {method: 'POST', headers: uploadHeaders, body: formData},
           );
         } catch (_) {} // best-effort — never block registration
@@ -671,7 +761,7 @@ export default function RegisterDomesticWorker({navigation}) {
         `${fullName} has been added to your roster.\n\nServices: ${services.join(', ')}.\n\nNext: Add references and complete training to increase their trust score.`,
         [
           {text: 'View My Workers', onPress: () => navigation.navigate('my-domestic-workers')},
-          {text: 'Add Another', style: 'cancel'},
+          {text: 'Add Another', style: 'cancel', onPress: resetForm},
         ],
       );
     } catch (e) {
@@ -737,8 +827,8 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
                 <Field label="Phone Number *" value={phone} onChange={setPhone}
                   placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
-                <Field label="Preferred Work Location *" value={location} onChange={setLocation}
-                  placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />
+                <SimpleDropdown label="Preferred Work Location *" options={LOCATIONS}
+                  value={location} onSelect={setLocation} placeholder="Select subcity / area" />
                 <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
                   value={gender} onSelect={setGender} placeholder="Select gender" />
                 <Field label="Age" value={age} onChange={setAge}
@@ -750,30 +840,37 @@ export default function RegisterDomesticWorker({navigation}) {
             {step === 1 && (
               <>
                 <Text style={s.title}>Services & Preferences</Text>
-                <Text style={s.sub}>Tap all services this worker can offer (select multiple)</Text>
+                <Text style={s.sub}>Select all services this worker can offer</Text>
 
-                {/* Services — inline chips, easier to tap than dropdown */}
+                {/* Services — collapsible dropdown with checkboxes */}
                 <View style={s.fieldWrap}>
-                  <Text style={s.label}>Services * (tap to select)</Text>
-                  <View style={s.chipRow}>
-                    {SERVICES.map(sv => (
-                      <TouchableOpacity
-                        key={sv}
-                        style={[s.serviceChip, services.includes(sv) && s.serviceChipOn]}
-                        onPress={() => toggleService(sv)}>
-                        <MaterialCommunityIcons
-                          name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                          size={16}
-                          color={services.includes(sv) ? '#fff' : color.primary}
-                        />
-                        <Text style={[s.chipText, services.includes(sv) && {color: '#fff'}]}>
-                          {sv.charAt(0).toUpperCase() + sv.slice(1)}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <Text style={s.label}>Services * </Text>
+                  <TouchableOpacity
+                    style={[s.inputWrap, {justifyContent:'space-between', paddingVertical:12}]}
+                    onPress={() => setServicesOpen(p => !p)}>
+                    <Text style={[s.input, {color: services.length ? '#111827' : '#9CA3AF'}]}>
+                      {services.length ? `${services.length} selected: ${services.join(', ')}` : 'Select services'}
+                    </Text>
+                    <MaterialCommunityIcons name={servicesOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#6B7280"/>
+                  </TouchableOpacity>
+                  {servicesOpen && (
+                    <View style={s.dropdownList}>
+                      {SERVICES.map(sv => (
+                        <TouchableOpacity
+                          key={sv}
+                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                          onPress={() => toggleService(sv)}>
+                          <Text style={s.dropdownText}>{sv.charAt(0).toUpperCase() + sv.slice(1)}</Text>
+                          <MaterialCommunityIcons
+                            name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                            size={20} color={services.includes(sv) ? color.primary : '#9CA3AF'}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                   {services.length > 0 && (
-                    <Text style={{fontSize: scale(11), color: color.green, marginTop: 6, fontFamily: 'Kanit-Regular'}}>
+                    <Text style={{fontSize:scale(11), color:color.green, marginTop:4, fontFamily:'Kanit-Regular'}}>
                       ✓ {services.length} service{services.length > 1 ? 's' : ''} selected
                     </Text>
                   )}
@@ -798,14 +895,104 @@ export default function RegisterDomesticWorker({navigation}) {
                   </View>
                 )}
 
+                {/* Experience — number pad */}
                 <Field label="Years of Experience" value={experience} onChange={setExperience}
                   placeholder="e.g. 3" keyboardType="number-pad" />
-                <Field label="Languages (comma separated)" value={languages} onChange={setLanguages}
-                  placeholder="Amharic, English" />
+
+                {/* Languages — collapsible multi-select dropdown */}
+                <View style={s.fieldWrap}>
+                  <Text style={s.label}>Languages</Text>
+                  <TouchableOpacity
+                    style={[s.inputWrap, {justifyContent:'space-between', paddingVertical:12}]}
+                    onPress={() => setLanguagesOpen(p => !p)}>
+                    <Text style={[s.input, {color: languages.length ? '#111827' : '#9CA3AF'}]}>
+                      {languages.length ? languages.join(', ') : 'Select languages'}
+                    </Text>
+                    <MaterialCommunityIcons name={languagesOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#6B7280"/>
+                  </TouchableOpacity>
+                  {languagesOpen && (
+                    <View style={s.dropdownList}>
+                      {LANGUAGE_OPTIONS.map(lang => (
+                        <TouchableOpacity
+                          key={lang}
+                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                          onPress={() => toggleLanguage(lang)}>
+                          <Text style={s.dropdownText}>{lang}</Text>
+                          <MaterialCommunityIcons
+                            name={languages.includes(lang) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                            size={20} color={languages.includes(lang) ? color.primary : '#9CA3AF'}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </View>
+
                 <SimpleDropdown label="Preferred Employment Type *" options={EMPLOY_TYPES}
                   value={employType} onSelect={setEmployType} placeholder="Select type" />
                 <Field label="Salary Expectation (ETB/month)" value={salaryExpect}
                   onChange={setSalaryExpect} placeholder="e.g. 3500" keyboardType="number-pad" />
+
+                {/* ── Work History ── */}
+                <View style={s.fieldWrap}>
+                  <Text style={s.label}>Previous Work History (optional)</Text>
+                  <Text style={{fontSize:scale(11), color:'#6B7280', fontFamily:'Kanit-Regular', marginBottom:8}}>
+                    Ask the worker where they previously worked. This will be shared with households in proposals.
+                  </Text>
+
+                  {/* Recorded entries */}
+                  {workHistory.map((wh, idx) => (
+                    <View key={idx} style={s.whRow}>
+                      <MaterialCommunityIcons name="briefcase-outline" size={16} color={color.primary}/>
+                      <View style={{flex:1, marginLeft:8}}>
+                        <Text style={{fontSize:scale(12), fontFamily:'Nunito-Bold', color:'#111827'}}>{wh.employer}</Text>
+                        <Text style={{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280'}}>
+                          {wh.position || 'Domestic Worker'}{wh.years ? ` · ${wh.years} yr${wh.years > 1 ? 's' : ''}` : ''}
+                        </Text>
+                      </View>
+                      <TouchableOpacity onPress={() => setWorkHistory(prev => prev.filter((_,i)=>i!==idx))}
+                        hitSlop={{top:8,bottom:8,left:8,right:8}}>
+                        <AntDesign name="close" size={14} color={color.outline}/>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+
+                  {/* Add entry form */}
+                  <Field label="Employer / Household Name" value={whEmployer}
+                    onChange={setWhEmployer} placeholder="e.g. Almaz Bekele, Meseret Family"
+                    autoCapitalize="words" />
+                  <View style={{flexDirection:'row', gap:8}}>
+                    <View style={{flex:1.5}}>
+                      <Field label="Role / Position" value={whPosition}
+                        onChange={setWhPosition} placeholder="e.g. Housemaid, Nanny"
+                        autoCapitalize="words" />
+                    </View>
+                    <View style={{flex:1}}>
+                      <Field label="Years" value={whYears}
+                        onChange={setWhYears} placeholder="e.g. 2"
+                        keyboardType="number-pad" />
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={s.addBtn}
+                    onPress={() => {
+                      if (!whEmployer.trim()) {
+                        Alert.alert('Required', 'Enter employer or household name.');
+                        return;
+                      }
+                      setWorkHistory(prev => [...prev, {
+                        employer: whEmployer.trim(),
+                        position: whPosition.trim(),
+                        years:    whYears ? Number(whYears) : 1,
+                      }]);
+                      setWhEmployer('');
+                      setWhPosition('');
+                      setWhYears('');
+                    }}>
+                    <AntDesign name="plus" size={14} color={color.primary}/>
+                    <Text style={s.addBtnText}>Add Work History Entry</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
 
@@ -818,9 +1005,10 @@ export default function RegisterDomesticWorker({navigation}) {
                 <Field label="ID Number *" value={idNumber} onChange={setIdNumber}
                   placeholder="e.g. ETH123456789" />
                 <DateField label="Date of Birth" value={idDob} onChange={setIdDob} />
-                <ChipSelect label="Region" options={REGIONS} value={idRegion} onSelect={setIdRegion} />
-                <Field label="Woreda / Area" value={idWoreda} onChange={setIdWoreda}
-                  placeholder="e.g. Woreda 08" />
+                <SimpleDropdown label="Region" options={REGIONS}
+                  value={idRegion} onSelect={setIdRegion} placeholder="Select region" />
+                <SimpleDropdown label="Woreda / Area" options={WOREDA_LIST}
+                  value={idWoreda} onSelect={setIdWoreda} placeholder="Select woreda" />
                 <View style={s.photoRow}>
                   <PhotoBox label="Front of ID" uri={idFront}
                     onPick={() => pickImage(setIdFront)} required />
@@ -838,12 +1026,12 @@ export default function RegisterDomesticWorker({navigation}) {
                 <PhotoBox label="Medical Certificate" uri={medCertPhoto}
                   onPick={() => pickImage(setMedCertPhoto)} required />
                 <DateField label="Certificate Date" value={medCertDate} onChange={setMedCertDate} />
-                <ChipSelect label="Health Status *" options={HEALTH_STATUS}
-                  value={medStatus} onSelect={setMedStatus} />
+                <SimpleDropdown label="Health Status *" options={HEALTH_STATUS}
+                  value={medStatus} onSelect={setMedStatus} placeholder="Select health status" />
                 <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName}
                   placeholder="e.g. Black Lion Hospital" />
-                <ChipSelect label="TB Test Result *" options={TB_RESULTS}
-                  value={tbResult} onSelect={setTbResult} />
+                <SimpleDropdown label="TB Test Result *" options={TB_RESULTS}
+                  value={tbResult} onSelect={setTbResult} placeholder="Select TB result" />
                 <DateField label="TB Test Date" value={tbDate} onChange={setTbDate} />
                 <PhotoBox label="TB Test Document" uri={tbPhoto}
                   onPick={() => pickImage(setTbPhoto)} />
@@ -865,9 +1053,10 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Age',                age || 'Not specified'],
                   ['Services',           services.join(', ') || '—'],
                   ['Experience',         `${experience || 0} years`],
-                  ['Languages',          languages],
+                  ['Languages',          Array.isArray(languages) ? languages.join(', ') : languages],
                   ['Employment Type',    employType || '—'],
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
+                  ['Previous Work',      workHistory.length ? workHistory.map(w => `${w.employer}${w.position ? ' ('+w.position+')' : ''}${w.years ? ' '+w.years+'yr' : ''}`).join(', ') : 'None recorded'],
                   ['ID Type',            idType || '—'],
                   ['ID Number',          idNumber || '—'],
                   ['ID Front Photo',     idFront ? '✓ Uploaded' : 'Not uploaded'],
@@ -965,8 +1154,9 @@ const s = StyleSheet.create({
   dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
   dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
   dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
-  addBtn:      {backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
+  addBtn:      {flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
   addBtnText:  {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: '#fff'},
+  whRow:       {flexDirection:'row', alignItems:'center', backgroundColor:'#F0F4FF', borderRadius:10, padding:10, marginBottom:8, borderWidth:1, borderColor:color.primary+'30'},
   selectedList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
   selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: color.primary},
   selectedChipText: {fontSize: scale(11), color: '#fff', fontFamily: 'Nunito-Bold'},

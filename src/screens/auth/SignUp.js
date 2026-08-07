@@ -7,7 +7,7 @@ import React, {useContext, useState} from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, StatusBar, KeyboardAvoidingView,
-  Platform, ScrollView, ActivityIndicator,
+  Platform, ScrollView, ActivityIndicator, Modal, FlatList,
 } from 'react-native';
 import {color} from '../../styles/Styles';
 import {scale} from 'react-native-size-matters';
@@ -17,6 +17,58 @@ import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {useLocalization} from '../../Hooks/useContext/Preference';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const ETHIOPIA_REGIONS = [
+  'Addis Ababa','Amhara','Oromia','Tigray','Sidama',
+  'SNNPR','Somali','Afar','Benishangul-Gumuz','Gambela','Harari','Dire Dawa',
+];
+
+const ADDIS_SUBCITIES = [
+  'Addis Ketema','Akaky Kaliti','Arada','Bole','Gullele',
+  'Kirkos','Kolfe Keranio','Lideta','Nifas Silk-Lafto','Yeka',
+];
+
+function RegionPicker({label, value, options, onChange, placeholder, required}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{marginBottom: 14}}>
+      <Text style={s.fieldLabel}>{label}{required ? ' *' : ''}</Text>
+      <TouchableOpacity
+        style={[s.field, {justifyContent: 'space-between', paddingVertical: 14}]}
+        onPress={() => setOpen(true)}
+        activeOpacity={0.75}>
+        <Text style={[s.input, {color: value ? '#111827' : '#9CA3AF', flex: 1}]}>
+          {value || placeholder || 'Select…'}
+        </Text>
+        <MaterialCommunityIcons name="chevron-down" size={18} color="#6B7280"/>
+      </TouchableOpacity>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <View style={{flex:1, backgroundColor:'rgba(0,0,0,0.5)', justifyContent:'flex-end'}}>
+          <TouchableOpacity style={{flex:1}} onPress={() => setOpen(false)}/>
+          <View style={{backgroundColor:'#fff', borderTopLeftRadius:20, borderTopRightRadius:20, paddingTop:8, maxHeight:'60%'}}>
+            <View style={{width:40,height:4,borderRadius:2,backgroundColor:'#E0E0E0',alignSelf:'center',marginBottom:12}}/>
+            <Text style={{fontSize:scale(15),fontFamily:'Nunito-Bold',color:'#111827',paddingHorizontal:20,marginBottom:8}}>{label}</Text>
+            <FlatList
+              data={options}
+              keyExtractor={item => item}
+              renderItem={({item}) => (
+                <TouchableOpacity
+                  style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:20,paddingVertical:14,borderBottomWidth:1,borderColor:'#F3F4F6',
+                    ...(value === item ? {backgroundColor:'#EEF2FF'} : {})}}
+                  onPress={() => {onChange(item); setOpen(false);}}>
+                  <Text style={{fontSize:scale(14),fontFamily:'Kanit-Regular',color: value === item ? color.primary : '#374151',
+                    ...(value === item ? {fontFamily:'Nunito-Bold'} : {})}}>{item}</Text>
+                  {value === item && <MaterialCommunityIcons name="check-circle" size={18} color={color.primary}/>}
+                </TouchableOpacity>
+              )}
+              showsVerticalScrollIndicator={false}
+            />
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
 
 function Field({
   fieldKey,
@@ -146,6 +198,11 @@ export default function SignUp({navigation}) {
         .replace(/^0/, '');
       if (local.length !== 9) {
         showErr('Enter a valid Ethiopian mobile number (9 digits).');
+        return false;
+      }
+      // Region is required — needed for household search to find brokers
+      if (!form.region.trim()) {
+        showErr('Please select your region. Households search for brokers by location.');
         return false;
       }
     }
@@ -345,19 +402,27 @@ export default function SignUp({navigation}) {
                   maxLength={10}
                 />
               </View>
-              <View style={{flexDirection: 'row', gap: 10}}>
-                <Field
-                  fieldKey="region"
-                  icon="map-marker-outline"
-                  placeholder="Region (e.g. Addis Ababa)"
-                  value={form.region}
-                  onChange={v => updateForm('region', v)}
-                  half
+              <RegionPicker
+                label="Region"
+                required
+                value={form.region}
+                options={ETHIOPIA_REGIONS}
+                onChange={v => { updateForm('region', v); updateForm('subcity', ''); }}
+                placeholder="Select your region"
+              />
+              {form.region === 'Addis Ababa' ? (
+                <RegionPicker
+                  label="Subcity"
+                  value={form.subcity}
+                  options={ADDIS_SUBCITIES}
+                  onChange={v => { updateForm('subcity', v); updateForm('city', v); }}
+                  placeholder="Select subcity"
                 />
+              ) : (
                 <Field
                   fieldKey="subcity"
                   icon="city-variant-outline"
-                  placeholder="Subcity / City (e.g. Bole)"
+                  placeholder={form.region ? 'e.g. Bahir Dar, Gondar' : 'Select region first'}
                   value={form.subcity}
                   onChange={v => {
                     updateForm('subcity', v);
@@ -365,7 +430,7 @@ export default function SignUp({navigation}) {
                   }}
                   half
                 />
-              </View>
+              )}
               <Field
                 fieldKey="woreda"
                 icon="map-marker-radius-outline"

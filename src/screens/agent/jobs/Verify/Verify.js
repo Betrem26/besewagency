@@ -20,6 +20,7 @@ import KeyWords from '../PostVacancy/KeyWords';
 import Vacancy from '../PostVacancy/Vacancy';
 import SuccessFailModal from '../../../../components/modal/SuccessFailModal';
 import {REACT_NATIVE_GET_VACANCIES} from '@env';
+import {JOB_URL} from '../../../../config/api';
 
 
 function Verify({navigation}) {
@@ -261,7 +262,7 @@ function Verify({navigation}) {
       // }
     }, []);
      useEffect(() => {
-       const url = 'https://job.besewonline.com/vacancies/65b69499a215e288145b4da1';
+       const url = `${JOB_URL}/vacancies/65b69499a215e288145b4da1`;
          fetch(url, {
            method: 'GET',
            headers: {
@@ -347,7 +348,7 @@ function Verify({navigation}) {
 
   const verifyJob = () => {
     setIsLoading(false);
-    const url = `https://job.besewonline.com/vacancies/${singleVacancy._id}`;
+    const url = `${JOB_URL}/vacancies/${singleVacancy._id}`;
     const data = {
       updatedJobCategory: 'Updated Software Development',
       updatedJobTitle: 'Updated Software Engineer',

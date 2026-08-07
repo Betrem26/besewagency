@@ -56,18 +56,22 @@ export default function BrokerRequestFeed({navigation, route}) {
 
   // Claimed = assigned to this broker. agency_id may be string or object — normalise.
   const getAgencyIdText = useCallback((r) => {
-    const agencyValue = r?.agency_id ?? r?.broker_party_id ?? r?.agency?.id ?? r?.agency?.party_id ?? '';
+    // Check if broker sent any proposals for this request
+    if (Array.isArray(r?.proposals) && r.proposals.some(p => String(p.broker_party_id || p.agency_id || p.broker_id || '') === brokerId)) {
+      return brokerId;
+    }
+    const agencyValue = r?.agency_id ?? r?.broker_party_id ?? r?.broker_id ?? r?.agency?.id ?? r?.agency?.party_id ?? '';
     return typeof agencyValue === 'object'
       ? String(agencyValue?._id || agencyValue?.party_id || '')
       : String(agencyValue ?? '');
-  }, []);
+  }, [brokerId]);
 
   const isMineReq = useCallback((r) => {
     const agencyIdText = getAgencyIdText(r);
     return brokerId !== '' && agencyIdText === brokerId;
   }, [brokerId, getAgencyIdText]);
 
-  const openReqs = useMemo(() => dataSource.filter(r => r.status === REQUEST_STATUS.PENDING), [dataSource]);
+  const openReqs = useMemo(() => dataSource.filter(r => r.status === REQUEST_STATUS.PENDING || r.status === 'pending'), [dataSource]);
   const targetedReqs = useMemo(() => openReqs.filter(r => getAgencyIdText(r) === brokerId), [openReqs, brokerId, getAgencyIdText]);
   const generalReqs = useMemo(() => openReqs.filter(r => getAgencyIdText(r) !== brokerId), [openReqs, brokerId, getAgencyIdText]);
   const orderedOpen = useMemo(() => [...targetedReqs, ...generalReqs], [targetedReqs, generalReqs]);
@@ -77,15 +81,15 @@ export default function BrokerRequestFeed({navigation, route}) {
   ), [dataSource, isMineReq]);
 
   const proposalsSentReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED, 'proposal_sent', 'proposal_received', 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const acceptedReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && r.status === REQUEST_STATUS.MATCH_ACCEPTED,
+    isMineReq(r) && [REQUEST_STATUS.MATCH_ACCEPTED, 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const activeReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.ACTIVE, REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.COMPLETED].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.ACTIVE, REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.COMPLETED, 'active', 'completed'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const TABS = [
@@ -113,7 +117,7 @@ export default function BrokerRequestFeed({navigation, route}) {
   };
 
 
-  const renderTabBar = () => (
+  const renderTabBar = useCallback(() => (
     <View style={styles.tabBar}>
       {TABS.map(t => (
         <TouchableOpacity key={t.key} style={[styles.tab, activeTab === t.key && styles.tabActive]}
@@ -123,7 +127,7 @@ export default function BrokerRequestFeed({navigation, route}) {
         </TouchableOpacity>
       ))}
     </View>
-  );
+  ), [activeTab, TABS]);
 
   const renderEmpty = () => (
     <View style={[styles.card, {alignItems: 'center', padding: 40}]}> 
@@ -232,6 +236,15 @@ export default function BrokerRequestFeed({navigation, route}) {
                         <View style={{flex:1}}>
                           <Text style={{fontSize:scale(12), color:'#1B5E20', fontFamily:'Nunito-Bold'}}>{p.worker_name || p.reference_code || `Worker ${pi+1}`}{p.worker_age ? `  ·  Age ${p.worker_age}` : ''}</Text>
                           {p.experience_summary ? <Text style={{fontSize:scale(10), color:'#2E7D32', fontFamily:'Kanit-Regular', marginTop:2}}>{p.experience_summary}</Text> : null}
+                          {Array.isArray(p.work_history) && p.work_history.length > 0 && (
+                            <View style={{marginTop:4}}>
+                              {p.work_history.map((wh, wi) => (
+                                <Text key={wi} style={{fontSize:scale(9), color:'#1B5E20', fontFamily:'Kanit-Regular'}}>
+                                  🏠 {wh.employer}{wh.position ? ` · ${wh.position}` : ''}{wh.years ? ` (${wh.years}yr)` : ''}
+                                </Text>
+                              ))}
+                            </View>
+                          )}
                           {p.proposed_salary ? <Text style={{fontSize:scale(10), color:'#16A34A', fontFamily:'Nunito-Bold', marginTop:2}}>Agreed Salary: {p.proposed_salary}</Text> : null}
                           <View style={{flexDirection:'row', gap:8, marginTop:4}}>
                             <Text style={{fontSize:scale(9), color: p.id_verified ? '#2E7D32' : '#9CA3AF', fontFamily:'Kanit-Regular'}}>{p.id_verified ? '✓ ID Verified' : '✗ ID'}</Text>
@@ -280,6 +293,11 @@ export default function BrokerRequestFeed({navigation, route}) {
                           <View style={{flex:1}}>
                             <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#111827'}}>{p.worker_name || `Candidate ${pidx + 1}`}{p.worker_age ? `  ·  Age ${p.worker_age}` : ''}</Text>
                             <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#6B7280'}}>{p.experience_summary || '—'}</Text>
+                            {Array.isArray(p.work_history) && p.work_history.length > 0 && p.work_history.map((wh, wi) => (
+                              <Text key={wi} style={{fontFamily:'Kanit-Regular', fontSize:scale(10), color:'#374151'}}>
+                                🏠 {wh.employer}{wh.position ? ` · ${wh.position}` : ''}{wh.years ? ` (${wh.years}yr)` : ''}
+                              </Text>
+                            ))}
                           </View>
                           <View style={{backgroundColor: p.trust_score >= 70 ? '#E8F5E9' : p.trust_score >= 55 ? '#FFEDD5' : '#FEE2E2', borderRadius:8, paddingHorizontal:8, paddingVertical:4, alignItems:'center'}}>
                             <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(13), color: p.trust_score >= 70 ? '#2E7D32' : p.trust_score >= 55 ? '#B45309' : '#DC2626'}}>{p.trust_score ?? 0}</Text>
@@ -318,13 +336,18 @@ export default function BrokerRequestFeed({navigation, route}) {
                   <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>{req.status === REQUEST_STATUS.MATCH_ACCEPTED ? 'Match Accepted' : 'Proposal Sent'}</Text>
                 </View>
                 {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
-                  <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={()=>navigation.navigate('create-contract',{
-                    workerId: req.worker_party_id || req.candidate_party_id || '',
-                    workerName: req.worker_name || req.candidate_name || 'Worker',
-                    householdId: req.household_id || '',
-                    householdName: req.household_name || 'Household',
-                    requestId: req.id,
-                  })}>
+                  <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={() => {
+                    const firstProp = (Array.isArray(req.proposals) && req.proposals[0]) ? req.proposals[0] : (req.proposal || {});
+                    navigation.navigate('create-contract', {
+                      workerId: firstProp.worker_id || firstProp.candidate_party_id || firstProp.reference_code || req.worker_party_id || req.candidate_party_id || '',
+                      workerName: firstProp.worker_name || firstProp.name || firstProp.full_name || req.worker_name || req.candidate_name || '',
+                      householdId: req.household_id || '',
+                      householdName: req.household_name || 'Household Head',
+                      jobType: req.job_type || 'Full-Time Live-In',
+                      salary: firstProp.proposed_salary_amount || firstProp.proposed_salary || req.offered_salary || '',
+                      requestId: req.id,
+                    });
+                  }}>
                     <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
                     <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>Create Contract</Text>
                   </TouchableOpacity>
@@ -349,16 +372,17 @@ export default function BrokerRequestFeed({navigation, route}) {
       <TransparentNav back title="Household Requests"/>
       <FlatList
         data={currentData}
+        extraData={activeTab}
         keyExtractor={(req, idx) => String(req.id || req._id || req.request_id || idx)}
         renderItem={renderRequestItem}
         ListHeaderComponent={renderTabBar}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={<View style={{height:30}} />}
         contentContainerStyle={[styles.scroll, currentData.length === 0 && {flex:1}]}
-        initialNumToRender={6}
-        maxToRenderPerBatch={8}
-        windowSize={7}
-        removeClippedSubviews
+        initialNumToRender={8}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={false}
       />
       <SuccessFailModal
         modalVisibility={modal.visible} setModalVisibility={v=>setModal(p=>({...p,visible:v}))}

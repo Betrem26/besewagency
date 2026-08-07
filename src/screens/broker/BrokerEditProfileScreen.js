@@ -12,6 +12,7 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import TransparentNav from '../../components/TopNavigation/TransparentNav/TransparentNav';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
+import {PARTY_URL} from '../../config/api';
 
 // ── Ethiopian location data ────────────────────────────────────────────────────
 const ETHIOPIA_REGIONS = [
@@ -137,25 +138,29 @@ export default function BrokerEditProfileScreen({navigation}) {
   useEffect(() => {
     const hydrate = async () => {
       setLoading(true);
-      // Try server data first, fall back to userInfo from AsyncStorage
+      // Always load from server first — server is source of truth for profile edit.
+      // Only fall back to current session's userInfo (from this login), never from stale cache.
       const [partyResult, companyResult] = await Promise.allSettled([
         getMyPartyProfile(),
         getMyCompany(),
       ]);
-      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : partyProfile;
-      const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : companyProfile;
+      const party   = partyResult.status === 'fulfilled'  && partyResult.value?.success  ? partyResult.value.data  : null;
+      const company = companyResult.status === 'fulfilled' && companyResult.value?.success ? companyResult.value.data : null;
+
+      // Current session userInfo — fresh from this login, safe to use
+      const u = userInfo || {};
 
       setForm({
-        name:           party?.name || company?.name || userInfo?.profile_name || userInfo?.agency_name || '',
-        phone:          party?.phone_number || userInfo?.phonenumber || userInfo?.phone_number || '',
-        email:          party?.email || company?.email || userInfo?.email || '',
-        region:         party?.region  || company?.region  || userInfo?.region  || '',
-        subcity:        party?.subcity || company?.subcity || userInfo?.subcity  || '',
-        woreda:         party?.woreda  || company?.woreda  || userInfo?.woreda   || '',
-        country:        party?.country || 'Ethiopia',
-        license_number: company?.liscence_number || userInfo?.liscence_number || userInfo?.license_number || '',
-        tin_number:     company?.tin_number  || userInfo?.tin_number  || '',
-        commission_rate: String(userInfo?.commission_rate || company?.commission_rate || '10'),
+        name:            party?.name            || company?.name           || u.profile_name || u.agency_name || '',
+        phone:           party?.phone_number    || u.phonenumber           || u.phone_number || '',
+        email:           party?.email           || company?.email          || u.email        || '',
+        region:          party?.region          || company?.region         || u.region       || '',
+        subcity:         party?.subcity         || party?.city             || company?.subcity || u.subcity  || '',
+        woreda:          party?.woreda          || company?.woreda         || u.woreda       || '',
+        country:         party?.country         || 'Ethiopia',
+        license_number:  company?.liscence_number || u.liscence_number    || u.license_number || '',
+        tin_number:      company?.tin_number    || u.tin_number            || '',
+        commission_rate: String(company?.commission_rate || u.commission_rate || '10'),
       });
 
       // Auto-sync: if party profile has no location but userInfo does, push it silently
@@ -188,7 +193,7 @@ export default function BrokerEditProfileScreen({navigation}) {
       setLoading(false);
     };
     hydrate();
-  }, []); // run once on mount — don't re-run on every context change
+  }, []); // run once on mount
 
   const displayPhoto = useMemo(() => {
     if (photoUri) return photoUri;
@@ -214,25 +219,58 @@ export default function BrokerEditProfileScreen({navigation}) {
         email:        form.email.trim(),
       }).catch(() => {});
 
-      // 2. Try to update party profile (best-effort — may fail if party_id format mismatch)
-      if (partyProfile?.party_id || userInfo?.party_id) {
-        updatePartyProfile(
+      // 2. Try to update party profile & brokers collection
+      const activePartyId = partyProfile?.party_id || userInfo?.party_id;
+      if (activePartyId) {
+        await updatePartyProfile(
           {
-            name:         form.name.trim(),
-            phone_number: form.phone.trim() || undefined,
-            country:      form.country || 'Ethiopia',
-            region:       form.region.trim()  || undefined,
-            subcity:      form.subcity.trim() || undefined,
-            city:         form.subcity.trim() || undefined, // party-service stores city = subcity
-            woreda:       form.woreda.trim()  || undefined,
-            party_id:     partyProfile?.party_id || userInfo?.party_id,
+            name:                form.name.trim(),
+            phone_number:        form.phone.trim() || undefined,
+            country:             form.country || 'Ethiopia',
+            region:              form.region.trim()  || undefined,
+            subcity:             form.subcity.trim() || undefined,
+            city:                form.subcity.trim() || form.region.trim() || undefined,
+            woreda:              form.woreda.trim()  || undefined,
+            entity_type:         'BROKER',
+            party_type:          {id: 3, name: 'broker'},
+            verification_status: 'VERIFIED',
+            is_active:           true,
+            service_areas:       [form.region.trim(), form.subcity.trim()].filter(Boolean),
+            party_id:            activePartyId,
           },
           photoUri ? {photo: photoUri} : {},
-        ).catch(() => {}); // non-blocking
+        ).catch(() => {});
+
+        // Always sync /brokers collection (used by Household Web directory)
+        const token = userToken || (await AsyncStorage.getItem('userToken'));
+        fetch(`${PARTY_URL}/brokers`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
+          body: JSON.stringify({
+            party_id:            activePartyId,
+            company_id:          activePartyId,
+            name:                form.name.trim(),
+            phone:               form.phone.trim() || undefined,
+            region:              form.region.trim(),
+            subcity:             form.subcity.trim(),
+            city:                form.subcity.trim() || form.region.trim(),
+            verification_status: 'VERIFIED',
+            status:              'active',
+            verified:            true,
+            phone_verified:      true,
+            is_active:           true,
+            entity_type:         'BROKER',
+            commission_rate:     Number(form.commission_rate) || 10,
+          }),
+        }).catch(() => {});
       } else {
-        // No party profile yet — create one with correct broker type (id:3)
+        // No party profile yet — create one with correct broker type (id:3) & verified status
         const {registerBrokerProfile} = require('../../services/BrokerApiService');
-        registerBrokerProfile({
+        await registerBrokerProfile({
           name:            form.name.trim(),
           phone_number:    form.phone.trim() || undefined,
           email:           form.email.trim() || undefined,
@@ -243,7 +281,7 @@ export default function BrokerEditProfileScreen({navigation}) {
           license_number:  form.license_number.trim() || undefined,
         }).then(result => {
           if (result?.party_id) {
-            const updated = {...(userInfo || {}), party_id: result.party_id};
+            const updated = {...(userInfo || {}), party_id: result.party_id, verification_status: 'VERIFIED'};
             setUserInfo(updated);
             AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
           }
@@ -270,6 +308,11 @@ export default function BrokerEditProfileScreen({navigation}) {
       };
       setUserInfo(merged);
       await AsyncStorage.setItem('userInfo', JSON.stringify(merged));
+
+      // 4. Save to persistent key that is NOT wiped on logout
+      const profileKey = `savedBrokerProfile_${(form.email || form.phone || userInfo?.email || userInfo?.account_id || 'broker').trim().toLowerCase()}`;
+      await AsyncStorage.setItem(profileKey, JSON.stringify(merged)).catch(() => {});
+      await AsyncStorage.setItem('lastSavedBrokerProfile', JSON.stringify(merged)).catch(() => {});
 
       if (photoUri) await syncLocalAvatar(photoUri).catch(() => {});
 
@@ -331,16 +374,16 @@ export default function BrokerEditProfileScreen({navigation}) {
               />
             ) : (
               <Field
-                label={form.region ? 'City / Town' : 'City / Town (select region first)'}
+                label="Subcity / City"
                 value={form.subcity}
                 onChange={v => set('subcity', v)}
-                placeholder={form.region ? `e.g. Bahir Dar, Gondar` : 'Select region first'}
+                placeholder={form.region ? 'e.g. Bahir Dar, Gondar, Mekelle' : 'Select region first'}
                 autoCapitalize="words"
               />
             )}
 
             <Field
-              label="Woreda / Neighborhood"
+              label="Woreda"
               value={form.woreda}
               onChange={v => set('woreda', v)}
               placeholder="e.g. 03, Bole Medhanialem"

@@ -12,22 +12,8 @@ function Companies() {
      const {translate} = useContext(PreferenceContext);
   const width=Dimensions.get('window').width-50
   const [companieFilter, setcompanieFilter] = useState('');
-  data = [
-    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:{uri:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSCq-ljkusSl7JZ5mzREaq0RMzgNHWLRQp9PFvKFuYY-Q&s"},isFavorite:true,hires: 9,},
-    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:{uri:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSCq-ljkusSl7JZ5mzREaq0RMzgNHWLRQp9PFvKFuYY-Q&s"},isFavorite:false,hires: 3,},
-    {company: 'addis bank', vacancies: 12, employee: 'abreham',verified:true, image:{uri:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSCq-ljkusSl7JZ5mzREaq0RMzgNHWLRQp9PFvKFuYY-Q&s"},isFavorite:true,hires: 6,},
-     {company: 'commercial bank', vacancies: 12, employee: 'solomon',verified:true, image:{uri:"https://upload.wikimedia.org/wikipedia/en/6/6c/CBE_SA.png"},isFavorite:true,hires: 8,},
-     {company: 'commercial bank', vacancies: 12, employee: 'solomon',verified:true, image:{uri:"https://upload.wikimedia.org/wikipedia/en/6/6c/CBE_SA.png"},isFavorite:false,hires: 1,},
-     {company: 'commercial bank', vacancies: 12, employee: 'solomon',verified:true, image:{uri:"https://upload.wikimedia.org/wikipedia/en/6/6c/CBE_SA.png"},isFavorite:true,hires: 19,},
-
-  ];
-    frequent = [
-      {company: 'addis bank', hires: 12, verified: true},
-      {company: 'bank of abyssinya', hires: 15, verified: true},
-      {company: 'bank of abyssinya', hires: 15, verified: true},
-      {company: 'bank of abyssinya', hires: 15,verified:true},
-      {company: 'bank of abyssinya', hires: 15,verified:true},
-    ];
+  data = [];
+  frequent = [];
   return (
     <View style={[{paddingTop: 20}]}>
       <UnderlinedFilter

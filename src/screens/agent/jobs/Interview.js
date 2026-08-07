@@ -72,7 +72,7 @@ export default function Interview({navigation}) {
       id_type: {id: 1, name: 'kebele'},
       id_num: '',
       photo: {
-        uri: 'https://t4.ftcdn.net/jpg/03/64/21/11/360_F_364211147_1qgLVxv1Tcq0Ohz3FawUfrtONzz8nq3e.jpg',
+        uri: null,
       },
       cv: '',
       has_point: '',
@@ -97,7 +97,7 @@ export default function Interview({navigation}) {
       id_type: {id: 1, name: 'kebele'},
       id_num: '',
       photo: {
-        uri: 'https://t4.ftcdn.net/jpg/03/64/21/11/360_F_364211147_1qgLVxv1Tcq0Ohz3FawUfrtONzz8nq3e.jpg',
+        uri: null,
       },
       cv: '',
       has_point: '',
@@ -122,7 +122,7 @@ export default function Interview({navigation}) {
       id_type: {id: 1, name: 'kebele'},
       id_num: '',
       photo: {
-        uri: 'https://t4.ftcdn.net/jpg/03/64/21/11/360_F_364211147_1qgLVxv1Tcq0Ohz3FawUfrtONzz8nq3e.jpg',
+        uri: null,
       },
       cv: '',
       has_point: '',
@@ -147,7 +147,7 @@ export default function Interview({navigation}) {
       id_type: {id: 1, name: 'kebele'},
       id_num: '',
       photo: {
-        uri: 'https://t4.ftcdn.net/jpg/03/64/21/11/360_F_364211147_1qgLVxv1Tcq0Ohz3FawUfrtONzz8nq3e.jpg',
+        uri: null,
       },
       cv: '',
       has_point: '',

@@ -27,6 +27,7 @@ import MultiSelect from '../../../../components/Input/MultiSelect';
 import {REACT_NATIVE_GET_JOB_CATEGORY} from '@env';
 import SuccessFailModal from '../../../../components/modal/SuccessFailModal';
 import Radio from '../../../../components/Select/Radio';
+import {JOB_URL, PARTY_URL} from '../../../../config/api';
 
 function AddJobDetails({navigation}) {
   const {translate} = useContext(PreferenceContext);
@@ -211,10 +212,11 @@ function AddJobDetails({navigation}) {
   const [category, setcategory] = useState('');
   const [categoryList, setcategoryList] = useState('');
   const [showaddCatagory, setshowaddCatagory] = useState(false);
+
   const fetchCompany= async () => {
     try {
       const response = await fetch(
-        'https://party.besewonline.com/company-data',
+        `${PARTY_URL}/company-data`,
         {
           headers: {
             Accept: 'application/json',
@@ -237,7 +239,7 @@ function AddJobDetails({navigation}) {
   };
     const fetchJobs = async () => {
       try {
-        const response = await fetch('https://job.besewonline.com/job-common', {
+        const response = await fetch(`${JOB_URL}/job-common`, {
           headers: {
             Accept: 'application/json',
           },
@@ -257,7 +259,7 @@ function AddJobDetails({navigation}) {
 
   const fetchCatagory = async () => {
     try {
-      const response = await fetch('https://job.besewonline.com/job-category', {
+      const response = await fetch(`${JOB_URL}/job-category`, {
         headers: {
           Accept: 'application/json',
         },

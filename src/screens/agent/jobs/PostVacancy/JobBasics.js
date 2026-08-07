@@ -12,6 +12,8 @@ import CustomDropDown from '../../../../components/Input/CustomDropDown';
 import { scale } from 'react-native-size-matters';
 import { PreferenceContext } from '../../../../Hooks/useContext/Preference';
 
+import {JOB_URL} from '../../../../config/api';
+
 function JobBasics({jobData,setJobData, inputError, setinputError, route}) {
 
   const {translate} = useContext(PreferenceContext);
@@ -39,7 +41,7 @@ console.log({jobData: jobData});
    const fetchCatagory = async () => {
      try {
        const response = await fetch(
-         'https://job.besewonline.com/job-category',
+         `${JOB_URL}/job-category`,
          {
            headers: {
              Accept: 'application/json',

@@ -16,8 +16,9 @@ import {color} from '../../styles/Styles';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {useLocalization} from '../../Hooks/useContext/Preference';
 import SuccessFailModal from '../../components/modal/SuccessFailModal';
+import {ACCOUNT_URL} from '../../config/api';
 
-const ACCOUNT_HOST = 'account.besewonline.com';
+const ACCOUNT_HOST = ACCOUNT_URL.replace('https://', '');
 
 function parseParams(url) {
   try {

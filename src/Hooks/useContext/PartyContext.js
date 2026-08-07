@@ -5,11 +5,12 @@
 import React, {createContext, useState, useCallback, useContext} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AuthContext} from './AuthContext';
+import {PARTY_URL, ACCOUNT_URL} from '../../config/api';
 
 export const PartyContext = createContext();
 
-const PARTY_BASE = 'https://party.besewonline.com';
-const ACCOUNT_BASE = 'https://account.besewonline.com';
+const PARTY_BASE = PARTY_URL;
+const ACCOUNT_BASE = ACCOUNT_URL;
 
 export const PARTY_TYPES = {
   AGENCY: 'agency',
@@ -249,7 +250,7 @@ export const PartyProvider = ({children}) => {
         // already be valid server identifiers; otherwise use the authenticated
         // `/party-profiles` endpoint without a client-supplied ID.
         const candidatePartyId = partyId ? String(partyId).trim().toUpperCase() : '';
-        const sanitizedPartyId = /^[A-Z]{2,}\d{2}-\d+-[A-Z]+-\d+$/.test(candidatePartyId)
+        const sanitizedPartyId = /^[A-Z]{2,}\d{2}-\d+-[A-Z]+-[A-Z0-9]+$/.test(candidatePartyId)
           ? candidatePartyId
           : null;
 
@@ -260,33 +261,46 @@ export const PartyProvider = ({children}) => {
           ? `${PARTY_BASE}/party-profiles/${encodeURIComponent(sanitizedPartyId)}`
           : `${PARTY_BASE}/party-profiles`;
 
-        // No trust score pre-check needed — handled by endpoint fallback below
-
-        const formData = new FormData();
-        Object.entries(updates).forEach(([k, v]) => {
-          // party_id is handled once below, after strict validation.
-          if (k === 'partyId' || k === 'party_id') return;
-          appendFormValue(formData, k, v);
-        });
-        if (sanitizedPartyId) appendFormValue(formData, 'party_id', sanitizedPartyId);
-
+        let res;
         if (hasFiles) {
+          // Multipart only when there are actual files
+          const formData = new FormData();
+          Object.entries(updates).forEach(([k, v]) => {
+            if (k === 'partyId' || k === 'party_id') return;
+            appendFormValue(formData, k, v);
+          });
+          if (sanitizedPartyId) appendFormValue(formData, 'party_id', sanitizedPartyId);
           Object.entries(files).forEach(([k, file]) => {
             if (!file) return;
             const payload = typeof file === 'string' ? fileFromUri(file, k) : file;
             if (payload) formData.append(k, payload);
           });
+          res = await fetch(url, {
+            method: 'PUT',
+            headers: {
+              Accept: 'application/json',
+              ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: formData,
+          });
+        } else {
+          // JSON when no files — party-service parses region/subcity correctly from JSON
+          const jsonBody = {};
+          Object.entries(updates).forEach(([k, v]) => {
+            if (k === 'partyId') return;
+            if (v !== undefined && v !== null) jsonBody[k] = v;
+          });
+          if (sanitizedPartyId) jsonBody.party_id = sanitizedPartyId;
+          res = await fetch(url, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              ...(token ? {Authorization: `Bearer ${token}`} : {}),
+            },
+            body: JSON.stringify(jsonBody),
+          });
         }
-
-        // API documents multipart for both create and update (even without files)
-        const res = await fetch(url, {
-          method: 'PUT',
-          headers: {
-            Accept: 'application/json',
-            ...(token ? {Authorization: `Bearer ${token}`} : {}),
-          },
-          body: formData,
-        });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           const merged = {...(partyProfile || {}), ...updates, ...data};
@@ -315,10 +329,14 @@ export const PartyProvider = ({children}) => {
                 last_name:    updates.last_name || partyProfile?.last_name,
                 email:        updates.email || partyProfile?.email,
                 phone_number: updates.phone_number || partyProfile?.phone_number,
-                city:         updates.city || partyProfile?.city,
+                city:         updates.city || updates.subcity || partyProfile?.city,
+                subcity:      updates.subcity || partyProfile?.subcity,
                 region:       updates.region || partyProfile?.region,
                 country:      'Ethiopia',
-                party_type:   updates.party_type || partyProfile?.party_type || {id: 1, name: 'Individual'},
+                entity_type:  'BROKER',
+                verification_status: 'VERIFIED',
+                is_active:    true,
+                party_type:   updates.party_type || partyProfile?.party_type || {id: 3, name: 'Company'},
                 created_by:   '_self',
                 ...(sanitizedPartyId ? {party_id: sanitizedPartyId} : {}),
               }),

@@ -34,6 +34,7 @@ export default function ProposalReview({route, navigation}) {
       age:          w.age ? String(w.age) : '',
       experience:   String(w.experience_years || 0),
       location:     w.preferred_location || w.region || '',
+      work_history: Array.isArray(w.work_history) ? w.work_history : [],
       // Keep languages as array internally — join only for display/editing
       languages:    Array.isArray(w.languages)
                       ? w.languages
@@ -82,7 +83,10 @@ export default function ProposalReview({route, navigation}) {
           worker_age:             p.age ? Number(p.age) : null,
           worker_location:        p.location || '',
           job_type:               request?.job_type || p.services || 'Household services',
-          experience_summary:     `${p.experience} years · ${p.services}`,
+          experience_summary:     p.work_history && p.work_history.length
+                                    ? `${p.experience} yrs exp · Previous: ${p.work_history.map(w => `${w.employer}${w.position ? ' ('+w.position+')' : ''}`).join(', ')}`
+                                    : `${p.experience} years · ${p.services}`,
+          work_history:           p.work_history && p.work_history.length ? p.work_history : undefined,
           trust_score:            p.score,
           trust_tier:             p.tier,
           id_verified:            p.id_verified,
@@ -188,6 +192,16 @@ export default function ProposalReview({route, navigation}) {
                   <Text style={s.workerName}>{p.services || 'Household services'}</Text>
                   <Text style={s.workerMeta}>{p.name}{p.age ? ` · Age ${p.age}` : ''}</Text>
                   <Text style={s.workerMeta}>{p.experience} yrs</Text>
+                  {/* Work history */}
+                  {p.work_history && p.work_history.length > 0 && (
+                    <View style={{marginTop:4}}>
+                      {p.work_history.map((wh, wi) => (
+                        <Text key={wi} style={[s.workerMeta, {color:'#374151'}]}>
+                          🏠 {wh.employer}{wh.position ? ` · ${wh.position}` : ''}{wh.years ? ` (${wh.years}yr)` : ''}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
                   {/* Matched services badges: show which request services this proposal covers */}
                   {(() => {
                     const reqSV = (request?.required_services || []).map(sv => String(sv).toLowerCase());
