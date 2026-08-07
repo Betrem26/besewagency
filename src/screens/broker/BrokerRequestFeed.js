@@ -216,7 +216,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                   </Text>
                   {req.household_response_note ? (
                     <Text style={{fontSize:scale(11), color:'#1B5E20', fontFamily:'Kanit-Regular', marginTop:4, fontStyle:'italic'}}>
-                      "{req.household_response_note}"
+                      {`"${req.household_response_note}"`}
                     </Text>
                   ) : (
                     <Text style={{fontSize:scale(11), color:'#1B5E20', fontFamily:'Kanit-Regular', marginTop:4}}>
@@ -269,7 +269,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                 <View style={{backgroundColor:'#FFEBEE', padding:8, borderRadius:6, marginBottom:4, borderWidth:1, borderColor:'#FFCDD2'}}>
                   <Text style={{fontSize:scale(11), color:'#C62828', fontFamily:'Nunito-Bold'}}>⚠️ Household Feedback / Declined</Text>
                   <Text style={{fontSize:scale(10), color:'#D32F2F', fontFamily:'Kanit-Regular', marginTop:2}}>
-                    "{req.household_rejection_reason}"
+                    {`"${req.household_rejection_reason}"`}
                   </Text>
                 </View>
               ) : null}

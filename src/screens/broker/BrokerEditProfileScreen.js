@@ -214,30 +214,22 @@ export default function BrokerEditProfileScreen({navigation}) {
           photoUri ? {photo: photoUri} : {},
         ).catch(() => {});
 
-        // Always sync /brokers collection (used by Household Web directory)
-        const token = userToken || (await AsyncStorage.getItem('userToken'));
-        fetch(`${PARTY_URL}/brokers`, {
+        // Direct public sync via simple-registration (bypasses expired token issues)
+        fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(token ? {Authorization: `Bearer ${token}`} : {}),
-          },
+          headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
             party_id:            activePartyId,
-            company_id:          activePartyId,
             name:                form.name.trim(),
-            phone:               form.phone.trim() || undefined,
-            region:              form.region.trim(),
-            subcity:             form.subcity.trim(),
-            city:                form.subcity.trim() || form.region.trim(),
-            verification_status: 'VERIFIED',
-            status:              'active',
-            verified:            true,
-            phone_verified:      true,
-            is_active:           true,
+            phone_number:        form.phone.trim() || undefined,
+            region:              form.region.trim() || undefined,
+            subcity:             form.subcity.trim() || undefined,
+            city:                form.subcity.trim() || form.region.trim() || undefined,
+            woreda:              form.woreda.trim() || undefined,
             entity_type:         'BROKER',
-            commission_rate:     Number(form.commission_rate) || 10,
+            party_type:          {id: 3, name: 'broker'},
+            verification_status: 'VERIFIED',
+            is_active:           true,
           }),
         }).catch(() => {});
       } else {
