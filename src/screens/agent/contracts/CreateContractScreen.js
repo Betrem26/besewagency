@@ -135,11 +135,12 @@ export default function CreateContractScreen({navigation, route}) {
   const handleCreate = async (asDraft = false) => {
     setIsLoading(true);
     try {
-      // Log what we have for debugging
       console.log('[CreateContract] workerId:', workerId, 'workerName:', form.worker_name, 'requestId:', requestId);
 
-      // Validate worker_id — required by party-service contracts endpoint
-      if (!workerId) {
+      // Use workerId from params OR from form (broker can enter manually)
+      const resolvedWorkerId = workerId || form.worker_id_manual || '';
+
+      if (!resolvedWorkerId) {
         setModal({visible:true, fail:true, title:'Missing Worker ID',
           message:'Worker ID not found. Please go back to HH Requests → Accepted tab and tap Create Contract from there.'});
         setIsLoading(false);
@@ -153,7 +154,7 @@ export default function CreateContractScreen({navigation, route}) {
 
       const contract = {
         // ── Required fields (CreateHouseholdContractDto) ──
-        worker_id:              workerId,
+        worker_id:              resolvedWorkerId,
         worker_name:            form.worker_name,
         request_id:             requestId,
         contract_type_name:     contractType,
@@ -243,6 +244,16 @@ export default function CreateContractScreen({navigation, route}) {
             <CustomTextInput label="worker_name" placeholder="Worker full name"
               input={form.worker_name} setInput={v => set('worker_name', v)}
               autoCapitalize="words" error={errors.worker_name}/>
+            {!workerId && (
+              <CustomTextInput
+                label="Worker Party ID"
+                placeholder="e.g. ETH26-1-TT-166"
+                input={form.worker_id_manual || ''}
+                setInput={v => set('worker_id_manual', v)}
+                autoCapitalize="characters"
+                error={!form.worker_id_manual ? 'Required — find this in My Workers tab' : ''}
+              />
+            )}
 
             <SectionTitle icon="home-account" color="#E91E63" title="Household" />
             <CustomTextInput label="household_name" placeholder="Household name"
@@ -318,7 +329,7 @@ export default function CreateContractScreen({navigation, route}) {
 
             {[
               ['Contract Type',    form.contract_type],
-              ['Worker',          form.worker_name],
+              ['Worker',          form.worker_name + (workerId || form.worker_id_manual ? ` (${workerId || form.worker_id_manual})` : '')],
               ['Household',       form.household_name],
               ['Gross Salary',    form.gross_salary ? `${Number(form.gross_salary).toLocaleString()} ETB/month` : '—'],
               ['Start Date',      form.start_date],
