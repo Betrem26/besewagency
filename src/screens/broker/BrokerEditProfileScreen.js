@@ -12,6 +12,7 @@ import AntDesign from 'react-native-vector-icons/AntDesign';
 import TransparentNav from '../../components/TopNavigation/TransparentNav/TransparentNav';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../../Hooks/useContext/PartyContext';
+import {PARTY_URL} from '../../config/api';
 
 // ── Ethiopian location data ────────────────────────────────────────────────────
 const ETHIOPIA_REGIONS = [
@@ -190,27 +191,58 @@ export default function BrokerEditProfileScreen({navigation}) {
         email:        form.email.trim(),
       }).catch(() => {});
 
-      // 2. Try to update party profile (best-effort — may fail if party_id format mismatch)
-      if (partyProfile?.party_id || userInfo?.party_id) {
-        updatePartyProfile(
+      // 2. Try to update party profile & brokers collection
+      const activePartyId = partyProfile?.party_id || userInfo?.party_id;
+      if (activePartyId) {
+        await updatePartyProfile(
           {
-            name:         form.name.trim(),
-            phone_number: form.phone.trim() || undefined,
-            country:      form.country || 'Ethiopia',
-            region:       form.region.trim()  || undefined,
-            subcity:      form.subcity.trim() || undefined,
-            city:         form.subcity.trim() || undefined,
-            woreda:       form.woreda.trim()  || undefined,
-            entity_type:  'BROKER',
-            party_type:   {id: 3, name: 'broker'},
-            party_id:     partyProfile?.party_id || userInfo?.party_id,
+            name:                form.name.trim(),
+            phone_number:        form.phone.trim() || undefined,
+            country:             form.country || 'Ethiopia',
+            region:              form.region.trim()  || undefined,
+            subcity:             form.subcity.trim() || undefined,
+            city:                form.subcity.trim() || form.region.trim() || undefined,
+            woreda:              form.woreda.trim()  || undefined,
+            entity_type:         'BROKER',
+            party_type:          {id: 3, name: 'Company'},
+            verification_status: 'VERIFIED',
+            is_active:           true,
+            service_areas:       [form.region.trim(), form.subcity.trim()].filter(Boolean),
+            party_id:            activePartyId,
           },
           photoUri ? {photo: photoUri} : {},
-        ).catch(() => {}); // non-blocking
+        ).catch(() => {});
+
+        // Always sync /brokers collection (used by Household Web directory)
+        const token = userToken || (await AsyncStorage.getItem('userToken'));
+        fetch(`${PARTY_URL}/brokers`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
+          body: JSON.stringify({
+            party_id:            activePartyId,
+            company_id:          activePartyId,
+            name:                form.name.trim(),
+            phone:               form.phone.trim() || undefined,
+            region:              form.region.trim(),
+            subcity:             form.subcity.trim(),
+            city:                form.subcity.trim() || form.region.trim(),
+            verification_status: 'VERIFIED',
+            status:              'active',
+            verified:            true,
+            phone_verified:      true,
+            is_active:           true,
+            entity_type:         'BROKER',
+            commission_rate:     Number(form.commission_rate) || 10,
+          }),
+        }).catch(() => {});
       } else {
-        // No party profile yet — create one with correct broker type (id:3)
+        // No party profile yet — create one with correct broker type (id:3) & verified status
         const {registerBrokerProfile} = require('../../services/BrokerApiService');
-        registerBrokerProfile({
+        await registerBrokerProfile({
           name:            form.name.trim(),
           phone_number:    form.phone.trim() || undefined,
           email:           form.email.trim() || undefined,
@@ -221,7 +253,7 @@ export default function BrokerEditProfileScreen({navigation}) {
           license_number:  form.license_number.trim() || undefined,
         }).then(result => {
           if (result?.party_id) {
-            const updated = {...(userInfo || {}), party_id: result.party_id};
+            const updated = {...(userInfo || {}), party_id: result.party_id, verification_status: 'VERIFIED'};
             setUserInfo(updated);
             AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
           }

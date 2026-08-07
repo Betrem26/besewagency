@@ -499,7 +499,7 @@ export const registerBrokerProfile = async ({
       name:         name.trim(),
       ...(phone_number ? {phone_number: phone_number.trim()} : {}),
       ...(email        ? {email: email.trim().toLowerCase()}  : {}),
-      party_type:   {id: 3, name: 'broker'},
+      party_type:   {id: 3, name: 'Company'},  // party-service uses 'Company' for id:3 broker type
       entity_type:  'BROKER',
       country:      'Ethiopia',
       created_by:   '_self',
@@ -509,23 +509,21 @@ export const registerBrokerProfile = async ({
   const partyId = partyData?.party_id || partyData?._id;
   if (!partyId) throw new Error('Could not create broker party profile');
 
-  // Step 2 — Update profile with location (SimpleRegistrationDto ignores these fields)
-  // PUT /party-profiles/{partyId} accepts free-form updates
-  if (region || subcity || woreda) {
-    fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(partyId)}`, {
-      method: 'PUT',
-      headers: h,
-      body: JSON.stringify({
-        ...(region  ? {region}  : {}),
-        ...(subcity ? {subcity, city: subcity} : {}),  // city = subcity for search
-        ...(woreda  ? {woreda}  : {}),
-        entity_type:          'BROKER',
-        specialized_in:       'Domestic Worker Placement',
-        verification_status:  'VERIFIED',
-        service_areas:        [region, subcity].filter(Boolean),
-      }),
-    }).catch(() => {}); // best-effort
-  }
+  // Step 2 — Update profile with location & verification
+  fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(partyId)}`, {
+    method: 'PUT',
+    headers: h,
+    body: JSON.stringify({
+      ...(region  ? {region, region_lower: region.toLowerCase()}  : {}),
+      ...(subcity ? {subcity, city: subcity, subcity_lower: subcity.toLowerCase()} : {}),
+      ...(woreda  ? {woreda}  : {}),
+      entity_type:          'BROKER',
+      specialized_in:       'Domestic Worker Placement',
+      verification_status:  'VERIFIED',
+      is_active:            true,
+      service_areas:        [region, subcity].filter(Boolean),
+    }),
+  }).catch(() => {});
 
   // Step 3 — Register in brokers collection
   fetch(`${PARTY_URL}/brokers`, {
@@ -534,6 +532,8 @@ export const registerBrokerProfile = async ({
     body: JSON.stringify({
       party_id:                    partyId,
       company_id:                  partyId,
+      name:                        name.trim(),
+      phone:                       phone_number ? phone_number.trim() : undefined,
       commission_rate:             commission_rate || 10,
       commission_first_month_only: true,
       service_areas:               [region, subcity].filter(Boolean),
@@ -541,6 +541,9 @@ export const registerBrokerProfile = async ({
       region,
       subcity,
       city:                        subcity,
+      entity_type:                 'BROKER',
+      verification_status:         'VERIFIED',
+      is_active:                   true,
     }),
   }).catch(() => {});
 

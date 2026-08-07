@@ -430,7 +430,7 @@ export const AuthProvider = ({children}) => {
     if (regionToSave && resolvedPartyId && token && role === 'broker') {
       const locationPayload = {
         entity_type:   'BROKER',
-        party_type:    {id: 3, name: 'broker'},
+        party_type:    {id: 3, name: 'Company'},
         region:        regionToSave,
         ...(subcityToSave ? {subcity: subcityToSave, city: subcityToSave} : {}),
         ...(pendingWoreda || normalizedUserInfo.woreda ? {woreda: pendingWoreda || normalizedUserInfo.woreda} : {}),
