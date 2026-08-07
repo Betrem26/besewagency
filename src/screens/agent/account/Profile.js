@@ -307,18 +307,20 @@ export default function AgentProfile({navigation}) {
             </View>
           )}
 
-          <PhoneOtpVerify
-            phone={form.phone}
-            title="Verify phone (OTP)"
-            onVerified={() =>
-              setModal({
-                visible: true,
-                fail: false,
-                title: 'Verified',
-                message: 'Phone number verified successfully.',
-              })
-            }
-          />
+          {editMode && (
+            <PhoneOtpVerify
+              phone={form.phone}
+              title="Verify phone (OTP)"
+              onVerified={() =>
+                setModal({
+                  visible: true,
+                  fail: false,
+                  title: 'Verified',
+                  message: 'Phone number verified successfully.',
+                })
+              }
+            />
+          )}
 
           {/* Agency stats */}
           {!editMode && (

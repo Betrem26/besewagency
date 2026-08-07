@@ -97,6 +97,7 @@ export default function CreateContractScreen({navigation, route}) {
   const set = (k, v) => {
     setForm(p => ({...p, [k]: v}));
     setErrors(p => ({...p, [k]: ''}));
+  };
 
   // If workerName not passed (empty proposal), resolve from local roster cache
   React.useEffect(() => {
@@ -110,7 +111,6 @@ export default function CreateContractScreen({navigation, route}) {
       }).catch(() => {});
     }
   }, [workerId, workerName]);
-  };
 
   const validate = () => {
     const e = {};

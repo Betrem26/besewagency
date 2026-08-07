@@ -675,7 +675,7 @@ export const JobRequestProvider = ({children}) => {
                             if (s === 'pending') return REQUEST_STATUS.PENDING;
                             if (s === 'claimed' || s === 'assigned_to_agency' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
                             if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
-                            if (s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                            if (s === 'proposal_accepted' || s === 'proposal accepted' || s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
                             if (s === 'interview_scheduled') return REQUEST_STATUS.INTERVIEW_SCHEDULED;
                             if (s === 'active') return REQUEST_STATUS.ACTIVE;
                             if (s === 'completed') return REQUEST_STATUS.COMPLETED;
@@ -751,7 +751,7 @@ export const JobRequestProvider = ({children}) => {
                               if (s === 'pending') return REQUEST_STATUS.PENDING;
                               if (s === 'assigned_to_agency' || s === 'claimed' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
                               if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
-                              if (s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                              if (s === 'proposal_accepted' || s === 'proposal accepted' || s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
                               if (s === 'active') return REQUEST_STATUS.ACTIVE;
                               if (s === 'completed') return REQUEST_STATUS.COMPLETED;
                               return REQUEST_STATUS.PENDING;

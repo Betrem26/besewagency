@@ -332,7 +332,7 @@ export default function BrokerRequestFeed({navigation, route}) {
               })()}
               <View style={{flexDirection:'row', justifyContent:'space-between', alignItems:'center'}}>
                 <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
-                  <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
+                  <MaterialCommunityIcons name="check-circle-outline" size={14} color={color.green}/>
                   <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>{req.status === REQUEST_STATUS.MATCH_ACCEPTED ? 'Match Accepted' : 'Proposal Sent'}</Text>
                 </View>
                 {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
@@ -360,7 +360,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                       requestId: req.id,
                     });
                   }}>
-                    <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
+                    <MaterialCommunityIcons name="file-plus-outline" size={14} color="#fff"/>
                     <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>Create Contract</Text>
                   </TouchableOpacity>
                 )}

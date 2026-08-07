@@ -1,8 +1,7 @@
 /**
  * BrokerProfile — Modern redesign 2026
  */
-import React, {useContext, useEffect, useState, useCallback} from 'react';
-import {
+import React, {useContext, useEffect, useState, useCallback} from 'react';import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   Alert, ActivityIndicator, RefreshControl, Image,
   StatusBar, Dimensions,
@@ -13,8 +12,8 @@ import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {AuthContext} from '../../Hooks/useContext/AuthContext';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 import {getBrokerWorkers} from '../../services/BrokerApiService';
-import {ContractContext} from '../../Hooks/useContext/ContractContext';
 
 // ── Broker Trust Score Calculator ─────────────────────────────────────────────
 // Score = quality ratios (0-100), not raw counts
@@ -136,7 +135,7 @@ function InfoChip({icon, text}) {
 
 export default function BrokerProfile({navigation}) {
   const {userInfo, logout, getAccountStatus} = useContext(AuthContext);
-  const {partyProfile, companyProfile, getMyPartyProfile, getMyCompany, loadCachedPartyProfile} = useContext(PartyContext);
+  const {partyProfile, companyProfile, getMyPartyProfile, getMyCompany, loadCachedPartyProfile, updatePartyProfile} = useContext(PartyContext);
   const {contracts, loadContracts} = useContext(ContractContext);
 
   const [isLoading,    setIsLoading]    = useState(false);
@@ -173,6 +172,31 @@ export default function BrokerProfile({navigation}) {
     setTrustData(data);
   }, [workers, contracts, userInfo, partyProfile]);
 
+  const handlePickPhoto = useCallback(() => {
+    Alert.alert('Update Photo', 'Choose source:', [
+      {text: '📷 Take Photo', onPress: async () => {
+        try {
+          const res = await launchCamera({mediaType:'photo', quality:0.8, saveToPhotos:false});
+          if (res.assets?.[0]) {
+            await syncLocalAvatar(res.assets[0].uri);
+            updatePartyProfile({}, {photo: res.assets[0].uri}).catch(()=>{});
+          }
+        } catch(_) {}
+      }},
+      {text: '🖼️ Choose from Gallery', onPress: async () => {
+        try {
+          const res = await launchImageLibrary({mediaType:'photo', selectionLimit:1});
+          if (res.assets?.[0]) {
+            await syncLocalAvatar(res.assets[0].uri);
+            updatePartyProfile({}, {photo: res.assets[0].uri}).catch(()=>{});
+          }
+        } catch(_) {}
+      }},
+      {text: 'Edit Full Profile', onPress: () => navigation.navigate('edit-profile')},
+      {text: 'Cancel', style: 'cancel'},
+    ]);
+  }, [syncLocalAvatar, updatePartyProfile, navigation]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await load();
@@ -192,6 +216,7 @@ export default function BrokerProfile({navigation}) {
   const city           = partyProfile?.city || companyProfile?.city || userInfo?.city || '';
   const region         = partyProfile?.region || companyProfile?.region || userInfo?.region || '';
   const companyName    = companyProfile?.company_name || companyProfile?.name || partyProfile?.name || '';
+  const showCompany    = companyName && String(companyName).trim() !== String(name).trim();
   const licenseNumber  = companyProfile?.license_number || companyProfile?.liscence_number || partyProfile?.license_number || '';
   const commissionRate = partyProfile?.commission_rate || companyProfile?.commission_rate || userInfo?.commission_rate || 10;
   const placements     = partyProfile?.number_of_completed_projects || companyProfile?.total_placements || 0;
@@ -230,7 +255,7 @@ export default function BrokerProfile({navigation}) {
           <View style={s.avatarRow}>
             <TouchableOpacity
               style={s.avatarOuter}
-              onPress={() => navigation.navigate('edit-profile')}
+              onPress={handlePickPhoto}
               activeOpacity={0.85}>
               {isLoading && !partyProfile ? (
                 <View style={s.avatarInner}>
@@ -257,15 +282,6 @@ export default function BrokerProfile({navigation}) {
               <Text style={s.heroName} numberOfLines={1}>{name}</Text>
               {email ? <Text style={s.heroEmail} numberOfLines={1}>{email}</Text> : null}
 
-              {/* Compact trust mini merged into hero */}
-              <TouchableOpacity activeOpacity={0.85} onPress={() => setShowTrustDetails(s => !s)} style={[s.trustMini, {marginTop:8}]}> 
-                <MaterialCommunityIcons name="shield-star-outline" size={16} color={trustData.levelColor}/>
-                <View style={{marginLeft:8}}>
-                  <Text style={{fontSize:14, fontFamily:'Nunito-Bold', color:trustData.levelColor}} numberOfLines={1}>{trustData.level}</Text>
-                  <Text style={{fontSize:12, fontFamily:'Kanit-Regular', color:'#6B7280'}}>{trustData.total_score}/100</Text>
-                </View>
-              </TouchableOpacity>
-
               {/* Status pill */}
               <View style={[s.statusPill,
                 isPending
@@ -285,7 +301,7 @@ export default function BrokerProfile({navigation}) {
           {/* Info chips */}
           <View style={s.chipRow}>
             <InfoChip icon="map-marker-outline" text={city && region ? `${city}, ${region}` : city || region}/>
-            <InfoChip icon="office-building-outline" text={companyName}/>
+            {showCompany ? <InfoChip icon="office-building-outline" text={companyName}/> : null}
             <InfoChip icon="phone-outline" text={phone}/>
           </View>
 
@@ -298,8 +314,6 @@ export default function BrokerProfile({navigation}) {
             value={rating > 0 ? Number(rating).toFixed(1) : '—'}
             label="Rating"
             accent="#F59E0B"/>
-          <View style={s.statDivider}/>
-          <StatTile icon="shield-check-outline" value={`${trustData.total_score}`} label="Trust" accent={trustData.levelColor}/>
         </View>
 
         {/* ── Trust Score Card (collapsible) ────────────────────────────────── */}
@@ -379,20 +393,20 @@ export default function BrokerProfile({navigation}) {
           </View>
 
             {[
-            {icon:'phone-outline',               label:'Phone',       val: phone || '—'},
-            {icon:'map-marker-outline',          label:'City',        val: city || '—'},
-            {icon:'map-outline',                 label:'Region',      val: region || '—'},
-            {icon:'office-building-outline',     label:'Company',     val: companyName || '—'},
-            {icon:'card-account-details-outline',label:'License No.', val: licenseNumber || '—'},
-          ].map((row, i, arr) => (
-            <View key={i} style={[s.infoRow, i === arr.length - 1 && {borderBottomWidth: 0}]}>
-              <View style={s.infoIconWrap}>
-                <MaterialCommunityIcons name={row.icon} size={15} color={color.primary}/>
+              {icon:'phone-outline',               label:'Phone',       val: phone || '—'},
+              {icon:'map-marker-outline',          label:'City',        val: city || '—'},
+              {icon:'map-outline',                 label:'Region',      val: region || '—'},
+              {icon:'office-building-outline',     label:'Company',     val: companyName || '—'},
+              {icon:'card-account-details-outline',label:'License No.', val: licenseNumber || '—'},
+            ].filter(r => !(r.label === 'Company' && (!r.val || r.val === '—' || String(r.val).trim() === String(name).trim()))).map((row, i, arr) => (
+              <View key={i} style={[s.infoRow, i === arr.length - 1 && {borderBottomWidth: 0}]}>
+                <View style={s.infoIconWrap}>
+                  <MaterialCommunityIcons name={row.icon} size={15} color={color.primary}/>
+                </View>
+                <Text style={s.infoLabel}>{row.label}</Text>
+                <Text style={s.infoValue} numberOfLines={1}>{row.val}</Text>
               </View>
-              <Text style={s.infoLabel}>{row.label}</Text>
-              <Text style={s.infoValue} numberOfLines={1}>{row.val}</Text>
-            </View>
-          ))}
+            ))}
 
           <TouchableOpacity
             style={s.editBtn}
