@@ -15,11 +15,12 @@ import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import {getBrokerWorkers} from '../../../services/BrokerApiService';
+import {PartyContext} from '../../../Hooks/useContext/PartyContext';
 import {getUnifiedTrustScore, getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
 
 const getDisplayName = (w = {}) => {
   const firstLast = [w.first_name, w.last_name].filter(Boolean).join(' ').trim();
-  return w.full_name || w.profile_name || w.name || firstLast || w.party_id || 'Worker';
+  return w.full_name || w.display_name || w.profile_name || w.name || firstLast || w.party_id || 'Worker';
 };
 
 const TABS = [
@@ -31,6 +32,7 @@ const TABS = [
 export default function MyWorkers({navigation}) {
   const {userInfo} = useContext(AuthContext);
   const {getScoreData, loadScoreData} = useContext(TrustScoreContext);
+  const {getPartyProfileById} = useContext(PartyContext);
   const [tab,        setTab]        = useState('available');
   const [available,  setAvailable]  = useState([]);
   const [assigned,   setAssigned]   = useState([]);
@@ -46,12 +48,27 @@ export default function MyWorkers({navigation}) {
     try {
       const data = await getBrokerWorkers();
       const all  = Array.isArray(data) ? data : data?.employees || data?.data || [];
-      setAvailable(all.filter(w => !w.availability_status || w.availability_status === 'available'));
-      setAssigned(all.filter(w => ['assigned','active'].includes(w.availability_status)));
-      setPending(all.filter(w => w.availability_status === 'pending_proposal'));
+
+      // Enrich workers missing full_name from their party profile (background, no-block)
+      const enriched = await Promise.all(all.map(async w => {
+        if (!w.full_name && !w.name && w.party_id) {
+          try {
+            const result = await getPartyProfileById(w.party_id);
+            if (result?.success && result?.data) {
+              const p = result.data;
+              const name = p.name || [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
+              if (name) return {...w, full_name: name};
+            }
+          } catch(_) {}
+        }
+        return w;
+      }));
+      setAvailable(enriched.filter(w => !w.availability_status || w.availability_status === 'available'));
+      setAssigned(enriched.filter(w => ['assigned','active'].includes(w.availability_status)));
+      setPending(enriched.filter(w => w.availability_status === 'pending_proposal'));
       // Load all score data in parallel — don't block render
       Promise.all(
-        all.map(w => { const id = w.party_id || w._id; return id ? loadScoreData(id) : null; })
+        enriched.map(w => { const id = w.party_id || w._id; return id ? loadScoreData(id) : null; })
       ).then(() => setScoresReady(true)).catch(() => setScoresReady(true));
     } catch (_) {
       setAvailable([]); setAssigned([]); setPending([]);
