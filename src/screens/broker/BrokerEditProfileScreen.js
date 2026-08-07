@@ -192,7 +192,8 @@ export default function BrokerEditProfileScreen({navigation}) {
       }).catch(() => {});
 
       // 2. Try to update party profile & brokers collection
-      const activePartyId = partyProfile?.party_id || userInfo?.party_id;
+      const storedPartyId = await AsyncStorage.getItem('partyId').catch(() => null);
+      const activePartyId = partyProfile?.party_id || userInfo?.party_id || userInfo?.agency_id || userInfo?.sub || userInfo?._id || userInfo?.id || storedPartyId;
       if (activePartyId) {
         await updatePartyProfile(
           {
