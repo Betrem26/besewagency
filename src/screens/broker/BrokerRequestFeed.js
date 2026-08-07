@@ -56,18 +56,22 @@ export default function BrokerRequestFeed({navigation, route}) {
 
   // Claimed = assigned to this broker. agency_id may be string or object — normalise.
   const getAgencyIdText = useCallback((r) => {
-    const agencyValue = r?.agency_id ?? r?.broker_party_id ?? r?.agency?.id ?? r?.agency?.party_id ?? '';
+    // Check if broker sent any proposals for this request
+    if (Array.isArray(r?.proposals) && r.proposals.some(p => String(p.broker_party_id || p.agency_id || p.broker_id || '') === brokerId)) {
+      return brokerId;
+    }
+    const agencyValue = r?.agency_id ?? r?.broker_party_id ?? r?.broker_id ?? r?.agency?.id ?? r?.agency?.party_id ?? '';
     return typeof agencyValue === 'object'
       ? String(agencyValue?._id || agencyValue?.party_id || '')
       : String(agencyValue ?? '');
-  }, []);
+  }, [brokerId]);
 
   const isMineReq = useCallback((r) => {
     const agencyIdText = getAgencyIdText(r);
     return brokerId !== '' && agencyIdText === brokerId;
   }, [brokerId, getAgencyIdText]);
 
-  const openReqs = useMemo(() => dataSource.filter(r => r.status === REQUEST_STATUS.PENDING), [dataSource]);
+  const openReqs = useMemo(() => dataSource.filter(r => r.status === REQUEST_STATUS.PENDING || r.status === 'pending'), [dataSource]);
   const targetedReqs = useMemo(() => openReqs.filter(r => getAgencyIdText(r) === brokerId), [openReqs, brokerId, getAgencyIdText]);
   const generalReqs = useMemo(() => openReqs.filter(r => getAgencyIdText(r) !== brokerId), [openReqs, brokerId, getAgencyIdText]);
   const orderedOpen = useMemo(() => [...targetedReqs, ...generalReqs], [targetedReqs, generalReqs]);
@@ -77,15 +81,15 @@ export default function BrokerRequestFeed({navigation, route}) {
   ), [dataSource, isMineReq]);
 
   const proposalsSentReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED, 'proposal_sent', 'proposal_received', 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const acceptedReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && r.status === REQUEST_STATUS.MATCH_ACCEPTED,
+    isMineReq(r) && [REQUEST_STATUS.MATCH_ACCEPTED, 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const activeReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.ACTIVE, REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.COMPLETED].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.ACTIVE, REQUEST_STATUS.CONTRACT_PENDING, REQUEST_STATUS.COMPLETED, 'active', 'completed'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const TABS = [

@@ -204,7 +204,7 @@ export default function BrokerEditProfileScreen({navigation}) {
             city:                form.subcity.trim() || form.region.trim() || undefined,
             woreda:              form.woreda.trim()  || undefined,
             entity_type:         'BROKER',
-            party_type:          {id: 3, name: 'Company'},
+            party_type:          {id: 3, name: 'broker'},
             verification_status: 'VERIFIED',
             is_active:           true,
             service_areas:       [form.region.trim(), form.subcity.trim()].filter(Boolean),

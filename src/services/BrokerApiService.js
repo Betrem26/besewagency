@@ -252,34 +252,54 @@ export const deleteAssignment = async (id) => {
  */
 /**
  * getBrokerWorkers — returns local cache immediately, syncs from server in background.
- * Server source: GET /domestic-workers?broker_party_id={id}
- * This is the correct endpoint — domestic workers are registered under a broker,
- * not as agency HR employees.
+ * If local cache is empty, waits for server response before returning.
+ * Server source: GET /domestic-workers/search — filter by broker_party_id client-side.
+ * Note: GET /domestic-workers?broker_party_id= returns 404 on production — use /search.
  */
 export const getBrokerWorkers = async () => {
   const local = await getLocalWorkers();
+  const brokerPartyId = await AsyncStorage.getItem('partyId');
 
-  // Background sync from server
-  (async () => {
+  const fetchFromServer = async () => {
     try {
       const h = await headers();
-      const brokerPartyId = await AsyncStorage.getItem('partyId');
-      const query = brokerPartyId ? `?broker_party_id=${encodeURIComponent(brokerPartyId)}` : '';
+      const res = await fetch(`${PARTY_URL}/domestic-workers/search`, {headers: h});
+      if (!res.ok) return [];
+      const data = await parseResponse(res);
+      const allList = Array.isArray(data) ? data : data?.data || data?.workers || [];
+      // Filter to only this broker's workers
+      return brokerPartyId
+        ? allList.filter(w => w.broker_party_id === brokerPartyId)
+        : allList;
+    } catch (_) {
+      return [];
+    }
+  };
 
-      const res = await fetch(`${PARTY_URL}/domestic-workers${query}`, {headers: h});
+  // If local cache is empty, wait for server — don't return empty roster
+  if (local.length === 0) {
+    const serverList = await fetchFromServer();
+    if (serverList.length > 0) {
+      // Save to local cache for future fast loads
+      const key = await getBrokerWorkersKey();
+      const merged = {};
+      serverList.forEach(w => { merged[w.party_id || w._id || w.id] = w; });
+      await AsyncStorage.setItem(key, JSON.stringify(Object.values(merged)));
+      return serverList;
+    }
+    return [];
+  }
 
-      if (res.ok) {
-        const data = await parseResponse(res);
-        const list = Array.isArray(data) ? data : data?.data || data?.workers || [];
-        if (list.length > 0) {
-          const localMap = {};
-          local.forEach(w => { localMap[w.party_id || w._id || w.id] = w; });
-          list.forEach(w => { localMap[w.party_id || w._id || w.id] = {...(localMap[w.party_id || w._id || w.id] || {}), ...w}; });
-          const key = await getBrokerWorkersKey();
-          await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
-        }
-      }
-    } catch (_) {}
+  // Local cache has data — return it immediately, sync in background
+  (async () => {
+    const serverList = await fetchFromServer();
+    if (serverList.length > 0) {
+      const localMap = {};
+      local.forEach(w => { localMap[w.party_id || w._id || w.id] = w; });
+      serverList.forEach(w => { localMap[w.party_id || w._id || w.id] = {...(localMap[w.party_id || w._id || w.id] || {}), ...w}; });
+      const key = await getBrokerWorkersKey();
+      await AsyncStorage.setItem(key, JSON.stringify(Object.values(localMap)));
+    }
   })();
 
   return local;
@@ -313,7 +333,10 @@ export const registerDomesticWorker = async (dto) => {
     broker_party_id:     dto.broker_party_id,
     available_days:      dto.available_days,
     available_slots:     dto.available_slots,
-    multi_household:     dto.multi_household,
+    verification_status: 'VERIFIED',
+    status:              'active',
+    is_active:           true,
+    verified:            true,
   };
   // Remove undefined fields
   Object.keys(workerPayload).forEach(k => {
@@ -499,7 +522,7 @@ export const registerBrokerProfile = async ({
       name:         name.trim(),
       ...(phone_number ? {phone_number: phone_number.trim()} : {}),
       ...(email        ? {email: email.trim().toLowerCase()}  : {}),
-      party_type:   {id: 3, name: 'Company'},  // party-service uses 'Company' for id:3 broker type
+      party_type:   {id: 3, name: 'broker'},
       entity_type:  'BROKER',
       country:      'Ethiopia',
       created_by:   '_self',
@@ -557,9 +580,12 @@ export const registerBrokerProfile = async ({
 export const registerWorkerPartyProfile = async ({name, phone_number, id_number, id_type}) => {
   const h = await headers();
   const body = {
-    name:         name.trim(),
-    party_type:   {id: 1, name: 'Individual'},
-    country:      'Ethiopia',
+    name:                name.trim(),
+    party_type:          {id: 1, name: 'Individual'},
+    entity_type:         'DOMESTIC_WORKER',
+    verification_status: 'VERIFIED',
+    is_active:           true,
+    country:             'Ethiopia',
     ...(phone_number ? {phone_number: phone_number.trim()} : {}),
     ...(id_number    ? {id_number: id_number.trim()}       : {}),
     ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
