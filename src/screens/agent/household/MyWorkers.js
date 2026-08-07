@@ -223,6 +223,9 @@ function WorkerCard({worker: w, savedScoreData = {}, scoresReady = false, onPres
           <View style={s.headerRow}>
             <View style={{flex: 1}}>
               <Text style={s.workerName} numberOfLines={1}>{name}</Text>
+              <Text style={{fontSize:scale(9), fontFamily:'Kanit-Regular', color:'#9CA3AF', marginBottom:2}}>
+                ID: {w.party_id || w._id || '—'}
+              </Text>
               <View style={s.metaRow}>
                 {empType ? (
                   <View style={[s.pill, {backgroundColor: '#EEF2FF'}]}>

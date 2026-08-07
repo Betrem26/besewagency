@@ -590,13 +590,21 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
     ...(id_number    ? {id_number: id_number.trim()}       : {}),
     ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
   };
-  const res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify(body),
-  });
-  return parseResponse(res);
+  try {
+    const res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify(body),
+    });
+    const result = await parseResponse(res);
+    console.log('Worker party profile created successfully:', result);
+    return result;
+  } catch (error) {
+    console.error('Failed to create worker party profile:', error.message, 'URL:', `${PARTY_URL}/party-profiles/simple-registration`, 'Body:', body);
+    throw error;
+  }
 };
+
 
 /**
  * Search brokers for household directory.

@@ -208,9 +208,11 @@ export const JobRequestProvider = ({children}) => {
       broker_name:           ownerAgencyName,
       agency_name:           ownerAgencyName,
       reference_code:        proposal.reference_code,
+      worker_id:             proposal.worker_id || proposal.candidate_party_id || proposal.worker_party_id || proposal.reference_code,
+      worker_party_id:       proposal.worker_party_id || proposal.candidate_party_id || proposal.reference_code,
       job_type:               proposal.job_type,
       // worker display fields — shown to broker on proposals tab
-      worker_name:            proposal.worker_name,
+      worker_name:            proposal.worker_name || 'Worker',
       worker_age:             proposal.worker_age,
       worker_location:        proposal.worker_location,
       experience_summary:     proposal.experience_summary,
@@ -522,10 +524,11 @@ export const JobRequestProvider = ({children}) => {
       if (filters.service)  params.append('service', filters.service);
       const query = params.toString() ? `?${params.toString()}` : '';
 
-      // Fetch both available (open) and claimed (broker's own requests including proposal_sent)
-      const [availRes, claimedRes] = await Promise.allSettled([
+      // Fetch available (open), claimed, and all household-requests (to include accepted/active requests)
+      const [availRes, claimedRes, allRes] = await Promise.allSettled([
         fetch(`${HH_URL}/household-requests/available${query}`, {headers: h}),
         fetch(`${HH_URL}/household-requests/claimed`, {headers: h}),
+        fetch(`${HH_URL}/household-requests`, {headers: h}),
       ]);
 
       let requests = [];
@@ -539,9 +542,15 @@ export const JobRequestProvider = ({children}) => {
       if (claimedRes.status === 'fulfilled' && claimedRes.value.ok) {
         const data = await claimedRes.value.json().catch(() => ({}));
         const list = Array.isArray(data) ? data : data?.requests || data?.data || [];
-        // Merge — avoid duplicates by id
-        const existingIds = new Set(requests.map(r => r._id || r.id));
-        list.forEach(r => { if (!existingIds.has(r._id || r.id)) requests.push(r); });
+        const existingIds = new Set(requests.map(r => String(r._id || r.id || '')));
+        list.forEach(r => { if (!existingIds.has(String(r._id || r.id || ''))) requests.push(r); });
+      }
+
+      if (allRes.status === 'fulfilled' && allRes.value.ok) {
+        const data = await allRes.value.json().catch(() => ({}));
+        const list = Array.isArray(data) ? data : data?.requests || data?.data || [];
+        const existingIds = new Set(requests.map(r => String(r._id || r.id || '')));
+        list.forEach(r => { if (!existingIds.has(String(r._id || r.id || ''))) requests.push(r); });
       }
 
       if (requests.length === 0 && availRes.status === 'rejected') {
@@ -661,14 +670,17 @@ export const JobRequestProvider = ({children}) => {
         salary_range:     r.offered_salary
                             ? `${r.offered_salary} ${r.currency || 'ETB'}`
                             : r.salary_range || '—',
-        status:           r.status === 'pending'     ? REQUEST_STATUS.PENDING
-                        : r.status === 'claimed'     ? REQUEST_STATUS.ASSIGNED
-                        : r.status === 'proposal_received' ? REQUEST_STATUS.PROPOSAL_SENT
-                        : r.status === 'match_accepted' ? REQUEST_STATUS.MATCH_ACCEPTED
-                        : r.status === 'interview_scheduled' ? REQUEST_STATUS.INTERVIEW_SCHEDULED
-                        : r.status === 'active'      ? REQUEST_STATUS.ACTIVE
-                        : r.status === 'completed'   ? REQUEST_STATUS.COMPLETED
-                        : r.status || REQUEST_STATUS.PENDING,
+        status:           (() => {
+                            const s = String(r.status || '').toLowerCase().trim();
+                            if (s === 'pending') return REQUEST_STATUS.PENDING;
+                            if (s === 'claimed' || s === 'assigned_to_agency' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
+                            if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
+                            if (s === 'proposal_accepted' || s === 'proposal accepted' || s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                            if (s === 'interview_scheduled') return REQUEST_STATUS.INTERVIEW_SCHEDULED;
+                            if (s === 'active') return REQUEST_STATUS.ACTIVE;
+                            if (s === 'completed') return REQUEST_STATUS.COMPLETED;
+                            return REQUEST_STATUS.PENDING;
+                          })(),
         location_summary: r.location_summary || r.subcity || r.region,
         subcity:          r.subcity,
         region:           r.region || 'Addis Ababa',
@@ -734,14 +746,16 @@ export const JobRequestProvider = ({children}) => {
           notes:            r.notes || r.special_instructions || '',
           required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
           employment_type:  r.arrangement || r.employment_type,
-          status:           r.status === 'pending'             ? REQUEST_STATUS.PENDING
-                          : r.status === 'assigned_to_agency'  ? REQUEST_STATUS.ASSIGNED
-                          : r.status === 'claimed'             ? REQUEST_STATUS.ASSIGNED
-                          : r.status === 'proposal_received'   ? REQUEST_STATUS.PROPOSAL_SENT
-                          : r.status === 'match_accepted'      ? REQUEST_STATUS.MATCH_ACCEPTED
-                          : r.status === 'active'              ? REQUEST_STATUS.ACTIVE
-                          : r.status === 'completed'           ? REQUEST_STATUS.COMPLETED
-                          : r.status || REQUEST_STATUS.PENDING,
+          status:           (() => {
+                              const s = String(r.status || '').toLowerCase().trim();
+                              if (s === 'pending') return REQUEST_STATUS.PENDING;
+                              if (s === 'assigned_to_agency' || s === 'claimed' || s === 'assigned') return REQUEST_STATUS.ASSIGNED;
+                              if (s === 'proposal_received' || s === 'proposal_sent') return REQUEST_STATUS.PROPOSAL_SENT;
+                              if (s === 'proposal_accepted' || s === 'proposal accepted' || s === 'match_accepted' || s === 'accepted') return REQUEST_STATUS.MATCH_ACCEPTED;
+                              if (s === 'active') return REQUEST_STATUS.ACTIVE;
+                              if (s === 'completed') return REQUEST_STATUS.COMPLETED;
+                              return REQUEST_STATUS.PENDING;
+                            })(),
           agency_id:        r.agency_id || r.broker_party_id || null,
           agency_name:      r.agency_name || null,
           created_at:       r.created_at || r.createdAt || new Date().toISOString(),
@@ -783,7 +797,24 @@ export const JobRequestProvider = ({children}) => {
           notes: normalizedReq.notes || localMatch.notes,
           required_services: normalizedReq.required_services || localMatch.required_services,
           employment_type: normalizedReq.employment_type || localMatch.employment_type,
-          status: keepLocalState ? localMatch.status : normalizedReq.status,
+          // Server status always wins if it's more advanced than local
+          // This ensures: household accepts → app immediately shows MATCH_ACCEPTED
+          status: (() => {
+            const STATUS_ORDER = [
+              REQUEST_STATUS.PENDING,
+              REQUEST_STATUS.ASSIGNED,
+              REQUEST_STATUS.PROPOSAL_SENT,
+              REQUEST_STATUS.MATCH_ACCEPTED,
+              REQUEST_STATUS.INTERVIEW_SCHEDULED,
+              REQUEST_STATUS.CONTRACT_PENDING,
+              REQUEST_STATUS.ACTIVE,
+              REQUEST_STATUS.COMPLETED,
+            ];
+            const serverStep = STATUS_ORDER.indexOf(normalizedReq.status);
+            const localStep  = STATUS_ORDER.indexOf(localMatch.status);
+            // Use whichever is more advanced
+            return serverStep >= localStep ? normalizedReq.status : localMatch.status;
+          })(),
           agency_id: localMatch.agency_id ?? normalizedReq.agency_id,
           agency_name: localMatch.agency_name ?? normalizedReq.agency_name,
           created_at: localMatch.created_at || normalizedReq.created_at,

@@ -11,7 +11,7 @@
  */
 import React, {useContext, useState, useCallback, useRef} from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
+  View, Text, TextInput, TouchableOpacity, ScrollView, FlatList,
   StyleSheet, ActivityIndicator, Alert, StatusBar, Image,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
@@ -36,7 +36,6 @@ const WOREDA_LIST   = ['Woreda 01','Woreda 02','Woreda 03','Woreda 04','Woreda 0
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
 const LANGUAGE_OPTIONS = ['Amharic','English','Oromo','Tigrinya','Somali','Afar','Arabic','French'];
-const LOCATIONS     = ['Bole','Kirkos','Arada','Yeka','Kolfe Keranio','Akaky Kaliti','Nifas Silk-Lafto','Lideta','Gullele','Addis Ketema'];
 const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
 
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -261,22 +260,26 @@ function MultiSelectDropdown({label, options, selected = [], onChange, placehold
               style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]}
             />
           </View>
-          {filtered.map(option => {
-            const active = selected.includes(option);
-            return (
-              <TouchableOpacity
-                key={option}
-                style={[s.dropdownItem, {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}]}
-                onPress={() => toggle(option)}>
-                <Text style={s.dropdownText}>{option}</Text>
-                <MaterialCommunityIcons
-                  name={active ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                  size={20}
-                  color={active ? color.primary : '#9CA3AF'}
-                />
-              </TouchableOpacity>
-            );
-          })}
+          <FlatList
+            data={filtered}
+            scrollEnabled={true}
+            keyExtractor={(item, idx) => `${item}-${idx}`}
+            renderItem={({item: option}) => {
+              const active = selected.includes(option);
+              return (
+                <TouchableOpacity
+                  style={[s.dropdownItem, {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}]}
+                  onPress={() => toggle(option)}>
+                  <Text style={s.dropdownText}>{option}</Text>
+                  <MaterialCommunityIcons
+                    name={active ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                    size={20}
+                    color={active ? color.primary : '#9CA3AF'}
+                  />
+                </TouchableOpacity>
+              );
+            }}
+          />
         </View>
       )}
     </View>
@@ -344,11 +347,16 @@ function SimpleDropdown({label, options, value, onSelect, placeholder}) {
           <View style={{padding: 8}}>
             <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor="#9CA3AF" style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]} />
           </View>
-          {filtered.map(opt => (
-            <TouchableOpacity key={opt} style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
-              <Text style={s.dropdownText}>{opt.charAt(0).toUpperCase() + opt.slice(1)}</Text>
-            </TouchableOpacity>
-          ))}
+          <FlatList
+            data={filtered}
+            scrollEnabled={true}
+            keyExtractor={(item, idx) => `${item}-${idx}`}
+            renderItem={({item: opt}) => (
+              <TouchableOpacity style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
+                <Text style={s.dropdownText}>{opt.charAt(0).toUpperCase() + opt.slice(1)}</Text>
+              </TouchableOpacity>
+            )}
+          />
         </View>
       )}
     </View>
@@ -459,9 +467,16 @@ export default function RegisterDomesticWorker({navigation}) {
 
 
   const addCustomService = useCallback(() => {
-    const custom = customService.trim();
+    const custom = customService.trim().toLowerCase();
     if (!custom) {
       Alert.alert('Enter a custom service', 'Type a service name and tap Add.');
+      return;
+    }
+    if (!SERVICES.includes(custom)) {
+      Alert.alert(
+        'Invalid service',
+        `Allowed services are: ${SERVICES.join(', ')}.`
+      );
       return;
     }
     if (services.includes(custom)) {
@@ -528,13 +543,21 @@ export default function RegisterDomesticWorker({navigation}) {
       if (phone.replace(/\D/g, '').length < 11) {
         Alert.alert('Required', 'Enter valid phone (+251...)'); return false;
       }
-      if (!location) {
-        Alert.alert('Required', 'Select preferred work location'); return false;
+      if (!location.trim()) {
+        Alert.alert('Required', 'Enter preferred work location'); return false;
       }
     }
     if (step === 1) {
       if (services.length === 0) {
         Alert.alert('Required', 'Select at least one service'); return false;
+      }
+      const invalidServices = services.filter(sv => !SERVICES.includes(sv));
+      if (invalidServices.length > 0) {
+        Alert.alert(
+          'Invalid service selected',
+          `The following services are not allowed: ${invalidServices.join(', ')}. Allowed values are: ${SERVICES.join(', ')}.`
+        );
+        return false;
       }
       // Part-time removed — brokers only register full-time/live-in/live-out workers
     }
@@ -636,7 +659,9 @@ export default function RegisterDomesticWorker({navigation}) {
         workerPartyId = partyResult?.party_id || partyResult?._id || partyResult?.data?.party_id;
       } catch (partyErr) {
         // Party profile creation failed — cannot proceed without a real party_id
-        throw new Error('Could not create worker profile on server. Check your connection and try again.');
+        console.error('Party profile creation error:', partyErr);
+        const errMsg = partyErr?.message || String(partyErr);
+        throw new Error(`Could not create worker profile: ${errMsg}`);
       }
 
       if (!workerPartyId) {
@@ -644,9 +669,11 @@ export default function RegisterDomesticWorker({navigation}) {
       }
 
       // Step 2 — Register the domestic worker profile linked to that party_id
+      // Normalize all services to lowercase for API compliance
+      const normalizedServices = services.map(s => typeof s === 'string' ? s.toLowerCase().trim() : s);
       const payload = {
         party_id:            workerPartyId,
-        offered_services:    services,
+        offered_services:    normalizedServices,
         employment_type:     employType || undefined,
         availability_status: 'available',
         preferred_location:  location.trim(),
@@ -814,7 +841,9 @@ export default function RegisterDomesticWorker({navigation}) {
           contentContainerStyle={s.scroll}
           keyboardShouldPersistTaps="always"
           keyboardDismissMode="none"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={!servicesOpen && !languagesOpen}
+          nestedScrollEnabled={false}>
 
           <View style={s.card}>
 
@@ -827,8 +856,8 @@ export default function RegisterDomesticWorker({navigation}) {
                   placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
                 <Field label="Phone Number *" value={phone} onChange={setPhone}
                   placeholder="+251XXXXXXXXX" keyboardType="phone-pad" />
-                <SimpleDropdown label="Preferred Work Location *" options={LOCATIONS}
-                  value={location} onSelect={setLocation} placeholder="Select subcity / area" />
+                <Field label="Preferred Work Location *" value={location} onChange={setLocation}
+                  placeholder="e.g. Bole, Addis Ababa" autoCapitalize="words" />
                 <SimpleDropdown label="Gender" options={['female', 'male', 'other']}
                   value={gender} onSelect={setGender} placeholder="Select gender" />
                 <Field label="Age" value={age} onChange={setAge}
@@ -989,8 +1018,10 @@ export default function RegisterDomesticWorker({navigation}) {
                       setWhPosition('');
                       setWhYears('');
                     }}>
-                    <AntDesign name="plus" size={14} color={color.primary}/>
-                    <Text style={s.addBtnText}>Add Work History Entry</Text>
+                    <View style={{flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6}}>
+                      <AntDesign name="plus" size={14} color={color.primary}/>
+                      <Text style={s.addBtnText}>Add Work History Entry</Text>
+                    </View>
                   </TouchableOpacity>
                 </View>
               </>
@@ -1053,7 +1084,7 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Age',                age || 'Not specified'],
                   ['Services',           services.join(', ') || '—'],
                   ['Experience',         `${experience || 0} years`],
-                  ['Languages',          Array.isArray(languages) ? languages.join(', ') : languages],
+                  ['Languages',          (Array.isArray(languages) ? languages.join(', ') : String(languages || '')) || 'Not specified'],
                   ['Employment Type',    employType || '—'],
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
                   ['Previous Work',      workHistory.length ? workHistory.map(w => `${w.employer}${w.position ? ' ('+w.position+')' : ''}${w.years ? ' '+w.years+'yr' : ''}`).join(', ') : 'None recorded'],
@@ -1112,11 +1143,11 @@ const s = StyleSheet.create({
   stepNum:     {fontSize: scale(11), fontFamily: 'Nunito-Bold'},
   stepLabel:   {fontSize: scale(8), fontFamily: 'Kanit-Regular', color: '#fff'},
   scroll:      {paddingHorizontal: 16, paddingBottom: 30},
-  card:        {backgroundColor: '#fff', borderRadius: 20, padding: 20, elevation: 6},
+  card:        {backgroundColor: '#fff', borderRadius: 20, padding: 20, elevation: 6, overflow: 'visible'},
   title:       {fontSize: scale(19), fontFamily: 'Nunito-Bold', color: '#111827', marginBottom: 4},
   sub:         {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#6B7280', marginBottom: 16, lineHeight: 18},
   label:       {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#374151', marginBottom: 5},
-  fieldWrap:   {marginBottom: 12},
+  fieldWrap:   {marginBottom: 12, overflow: 'visible'},
   inputWrap:   {flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 12},
   input:       {flex: 1, fontSize: scale(14), fontFamily: 'Kanit-Regular', color: '#111827', paddingVertical: 12},
   chipRow:     {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
@@ -1154,13 +1185,13 @@ const s = StyleSheet.create({
   dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
   dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
   dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
-  addBtn:      {flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 12},
+  addBtn:      {backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent:'center', marginBottom: 12},
   addBtnText:  {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: '#fff'},
   whRow:       {flexDirection:'row', alignItems:'center', backgroundColor:'#F0F4FF', borderRadius:10, padding:10, marginBottom:8, borderWidth:1, borderColor:color.primary+'30'},
   selectedList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
   selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: color.primary},
   selectedChipText: {fontSize: scale(11), color: '#fff', fontFamily: 'Nunito-Bold'},
-  dropdownList: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 8, maxHeight: 220},
+  dropdownList: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 8, maxHeight: 300},
   dropdownItem: {paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#F3F4F6'},
   dropdownText: {fontSize: scale(14), color: '#111827', fontFamily: 'Kanit-Regular'},
   dateError:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#F44336', marginTop: 4},

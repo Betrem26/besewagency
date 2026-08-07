@@ -23,7 +23,7 @@ const DISPUTE_CATEGORIES = [
   {id:3, name:'Contract Violation',  icon:'file-document-outline',     color:'#9C27B0'},
   {id:4, name:'Safety / Harassment', icon:'shield-alert-outline',    color:'#E91E63'},
   {id:5, name:'Early Termination',   icon:'account-cancel-outline',  color:'#F44336'},
-  {id:6, name:'Other',               icon:'help-circle-outline',     color:'#9E9E9E'},
+  {id:6, name:'Other',               icon:'information-outline',     color:'#9E9E9E'},
 ];
 
 const RESOLUTION_STAGES = [

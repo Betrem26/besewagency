@@ -81,7 +81,7 @@ export default function BrokerRequestFeed({navigation, route}) {
   ), [dataSource, isMineReq]);
 
   const proposalsSentReqs = useMemo(() => dataSource.filter(r =>
-    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED, 'proposal_sent', 'proposal_received', 'match_accepted', 'accepted', 'ACCEPTED'].includes(r.status),
+    isMineReq(r) && [REQUEST_STATUS.PROPOSAL_SENT, 'proposal_sent', 'proposal_received'].includes(r.status),
   ), [dataSource, isMineReq]);
 
   const acceptedReqs = useMemo(() => dataSource.filter(r =>
@@ -149,7 +149,7 @@ export default function BrokerRequestFeed({navigation, route}) {
       label: req.status || 'Unknown',
       color: color.textGray,
       bg: '#F5F5F5',
-      icon: 'help-circle-outline',
+      icon: 'information-outline',
     };
     const isMine = isMineReq(req);
     return (
@@ -216,7 +216,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                   </Text>
                   {req.household_response_note ? (
                     <Text style={{fontSize:scale(11), color:'#1B5E20', fontFamily:'Kanit-Regular', marginTop:4, fontStyle:'italic'}}>
-                      "{req.household_response_note}"
+                      {`"${req.household_response_note}"`}
                     </Text>
                   ) : (
                     <Text style={{fontSize:scale(11), color:'#1B5E20', fontFamily:'Kanit-Regular', marginTop:4}}>
@@ -269,7 +269,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                 <View style={{backgroundColor:'#FFEBEE', padding:8, borderRadius:6, marginBottom:4, borderWidth:1, borderColor:'#FFCDD2'}}>
                   <Text style={{fontSize:scale(11), color:'#C62828', fontFamily:'Nunito-Bold'}}>⚠️ Household Feedback / Declined</Text>
                   <Text style={{fontSize:scale(10), color:'#D32F2F', fontFamily:'Kanit-Regular', marginTop:2}}>
-                    "{req.household_rejection_reason}"
+                    {`"${req.household_rejection_reason}"`}
                   </Text>
                 </View>
               ) : null}
@@ -332,15 +332,27 @@ export default function BrokerRequestFeed({navigation, route}) {
               })()}
               <View style={{flexDirection:'row', justifyContent:'space-between', alignItems:'center'}}>
                 <View style={[styles.claimBtn,{backgroundColor:color.light_green,paddingHorizontal:10}]}> 
-                  <MaterialCommunityIcons name="message-check-outline" size={14} color={color.green}/>
+                  <MaterialCommunityIcons name="check-circle-outline" size={14} color={color.green}/>
                   <Text style={[{color:color.green,fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>{req.status === REQUEST_STATUS.MATCH_ACCEPTED ? 'Match Accepted' : 'Proposal Sent'}</Text>
                 </View>
                 {req.status === REQUEST_STATUS.MATCH_ACCEPTED && (
                   <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#673AB7'}]} onPress={() => {
                     const firstProp = (Array.isArray(req.proposals) && req.proposals[0]) ? req.proposals[0] : (req.proposal || {});
+                    // worker_id = candidate_party_id = reference_code = worker_party_id (all same value — worker's party_id)
+                    const workerId = firstProp.worker_id ||
+                                     firstProp.worker_party_id ||
+                                     firstProp.candidate_party_id ||
+                                     firstProp.reference_code ||
+                                     req.worker_party_id ||
+                                     req.candidate_party_id || '';
+                    const workerName = firstProp.worker_name ||
+                                       firstProp.name ||
+                                       firstProp.full_name ||
+                                       req.worker_name ||
+                                       req.candidate_name || '';
                     navigation.navigate('create-contract', {
-                      workerId: firstProp.worker_id || firstProp.candidate_party_id || firstProp.reference_code || req.worker_party_id || req.candidate_party_id || '',
-                      workerName: firstProp.worker_name || firstProp.name || firstProp.full_name || req.worker_name || req.candidate_name || '',
+                      workerId,
+                      workerName,
                       householdId: req.household_id || '',
                       householdName: req.household_name || 'Household Head',
                       jobType: req.job_type || 'Full-Time Live-In',
@@ -348,7 +360,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                       requestId: req.id,
                     });
                   }}>
-                    <MaterialCommunityIcons name="file-document-plus-outline" size={14} color="#fff"/>
+                    <MaterialCommunityIcons name="file-document-edit-outline" size={14} color="#fff"/>
                     <Text style={[{color:'#fff',fontSize:scale(10),fontFamily:'Nunito-Bold',marginLeft:4}]}>Create Contract</Text>
                   </TouchableOpacity>
                 )}

@@ -193,6 +193,7 @@ export default function TrustScoreDashboard({navigation, route}) {
             {showActionItems && actionItems.map((it, i) => (
               <TouchableOpacity key={i} style={s.missingRow}
                 onPress={() => it.route && navigation.navigate(it.route.name, it.route.params)}>
+                <View style={[s.missingDot, {backgroundColor: it.sectionColor}]}/>
                 <Text style={s.missingLabel}>{it.label}</Text>
                 <Text style={[s.missingPts, {color: it.sectionColor}]}>+{it.pts} pts</Text>
                 {it.route && <AntDesign name="arrowright" size={12} color={color.textGray}/>}
@@ -278,7 +279,7 @@ const s = StyleSheet.create({
   urgentLabel:  {fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#374151', flex:1},
   urgentAction: {fontFamily:'Nunito-Bold', fontSize:scale(11), color:color.red},
   missingCard:  {backgroundColor:'#fff', borderRadius:12, padding:14, marginBottom:12, elevation:1},
-  missingTitle: {fontFamily:'Nunito-Bold', fontSize:scale(13), color:'#111827', marginBottom:10},
+  missingTitle: {fontFamily:'Nunito-Bold', fontSize:scale(13), color:'#111827'},
   missingRow:   {flexDirection:'row', alignItems:'center', gap:8, paddingVertical:6,
                  borderBottomWidth:1, borderColor:'#F3F4F6'},
   missingDot:   {width:8, height:8, borderRadius:4},

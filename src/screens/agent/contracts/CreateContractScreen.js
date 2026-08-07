@@ -12,8 +12,7 @@
  * All data comes from the accepted proposal via route.params.
  * Broker does NOT manually enter worker/household phone or address.
  */
-import React, {useContext, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useContext, useState} from 'react';import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,6 +23,7 @@ import CustomDropDown from '../../../components/Input/CustomDropDown';
 import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
+import {getBrokerWorkers} from '../../../services/BrokerApiService';
 
 const CONTRACT_TYPES = [
   {id: 1, name: 'Full-Time Live-In'},
@@ -99,6 +99,19 @@ export default function CreateContractScreen({navigation, route}) {
     setErrors(p => ({...p, [k]: ''}));
   };
 
+  // If workerName not passed (empty proposal), resolve from local roster cache
+  React.useEffect(() => {
+    if (!workerName && workerId) {
+      getBrokerWorkers().then(workers => {
+        const w = (Array.isArray(workers) ? workers : []).find(
+          wk => (wk.party_id || wk._id || wk.id) === workerId
+        );
+        const name = w?.full_name || w?.name || '';
+        if (name) setForm(p => ({...p, worker_name: name}));
+      }).catch(() => {});
+    }
+  }, [workerId, workerName]);
+
   const validate = () => {
     const e = {};
     if (step === 0) {
@@ -122,37 +135,50 @@ export default function CreateContractScreen({navigation, route}) {
   const handleCreate = async (asDraft = false) => {
     setIsLoading(true);
     try {
+      console.log('[CreateContract] workerId:', workerId, 'workerName:', form.worker_name, 'requestId:', requestId);
+
+      // Use workerId from params OR from form (broker can enter manually)
+      const resolvedWorkerId = workerId || form.worker_id_manual || '';
+
+      if (!resolvedWorkerId) {
+        setModal({visible:true, fail:true, title:'Missing Worker ID',
+          message:'Worker ID not found. Please go back to HH Requests → Accepted tab and tap Create Contract from there.'});
+        setIsLoading(false);
+        return;
+      }
+      const contractType = typeof form.contract_type === 'object'
+        ? form.contract_type.name
+        : form.contract_type;
+      const grossSalary = Number(form.gross_salary);
+      const commission  = Math.round(grossSalary * 0.05); // 5% platform fee
+
       const contract = {
-        worker_id:       workerId,
-        worker_name:     form.worker_name,
-        household_id:    householdId,
-        household_name:  form.household_name,
-        request_id:      requestId,
-        contract_type:   typeof form.contract_type === 'object'
-          ? form.contract_type.name
-          : form.contract_type,
-        gross_salary:    Number(form.gross_salary),
-        salary_currency: 'ETB',
-        start_date:      form.start_date,
-        end_date:        form.end_date,
-        work_hours:      typeof form.work_hours === 'object'
-          ? form.work_hours.name
-          : form.work_hours,
-        rest_day:        typeof form.rest_day === 'object'
-          ? form.rest_day.name
-          : form.rest_day,
-        payment_cycle:   typeof form.payment_cycle === 'object'
-          ? form.payment_cycle.name
-          : form.payment_cycle,
-        notice_period:   form.notice_period,
-        live_in:         form.live_in,
-        annual_leave:    Number(form.annual_leave),
-        sick_leave:      Number(form.sick_leave),
-        maternity_leave: Number(form.maternity_leave),
-        public_holidays: true,
-        status:          asDraft ? CONTRACT_STATUS.DRAFT : CONTRACT_STATUS.PENDING,
-        created_at:      new Date().toISOString(),
-        signatures:      {},
+        // ── Required fields (CreateHouseholdContractDto) ──
+        worker_id:              resolvedWorkerId,
+        worker_name:            form.worker_name,
+        request_id:             requestId,
+        contract_type_name:     contractType,
+        gross_salary:           grossSalary,
+        start_date:             form.start_date,
+        broker_commission_etb:  commission,
+        // ── Optional fields ──
+        household_id:           householdId,
+        household_name:         form.household_name,
+        salary_currency:        'ETB',
+        arrangement:            contractType,
+        end_date:               form.end_date,
+        working_hours:          typeof form.work_hours === 'object' ? form.work_hours.name : form.work_hours,
+        rest_day:               typeof form.rest_day === 'object' ? form.rest_day.name : form.rest_day,
+        payment_cycle:          typeof form.payment_cycle === 'object' ? form.payment_cycle.name : form.payment_cycle,
+        notice_period:          form.notice_period,
+        live_in:                form.live_in,
+        annual_leave:           Number(form.annual_leave),
+        sick_leave:             Number(form.sick_leave),
+        maternity_leave:        Number(form.maternity_leave),
+        public_holidays:        true,
+        status:                 asDraft ? CONTRACT_STATUS.DRAFT : CONTRACT_STATUS.PENDING,
+        created_at:             new Date().toISOString(),
+        signatures:             {},
       };
       const savedId = await saveContract(contract);
       setModal({
@@ -218,6 +244,16 @@ export default function CreateContractScreen({navigation, route}) {
             <CustomTextInput label="worker_name" placeholder="Worker full name"
               input={form.worker_name} setInput={v => set('worker_name', v)}
               autoCapitalize="words" error={errors.worker_name}/>
+            {!workerId && (
+              <CustomTextInput
+                label="Worker Party ID"
+                placeholder="e.g. ETH26-1-TT-166"
+                input={form.worker_id_manual || ''}
+                setInput={v => set('worker_id_manual', v)}
+                autoCapitalize="characters"
+                error={!form.worker_id_manual ? 'Required — find this in My Workers tab' : ''}
+              />
+            )}
 
             <SectionTitle icon="home-account" color="#E91E63" title="Household" />
             <CustomTextInput label="household_name" placeholder="Household name"
@@ -293,7 +329,7 @@ export default function CreateContractScreen({navigation, route}) {
 
             {[
               ['Contract Type',    form.contract_type],
-              ['Worker',          form.worker_name],
+              ['Worker',          form.worker_name + (workerId || form.worker_id_manual ? ` (${workerId || form.worker_id_manual})` : '')],
               ['Household',       form.household_name],
               ['Gross Salary',    form.gross_salary ? `${Number(form.gross_salary).toLocaleString()} ETB/month` : '—'],
               ['Start Date',      form.start_date],

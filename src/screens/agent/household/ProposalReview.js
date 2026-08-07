@@ -76,10 +76,12 @@ export default function ProposalReview({route, navigation}) {
         const salary = Number(p.salary) || request?.salary_budget || 0;
         const res = await sendProposal(requestId, {
           candidate_party_id:     workerPartyId,
+          worker_party_id:        workerPartyId,  // explicit — used as worker_id in contract
           reference_code:         workerPartyId,
+          worker_id:              workerPartyId,  // contract server field
           broker_party_id:        brokerId,
           agency_id:              brokerId,
-          worker_name:            p.name,
+          worker_name:            p.name || p.worker?.full_name || p.worker?.name || 'Worker',
           worker_age:             p.age ? Number(p.age) : null,
           worker_location:        p.location || '',
           job_type:               request?.job_type || p.services || 'Household services',
