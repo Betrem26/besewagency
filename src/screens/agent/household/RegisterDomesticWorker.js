@@ -260,14 +260,12 @@ function MultiSelectDropdown({label, options, selected = [], onChange, placehold
               style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]}
             />
           </View>
-          <FlatList
-            data={filtered}
-            scrollEnabled={true}
-            keyExtractor={(item, idx) => `${item}-${idx}`}
-            renderItem={({item: option}) => {
+          <View>
+            {filtered.map((option, idx) => {
               const active = selected.includes(option);
               return (
                 <TouchableOpacity
+                  key={`${option}-${idx}`}
                   style={[s.dropdownItem, {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}]}
                   onPress={() => toggle(option)}>
                   <Text style={s.dropdownText}>{option}</Text>
@@ -278,8 +276,8 @@ function MultiSelectDropdown({label, options, selected = [], onChange, placehold
                   />
                 </TouchableOpacity>
               );
-            }}
-          />
+            })}
+          </View>
         </View>
       )}
     </View>
@@ -347,16 +345,13 @@ function SimpleDropdown({label, options, value, onSelect, placeholder}) {
           <View style={{padding: 8}}>
             <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor="#9CA3AF" style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]} />
           </View>
-          <FlatList
-            data={filtered}
-            scrollEnabled={true}
-            keyExtractor={(item, idx) => `${item}-${idx}`}
-            renderItem={({item: opt}) => (
-              <TouchableOpacity style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
+          <View>
+            {filtered.map((opt, idx) => (
+              <TouchableOpacity key={`${opt}-${idx}`} style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
                 <Text style={s.dropdownText}>{opt.charAt(0).toUpperCase() + opt.slice(1)}</Text>
               </TouchableOpacity>
-            )}
-          />
+            ))}
+          </View>
         </View>
       )}
     </View>

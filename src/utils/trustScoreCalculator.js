@@ -80,13 +80,15 @@ export function calculateTrustScore(data = {}) {
 export function getUnifiedTrustScore(worker = {}, savedScoreData = {}) {
   const hasSavedData = savedScoreData._hasLocalData === true;
 
-  // If server-side trust_score exists AND no saved score data locally — trust the server
-  if (
-    typeof worker.trust_score === 'number' &&
-    worker.trust_score > 0 &&
-    !hasSavedData
-  ) {
-    return worker.trust_score;
+  // If server-side trust score exists AND no saved score data locally — trust the server.
+  // Accept alternate server fields in case the API returns trustScore or score.
+  const serverTrustScore = typeof worker.trust_score === 'number' ? worker.trust_score
+    : typeof worker.trustScore === 'number' ? worker.trustScore
+    : typeof worker.score === 'number' ? worker.score
+    : undefined;
+
+  if (typeof serverTrustScore === 'number' && serverTrustScore > 0 && !hasSavedData) {
+    return serverTrustScore;
   }
 
   // If we have saved AsyncStorage score data — use it (merged with worker flags)
