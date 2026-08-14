@@ -181,7 +181,7 @@ export default function BrokerWallet({navigation}) {
   const [accountNumber, setAccountNumber] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [accountHolderName, setAccountHolderName] = useState('');
-  const [accountType, setAccountType] = useState('Checking');
+  const [accountType, setAccountType] = useState('CHECKING');
   const [isAddingBank, setIsAddingBank] = useState(false);
   const [bankError, setBankError] = useState('');
   const [showBankDropdown, setShowBankDropdown] = useState(false);
@@ -357,14 +357,15 @@ export default function BrokerWallet({navigation}) {
       const payload = {
         paymentMethod: bankPaymentMethod,
         accountHolderName,
+        bankName: bankName || 'TeleBirr',  // required by backend for both types
       };
 
       if (bankPaymentMethod === 'BANK') {
-        payload.bankName = bankName;
         payload.accountNumber = accountNumber;
         payload.accountType = accountType;
       } else {
         payload.phoneNumber = phoneNumber;
+        payload.accountType = 'CHECKING'; // default for TeleBirr
       }
 
       const result = await WalletService.addBankAccount(payload);
@@ -381,7 +382,7 @@ export default function BrokerWallet({navigation}) {
       setAccountNumber('');
       setPhoneNumber('');
       setAccountHolderName('');
-      setAccountType('Checking');
+      setAccountType('CHECKING');
       setBankPaymentMethod('BANK');
       setActiveModal(null);
       loadWalletData();
@@ -847,7 +848,7 @@ export default function BrokerWallet({navigation}) {
                 {/* Account type dropdown list */}
                 {showAccountTypeDropdown && (
                   <View style={s.dropdownMenu}>
-                    {['Checking', 'Saving', 'Business'].map(type => (
+                    {['CHECKING', 'SAVING', 'BUSINESS'].map(type => (
                       <TouchableOpacity
                         key={type}
                         style={s.dropdownItem}
