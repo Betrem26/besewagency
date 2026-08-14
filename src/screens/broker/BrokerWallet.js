@@ -198,31 +198,52 @@ export default function BrokerWallet({navigation}) {
         WalletService.getWithdrawalConfig(),
       ]);
 
-      if (walletRes.status === 'fulfilled') {
-        setWallet(walletRes.value);
+      // Check for failures and log them
+      let hasErrors = false;
+      if (walletRes.status === 'rejected') {
+        console.error('[BrokerWallet] getBrokerWallet failed:', walletRes.reason?.message);
+        hasErrors = true;
       } else {
-        Alert.alert('Error', 'Failed to load wallet data');
+        setWallet(walletRes.value);
       }
 
-      if (txRes.status === 'fulfilled') {
+      if (txRes.status === 'rejected') {
+        console.error('[BrokerWallet] getBrokerTransactions failed:', txRes.reason?.message);
+      } else {
         const txList = txRes.value?.transactions || txRes.value || [];
         setTransactions(Array.isArray(txList) ? txList : []);
       }
 
-      if (bankRes.status === 'fulfilled') {
+      if (bankRes.status === 'rejected') {
+        console.error('[BrokerWallet] getBankAccounts failed:', bankRes.reason?.message);
+      } else {
         const accounts = bankRes.value || [];
         setBankAccounts(Array.isArray(accounts) ? accounts : []);
         const defaultAccount = accounts?.find(a => a.isDefault);
         setSelectedBankId(defaultAccount?.bankAccountId || defaultAccount?.id || null);
       }
 
-      if (configRes.status === 'fulfilled') {
+      if (configRes.status === 'rejected') {
+        console.error('[BrokerWallet] getWithdrawalConfig failed:', configRes.reason?.message);
+        // Set default config even if fetch fails
+        setSupportedBanks([
+          {id: 'CBE', name: 'Commercial Bank of Ethiopia'},
+          {id: 'DASHEN', name: 'Dashen Bank'},
+          {id: 'AWASH', name: 'Awash Bank'},
+          {id: 'NIBE', name: 'NIBE Bank'},
+          {id: 'WAHA', name: 'Waha Bank'},
+          {id: 'OROMIA', name: 'Oromia Bank'},
+        ]);
+        setWithdrawalConfig({
+          minimumAmount: 100,
+          maximumAmount: 1000000,
+          processingDays: 2,
+        });
+      } else {
         setWithdrawalConfig(configRes.value);
-        // Extract supportedBanks from config if available
         if (configRes.value?.supportedBanks) {
           setSupportedBanks(configRes.value.supportedBanks);
         } else {
-          // Default bank list
           setSupportedBanks([
             {id: 'CBE', name: 'Commercial Bank of Ethiopia'},
             {id: 'DASHEN', name: 'Dashen Bank'},
@@ -233,13 +254,18 @@ export default function BrokerWallet({navigation}) {
           ]);
         }
       }
+
+      // Only show error if wallet loading failed
+      if (hasErrors && !wallet) {
+        Alert.alert('Error', 'Failed to load wallet data. Please check your connection.');
+      }
     } catch (err) {
-      console.error('Error loading wallet data:', err);
+      console.error('[BrokerWallet] Unexpected error:', err);
       Alert.alert('Error', 'Failed to load wallet information');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [wallet]);
 
   useEffect(() => {
     loadWalletData();

@@ -23,6 +23,7 @@ const parseResponse = async (res) => {
   try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
   if (!res.ok) {
     const msg = data?.message || data?.error || `HTTP ${res.status}`;
+    console.error('[WalletService] API Error:', {status: res.status, message: msg, url: res.url});
     throw new Error(msg);
   }
   return data;
