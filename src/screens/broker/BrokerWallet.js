@@ -189,8 +189,10 @@ export default function BrokerWallet({navigation}) {
 
   // ── Load wallet data ──────────────────────────────────────────────────────
   const loadWalletData = useCallback(async () => {
+    console.log('[BrokerWallet] Starting wallet data load');
     setIsLoading(true);
     try {
+      console.log('[BrokerWallet] Calling wallet APIs');
       const [walletRes, txRes, bankRes, configRes] = await Promise.allSettled([
         WalletService.getBrokerWallet(),
         WalletService.getBrokerTransactions(20, 0),
@@ -198,12 +200,16 @@ export default function BrokerWallet({navigation}) {
         WalletService.getWithdrawalConfig(),
       ]);
 
+      console.log('[BrokerWallet] Wallet response:', walletRes.status);
+      console.log('[BrokerWallet] Transactions response:', txRes.status);
+      console.log('[BrokerWallet] Bank accounts response:', bankRes.status);
+      console.log('[BrokerWallet] Config response:', configRes.status);
+
       // Check for failures and log them
-      let hasErrors = false;
       if (walletRes.status === 'rejected') {
         console.error('[BrokerWallet] getBrokerWallet failed:', walletRes.reason?.message);
-        hasErrors = true;
       } else {
+        console.log('[BrokerWallet] Setting wallet:', walletRes.value);
         setWallet(walletRes.value);
       }
 
@@ -211,6 +217,7 @@ export default function BrokerWallet({navigation}) {
         console.error('[BrokerWallet] getBrokerTransactions failed:', txRes.reason?.message);
       } else {
         const txList = txRes.value?.transactions || txRes.value || [];
+        console.log('[BrokerWallet] Setting transactions:', txList.length);
         setTransactions(Array.isArray(txList) ? txList : []);
       }
 
@@ -218,6 +225,7 @@ export default function BrokerWallet({navigation}) {
         console.error('[BrokerWallet] getBankAccounts failed:', bankRes.reason?.message);
       } else {
         const accounts = bankRes.value || [];
+        console.log('[BrokerWallet] Setting bank accounts:', accounts.length);
         setBankAccounts(Array.isArray(accounts) ? accounts : []);
         const defaultAccount = accounts?.find(a => a.isDefault);
         setSelectedBankId(defaultAccount?.bankAccountId || defaultAccount?.id || null);
@@ -225,47 +233,36 @@ export default function BrokerWallet({navigation}) {
 
       if (configRes.status === 'rejected') {
         console.error('[BrokerWallet] getWithdrawalConfig failed:', configRes.reason?.message);
-        // Set default config even if fetch fails
-        setSupportedBanks([
-          {id: 'CBE', name: 'Commercial Bank of Ethiopia'},
-          {id: 'DASHEN', name: 'Dashen Bank'},
-          {id: 'AWASH', name: 'Awash Bank'},
-          {id: 'NIBE', name: 'NIBE Bank'},
-          {id: 'WAHA', name: 'Waha Bank'},
-          {id: 'OROMIA', name: 'Oromia Bank'},
-        ]);
+      }
+      
+      // Always set default config
+      setSupportedBanks([
+        {id: 'CBE', name: 'Commercial Bank of Ethiopia'},
+        {id: 'DASHEN', name: 'Dashen Bank'},
+        {id: 'AWASH', name: 'Awash Bank'},
+        {id: 'NIBE', name: 'NIBE Bank'},
+        {id: 'WAHA', name: 'Waha Bank'},
+        {id: 'OROMIA', name: 'Oromia Bank'},
+      ]);
+      
+      if (configRes.status === 'fulfilled') {
+        setWithdrawalConfig(configRes.value);
+      } else {
         setWithdrawalConfig({
           minimumAmount: 100,
           maximumAmount: 1000000,
           processingDays: 2,
         });
-      } else {
-        setWithdrawalConfig(configRes.value);
-        if (configRes.value?.supportedBanks) {
-          setSupportedBanks(configRes.value.supportedBanks);
-        } else {
-          setSupportedBanks([
-            {id: 'CBE', name: 'Commercial Bank of Ethiopia'},
-            {id: 'DASHEN', name: 'Dashen Bank'},
-            {id: 'AWASH', name: 'Awash Bank'},
-            {id: 'NIBE', name: 'NIBE Bank'},
-            {id: 'WAHA', name: 'Waha Bank'},
-            {id: 'OROMIA', name: 'Oromia Bank'},
-          ]);
-        }
       }
 
-      // Only show error if wallet loading failed
-      if (hasErrors && !wallet) {
-        Alert.alert('Error', 'Failed to load wallet data. Please check your connection.');
-      }
+      console.log('[BrokerWallet] Wallet data load complete');
     } catch (err) {
-      console.error('[BrokerWallet] Unexpected error:', err);
-      Alert.alert('Error', 'Failed to load wallet information');
+      console.error('[BrokerWallet] Unexpected error in loadWalletData:', err);
     } finally {
+      console.log('[BrokerWallet] Setting isLoading to false');
       setIsLoading(false);
     }
-  }, [wallet]);
+  }, []);
 
   useEffect(() => {
     loadWalletData();

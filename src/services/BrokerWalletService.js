@@ -1,6 +1,7 @@
 /**
  * BrokerWalletService.js
  * API service layer for Broker Wallet & Payout operations
+ * Uses auto token refresh on 401 errors
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,7 +9,7 @@ import {COMMISSION_URL, ACCOUNT_URL} from '../config/api';
 
 const getToken = () => AsyncStorage.getItem('userToken');
 
-const headers = async () => {
+const buildHeaders = async () => {
   const token = await getToken();
   return {
     Accept: 'application/json',
@@ -17,10 +18,57 @@ const headers = async () => {
   };
 };
 
+/**
+ * Fetch with automatic token refresh on 401
+ */
+const fetchWithAuth = async (url, options = {}) => {
+  const h = await buildHeaders();
+  let response = await fetch(url, {...options, headers: {...h, ...(options.headers || {})}});
+
+  if (response.status === 401) {
+    console.log('[WalletService] 401 received, attempting token refresh...');
+    try {
+      const refreshToken = await AsyncStorage.getItem('refreshToken');
+      if (!refreshToken) throw new Error('No refresh token');
+
+      const refreshRes = await fetch(`${ACCOUNT_URL}/auth/refresh-token`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({refresh_token: refreshToken}),
+      });
+
+      if (!refreshRes.ok) throw new Error('Refresh failed');
+
+      const refreshData = await refreshRes.json();
+      const newToken = refreshData.access_token || refreshData.token || refreshData.accessToken;
+      if (!newToken) throw new Error('No token in refresh response');
+
+      await AsyncStorage.setItem('userToken', newToken);
+      if (refreshData.refresh_token) {
+        await AsyncStorage.setItem('refreshToken', refreshData.refresh_token);
+      }
+
+      console.log('[WalletService] Token refreshed, retrying...');
+      response = await fetch(url, {
+        ...options,
+        headers: {...h, Authorization: `Bearer ${newToken}`, ...(options.headers || {})},
+      });
+    } catch (err) {
+      console.error('[WalletService] Token refresh failed:', err.message);
+    }
+  }
+
+  return response;
+};
+
 const parseResponse = async (res) => {
   const text = await res.text();
   let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch (_) {
+    data = null;
+  }
   if (!res.ok) {
     const msg = data?.message || data?.error || `HTTP ${res.status}`;
     console.error('[WalletService] API Error:', {status: res.status, message: msg, url: res.url});
@@ -32,24 +80,19 @@ const parseResponse = async (res) => {
 /**
  * Get broker wallet balance and summary
  * GET /broker/wallet
- * Returns: { availableBalance, pendingBalance, totalEarned, linkedBankAccounts, lastUpdated }
  */
 export const getBrokerWallet = async () => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/wallet`, {headers: h});
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/wallet`);
   return parseResponse(res);
 };
 
 /**
  * Get broker transaction history
  * GET /broker/transactions?limit=20&offset=0
- * Returns: { transactions, total, page, pageSize }
  */
 export const getBrokerTransactions = async (limit = 20, offset = 0) => {
-  const h = await headers();
-  const res = await fetch(
+  const res = await fetchWithAuth(
     `${COMMISSION_URL}/broker/transactions?limit=${limit}&offset=${offset}`,
-    {headers: h}
   );
   return parseResponse(res);
 };
@@ -57,14 +100,10 @@ export const getBrokerTransactions = async (limit = 20, offset = 0) => {
 /**
  * Register or update bank account or TeleBirr for payouts
  * POST /broker/bank-accounts
- * Body: { paymentMethod (BANK|TELEBIRR), bankName, accountNumber (for BANK), phoneNumber (for TELEBIRR), accountHolderName, accountType }
- * Returns: { bankAccountId, bankName, accountNumber, phoneNumber, verified, status }
  */
 export const addBankAccount = async (dto) => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/bank-accounts`, {
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/bank-accounts`, {
     method: 'POST',
-    headers: h,
     body: JSON.stringify(dto),
   });
   return parseResponse(res);
@@ -73,11 +112,9 @@ export const addBankAccount = async (dto) => {
 /**
  * Get all linked bank accounts for this broker
  * GET /broker/bank-accounts
- * Returns: [ { bankAccountId, bankName, accountNumber, isDefault, verified, status } ]
  */
 export const getBankAccounts = async () => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/bank-accounts`, {headers: h});
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/bank-accounts`);
   return parseResponse(res);
 };
 
@@ -86,10 +123,9 @@ export const getBankAccounts = async () => {
  * PUT /broker/bank-accounts/:bankAccountId/set-default
  */
 export const setDefaultBankAccount = async (bankAccountId) => {
-  const h = await headers();
-  const res = await fetch(
+  const res = await fetchWithAuth(
     `${COMMISSION_URL}/broker/bank-accounts/${encodeURIComponent(bankAccountId)}/set-default`,
-    {method: 'PUT', headers: h}
+    {method: 'PUT'},
   );
   return parseResponse(res);
 };
@@ -97,14 +133,10 @@ export const setDefaultBankAccount = async (bankAccountId) => {
 /**
  * Request withdrawal to linked bank account or TeleBirr
  * POST /broker/withdrawals
- * Body: { amount, bankAccountId, paymentMethod, description }
- * Returns: { withdrawalId, amount, status, transactionRef, estimatedArrival }
  */
 export const requestWithdrawal = async (dto) => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/withdrawals`, {
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/withdrawals`, {
     method: 'POST',
-    headers: h,
     body: JSON.stringify(dto),
   });
   return parseResponse(res);
@@ -115,10 +147,8 @@ export const requestWithdrawal = async (dto) => {
  * GET /broker/withdrawals/:withdrawalId
  */
 export const getWithdrawalStatus = async (withdrawalId) => {
-  const h = await headers();
-  const res = await fetch(
+  const res = await fetchWithAuth(
     `${COMMISSION_URL}/broker/withdrawals/${encodeURIComponent(withdrawalId)}`,
-    {headers: h}
   );
   return parseResponse(res);
 };
@@ -126,22 +156,18 @@ export const getWithdrawalStatus = async (withdrawalId) => {
 /**
  * Get broker earnings summary/statistics
  * GET /broker/earnings
- * Returns: { totalEarned, availableBalance, pendingBalance, monthlyEarnings, placementsCount }
  */
 export const getBrokerEarningsSummary = async () => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/earnings`, {headers: h});
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/earnings`);
   return parseResponse(res);
 };
 
 /**
  * Get minimum withdrawal amount configuration
  * GET /broker/withdrawal-config
- * Returns: { minimumAmount, maximumAmount, feePercentage, processingDays }
  */
 export const getWithdrawalConfig = async () => {
-  const h = await headers();
-  const res = await fetch(`${COMMISSION_URL}/broker/withdrawal-config`, {headers: h});
+  const res = await fetchWithAuth(`${COMMISSION_URL}/broker/withdrawal-config`);
   return parseResponse(res);
 };
 
