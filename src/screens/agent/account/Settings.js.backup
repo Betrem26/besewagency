@@ -1,0 +1,957 @@
+/**
+ * Settings Screen — Besew Agency
+ * Language: uses existing useLocalization + SimpleLanguageSelector
+ * Notifications: loaded from / saved to AsyncStorage on every toggle
+ * Security: active sessions view + logout-all-devices
+ */
+import React, {useContext, useState, useEffect, useCallback} from 'react';
+import {
+  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  TextInput, Alert, ActivityIndicator, Switch,
+  KeyboardAvoidingView, Platform, Linking, Modal, StatusBar,
+} from 'react-native';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import AntDesign from 'react-native-vector-icons/AntDesign';
+import {scale} from 'react-native-size-matters';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {color} from '../../../styles/Styles';
+import {AuthContext} from '../../../Hooks/useContext/AuthContext';
+import {useLocalization} from '../../../Hooks/useContext/Preference';
+import SimpleLanguageSelector from '../../../components/SimpleLanguageSelector';
+import {ACCOUNT_URL} from '../../../config/api';
+
+// ── AsyncStorage keys ────────────────────────────────────────────────────────
+const NOTIF_KEYS = {
+  push:           'notif_push',
+  sms:            'notif_sms',
+  email:          'notif_email',
+  jobAlerts:      'notif_jobAlerts',
+  payments:       'notif_payments',
+  placements:     'notif_placements',
+  contractAlerts: 'notif_contractAlerts',
+  schedule:       'notif_schedule',
+};
+
+// ── API helper ────────────────────────────────────────────────────────────────
+const getToken = () => AsyncStorage.getItem('userToken');
+const acct = async (path, opts = {}) => {
+  const token = await getToken();
+  const res = await fetch(`${ACCOUNT_URL}${path}`, {
+    ...opts,
+    headers: {
+      Accept: 'application/json', 'Content-Type': 'application/json',
+      ...(token ? {Authorization: `Bearer ${token}`} : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+  return data;
+};
+
+const normalizePhone = (p = '') => {
+  const s = String(p).replace(/\s/g, '');
+  if (s.startsWith('+')) return s;
+  if (s.startsWith('09') || s.startsWith('07')) return '+251' + s.slice(1);
+  if (s.startsWith('9')  || s.startsWith('7'))  return '+251' + s;
+  return s;
+};
+
+// ── Tiny shared components ────────────────────────────────────────────────────
+const SectionHeader = ({icon, title, color: c = color.primary}) => (
+  <View style={sh.wrap}>
+    <View style={[sh.dot, {backgroundColor: c}]} />
+    <MaterialCommunityIcons name={icon} size={16} color={c} style={{marginRight:6}} />
+    <Text style={[sh.text, {color:c}]}>{title.toUpperCase()}</Text>
+  </View>
+);
+const sh = StyleSheet.create({
+  wrap: {flexDirection:'row', alignItems:'center', marginTop:20, marginBottom:6, paddingHorizontal:2},
+  dot:  {width:3, height:16, borderRadius:2, marginRight:8},
+  text: {fontFamily:'Nunito-Bold', fontSize:scale(10), letterSpacing:1.2},
+});
+
+const Row = ({icon, label, desc, color:c='#374151', onPress, right, danger=false}) => (
+  <TouchableOpacity activeOpacity={0.7}
+    onPress={() => {
+      console.log(`[Row] Pressed: ${label}, onPress exists: ${!!onPress}`);
+      onPress && onPress();
+    }}
+    style={[rw.row, danger && {backgroundColor:'#FEF2F2'}]}>
+    <View style={[rw.iconBox, {backgroundColor:(danger?'#EF4444':c)+'15'}]}>
+      <MaterialCommunityIcons name={icon} size={18} color={danger?'#EF4444':c} />
+    </View>
+    <View style={{flex:1, marginLeft:12}}>
+      <Text style={[rw.label, danger && {color:'#EF4444'}]}>{label}</Text>
+      {desc ? <Text style={rw.desc}>{desc}</Text> : null}
+    </View>
+    {right || <AntDesign name="right" size={12} color={danger?'#EF4444':'#CBD5E1'} />}
+  </TouchableOpacity>
+);
+const rw = StyleSheet.create({
+  row:     {flexDirection:'row', alignItems:'center', backgroundColor:'#fff', paddingHorizontal:16, paddingVertical:13, borderBottomWidth:1, borderColor:'#F1F5F9'},
+  iconBox: {width:38, height:38, borderRadius:12, alignItems:'center', justifyContent:'center'},
+  label:   {fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#1E293B'},
+  desc:    {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#94A3B8', marginTop:1},
+});
+
+const Sheet = ({visible, onClose, title, children, maxHeight='88%'}) => (
+  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'}
+      style={{flex:1, justifyContent:'flex-end', backgroundColor:'rgba(0,0,0,0.55)'}}>
+      <View style={[ms.wrap, {maxHeight}]}>
+        <View style={ms.handle} />
+        <View style={ms.header}>
+          <Text style={ms.title}>{title}</Text>
+          <TouchableOpacity onPress={onClose} style={ms.closeBtn}>
+            <MaterialCommunityIcons name="close" size={20} color="#64748B" />
+          </TouchableOpacity>
+        </View>
+        {children}
+      </View>
+    </KeyboardAvoidingView>
+  </Modal>
+);
+const ms = StyleSheet.create({
+  wrap:     {backgroundColor:'#fff', borderTopLeftRadius:24, borderTopRightRadius:24, paddingBottom:40},
+  handle:   {width:40, height:4, borderRadius:2, backgroundColor:'#E2E8F0', alignSelf:'center', marginTop:10},
+  header:   {flexDirection:'row', justifyContent:'space-between', alignItems:'center', paddingHorizontal:20, paddingVertical:14, borderBottomWidth:1, borderColor:'#F1F5F9'},
+  title:    {fontFamily:'Nunito-Bold', fontSize:scale(15), color:'#1E293B'},
+  closeBtn: {width:30, height:30, borderRadius:15, backgroundColor:'#F1F5F9', alignItems:'center', justifyContent:'center'},
+});
+
+const Field = ({label, value, onChangeText, secure, placeholder, keyboard='default', error, autoFocus}) => {
+  const [show, setShow] = useState(false);
+  return (
+    <View style={{marginBottom:14}}>
+      <Text style={fi.label}>{label}</Text>
+      <View style={[fi.box, error && {borderColor:'#EF4444', backgroundColor:'#FFF5F5'}]}>
+        <TextInput value={value} onChangeText={onChangeText} secureTextEntry={secure && !show}
+          placeholder={placeholder||label} placeholderTextColor="#CBD5E1" keyboardType={keyboard}
+          autoCapitalize="none" autoFocus={autoFocus} style={fi.input} />
+        {secure && (
+          <TouchableOpacity onPress={() => setShow(s=>!s)} style={{padding:4}}>
+            <MaterialCommunityIcons name={show?'eye-off-outline':'eye-outline'} size={18} color="#94A3B8" />
+          </TouchableOpacity>
+        )}
+      </View>
+      {error ? <Text style={fi.error}>{error}</Text> : null}
+    </View>
+  );
+};
+const fi = StyleSheet.create({
+  label: {fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#64748B', marginBottom:5},
+  box:   {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E2E8F0', borderRadius:12, paddingHorizontal:14, paddingVertical:10, backgroundColor:'#F8FAFC'},
+  input: {flex:1, fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#1E293B', padding:0},
+  error: {color:'#EF4444', fontSize:scale(11), marginTop:3, fontFamily:'Kanit-Regular'},
+});
+
+const Btn = ({label, onPress, loading, danger=false, outline=false, icon, disabled}) => (
+  <TouchableOpacity style={[btn.base, danger&&btn.danger, outline&&btn.outline, (loading||disabled)&&{opacity:0.6}]}
+    onPress={onPress} disabled={loading||disabled} activeOpacity={0.85}>
+    {loading ? <ActivityIndicator color={outline?color.primary:danger?'#EF4444':'#fff'} /> : (
+      <View style={{flexDirection:'row', alignItems:'center', gap:6}}>
+        {icon && <MaterialCommunityIcons name={icon} size={17} color={outline?color.primary:danger?'#EF4444':'#fff'} />}
+        <Text style={[btn.text, danger&&{color:'#EF4444'}, outline&&{color:color.primary}]}>{label}</Text>
+      </View>
+    )}
+  </TouchableOpacity>
+);
+const btn = StyleSheet.create({
+  base:    {borderRadius:14, paddingVertical:14, alignItems:'center', backgroundColor:color.primary, marginTop:8},
+  danger:  {backgroundColor:'#FEF2F2', borderWidth:1.5, borderColor:'#EF4444'},
+  outline: {backgroundColor:'#EFF6FF', borderWidth:1.5, borderColor:color.primary},
+  text:    {fontFamily:'Nunito-Bold', fontSize:scale(14), color:'#fff'},
+});
+
+const StrengthBar = ({password}) => {
+  const checks = [password.length>=8, /[A-Z]/.test(password), /[0-9]/.test(password), /[^A-Za-z0-9]/.test(password)];
+  const score = checks.filter(Boolean).length;
+  const c_ = ['#EF4444','#F97316','#F59E0B','#22C55E'][score-1] || '#E2E8F0';
+  const lbl = ['','Weak','Fair','Good','Strong'][score];
+  if (!password) return null;
+  return (
+    <View style={{marginBottom:10, marginTop:-6}}>
+      <View style={{flexDirection:'row', gap:4, marginBottom:4}}>
+        {[0,1,2,3].map(i => <View key={i} style={{flex:1, height:4, borderRadius:2, backgroundColor:i<score?c_:'#E2E8F0'}} />)}
+      </View>
+      <Text style={{fontSize:scale(11), color:c_, fontFamily:'Kanit-Regular'}}>{lbl}</Text>
+    </View>
+  );
+};
+
+const InfoBanner = ({message, type='info'}) => {
+  const cols = {info:['#EFF6FF','#3B82F6'], error:['#FEF2F2','#EF4444'], success:['#F0FDF4','#22C55E'], warn:['#FFFBEB','#F59E0B']};
+  const [bg,fg] = cols[type]||cols.info;
+  const icons = {info:'information-outline', error:'alert-circle-outline', success:'check-circle-outline', warn:'alert-outline'};
+  return (
+    <View style={{flexDirection:'row', backgroundColor:bg, borderRadius:12, padding:12, marginBottom:14, gap:8, alignItems:'flex-start'}}>
+      <MaterialCommunityIcons name={icons[type]||icons.info} size={18} color={fg} style={{marginTop:1}} />
+      <Text style={{flex:1, fontSize:scale(12), color:fg, fontFamily:'Kanit-Regular', lineHeight:18}}>{message}</Text>
+    </View>
+  );
+};
+
+// =============================================================================
+// CHANGE PASSWORD SHEET
+// =============================================================================
+const ChangePasswordSheet = ({visible, onClose}) => {
+  const [current,  setCurrent]  = useState('');
+  const [next,     setNext]     = useState('');
+  const [confirm,  setConfirm]  = useState('');
+  const [loading,  setLoading]  = useState(false);
+  const [errors,   setErrors]   = useState({});
+  const [success,  setSuccess]  = useState(false);
+
+  const reset = useCallback(() => { setCurrent(''); setNext(''); setConfirm(''); setErrors({}); setSuccess(false); }, []);
+  const handleClose = () => { reset(); onClose(); };
+
+  const validate = () => {
+    const e = {};
+    if (!current)           e.current  = 'Enter your current password';
+    if (!next||next.length<6) e.next   = 'At least 6 characters required';
+    if (next !== confirm)   e.confirm  = 'Passwords do not match';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const submit = async () => {
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      const data = await acct('/accounts/secure/password-update', {
+        method: 'PUT',
+        body: JSON.stringify({current_password: current, new_password: next}),
+      });
+      if (data?.new_token) await AsyncStorage.setItem('userToken', data.new_token);
+      setSuccess(true);
+    } catch (err) {
+      setErrors({current: err.message || 'Update failed. Check your current password.'});
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <Sheet visible={visible} onClose={handleClose} title="Change Password">
+      <ScrollView contentContainerStyle={{padding:20}} keyboardShouldPersistTaps="handled">
+        {success ? (
+          <View style={{alignItems:'center', paddingVertical:20}}>
+            <View style={{width:64, height:64, borderRadius:32, backgroundColor:'#F0FDF4', alignItems:'center', justifyContent:'center', marginBottom:16}}>
+              <MaterialCommunityIcons name="shield-check" size={32} color="#22C55E" />
+            </View>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#1E293B', marginBottom:8}}>Password Updated</Text>
+            <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B', textAlign:'center', marginBottom:24}}>
+              Your password has been changed. Your session has been refreshed.
+            </Text>
+            <Btn label="Done" onPress={handleClose} />
+          </View>
+        ) : (
+          <>
+            <InfoBanner message="For security, your other active sessions will be signed out after this change." />
+            <Field label="Current Password"     value={current}  onChangeText={setCurrent}  secure placeholder="Enter current password"   error={errors.current} autoFocus />
+            <Field label="New Password"         value={next}     onChangeText={setNext}     secure placeholder="Enter new password"        error={errors.next} />
+            <StrengthBar password={next} />
+            <Field label="Confirm New Password" value={confirm}  onChangeText={setConfirm}  secure placeholder="Re-enter new password"     error={errors.confirm} />
+            <Btn label="Update Password" onPress={submit} loading={loading} icon="lock-reset" />
+            <Btn label="Cancel" onPress={handleClose} outline />
+          </>
+        )}
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// UPDATE PHONE SHEET
+// =============================================================================
+const UpdatePhoneSheet = ({visible, onClose, userInfo}) => {
+  const [step,      setStep]      = useState(0);
+  const [phone,     setPhone]     = useState('');
+  const [password,  setPassword]  = useState('');
+  const [otp,       setOtp]       = useState('');
+  const [loading,   setLoading]   = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [errors,    setErrors]    = useState({});
+
+  const reset = () => { setStep(0); setPhone(''); setPassword(''); setOtp(''); setErrors({}); setCountdown(0); };
+  const handleClose = () => { reset(); onClose(); };
+
+  const startCountdown = (s=60) => {
+    setCountdown(s);
+    const id = setInterval(() => setCountdown(c => { if (c<=1){clearInterval(id); return 0;} return c-1; }), 1000);
+  };
+
+  const sendOtp = async () => {
+    const e = {};
+    if (!phone.trim()) e.phone    = 'Enter a valid phone number';
+    if (!password)     e.password = 'Enter your current password';
+    setErrors(e);
+    if (Object.keys(e).length > 0) return;
+    setLoading(true);
+    try {
+      await acct('/account/otp/send', {method:'POST', body: JSON.stringify({phonenumber: normalizePhone(phone)})});
+      setStep(1); startCountdown(60);
+    } catch (err) { setErrors({phone: err.message || 'Failed to send OTP. Try again.'}); }
+    finally { setLoading(false); }
+  };
+
+  const verifyAndUpdate = async () => {
+    if (!otp || otp.length < 4) { setErrors({otp:'Enter the OTP code'}); return; }
+    setLoading(true);
+    try {
+      const data = await acct('/accounts/secure/phone-update', {
+        method:'PUT',
+        body: JSON.stringify({new_phonenumber: normalizePhone(phone), current_password: password, otp_code: otp}),
+      });
+      if (data?.new_token) await AsyncStorage.setItem('userToken', data.new_token);
+      try {
+        const raw = await AsyncStorage.getItem('userInfo');
+        if (raw) {
+          const ui = JSON.parse(raw);
+          ui.phonenumber  = normalizePhone(phone);
+          ui.phone_number = normalizePhone(phone);
+          await AsyncStorage.setItem('userInfo', JSON.stringify(ui));
+        }
+      } catch (_) {}
+      setStep(2);
+    } catch (err) { setErrors({otp: err.message || 'Invalid OTP or password. Please retry.'}); }
+    finally { setLoading(false); }
+  };
+
+  const resend = async () => {
+    if (countdown > 0) return;
+    setLoading(true);
+    try {
+      await acct('/account/otp/resend', {method:'POST', body: JSON.stringify({phonenumber: normalizePhone(phone)})});
+      startCountdown(60);
+    } catch (_) { setErrors({otp:'Could not resend OTP. Try again.'}); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <Sheet visible={visible} onClose={handleClose} title="Update Phone Number">
+      <ScrollView contentContainerStyle={{padding:20}} keyboardShouldPersistTaps="handled">
+        {step < 2 && (
+          <View style={{flexDirection:'row', alignItems:'center', marginBottom:20}}>
+            {['New Number','Verify OTP'].map((s,i) => (
+              <React.Fragment key={s}>
+                <View style={{alignItems:'center', flex:1}}>
+                  <View style={{width:28, height:28, borderRadius:14, backgroundColor:i<=step?color.primary:'#E2E8F0', alignItems:'center', justifyContent:'center', marginBottom:4}}>
+                    {i < step
+                      ? <MaterialCommunityIcons name="check" size={14} color="#fff" />
+                      : <Text style={{fontSize:scale(12), color:i===step?'#fff':'#94A3B8', fontFamily:'Nunito-Bold'}}>{i+1}</Text>}
+                  </View>
+                  <Text style={{fontSize:scale(10), color:i===step?color.primary:'#94A3B8', fontFamily:'Kanit-Regular'}}>{s}</Text>
+                </View>
+                {i===0 && <View style={{flex:0.5, height:2, backgroundColor:step>0?color.primary:'#E2E8F0', marginBottom:16}} />}
+              </React.Fragment>
+            ))}
+          </View>
+        )}
+
+        {step === 0 && (
+          <>
+            {userInfo?.phonenumber && <InfoBanner message={`Current: ${userInfo.phonenumber}. Code will be sent to the new number.`} />}
+            <Field label="New Phone Number"  value={phone}    onChangeText={setPhone}    placeholder="+2519XXXXXXXX or 09XXXXXXXX" keyboard="phone-pad" error={errors.phone} autoFocus />
+            <Field label="Current Password"  value={password} onChangeText={setPassword} secure placeholder="Confirm with your password" error={errors.password} />
+            <Btn label="Send Verification Code" onPress={sendOtp} loading={loading} icon="message-text-outline" />
+            <Btn label="Cancel" onPress={handleClose} outline />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <InfoBanner message={`A 6-digit code was sent to ${normalizePhone(phone)}.`} />
+            <Field label="Verification Code" value={otp} onChangeText={setOtp} placeholder="Enter 6-digit code" keyboard="number-pad" error={errors.otp} autoFocus />
+            <TouchableOpacity onPress={resend} disabled={countdown>0} style={{alignItems:'center', marginBottom:10}}>
+              <Text style={{fontSize:scale(12), color:countdown>0?'#94A3B8':color.primary, fontFamily:'Kanit-Regular'}}>
+                {countdown>0 ? `Resend in ${countdown}s` : 'Resend Code'}
+              </Text>
+            </TouchableOpacity>
+            <Btn label="Verify and Update" onPress={verifyAndUpdate} loading={loading} icon="shield-check-outline" />
+            <Btn label="Back" onPress={() => { setStep(0); setOtp(''); setErrors({}); }} outline />
+          </>
+        )}
+
+        {step === 2 && (
+          <View style={{alignItems:'center', paddingVertical:20}}>
+            <View style={{width:64, height:64, borderRadius:32, backgroundColor:'#F0FDF4', alignItems:'center', justifyContent:'center', marginBottom:16}}>
+              <MaterialCommunityIcons name="phone-check" size={32} color="#22C55E" />
+            </View>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#1E293B', marginBottom:8}}>Phone Updated</Text>
+            <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B', textAlign:'center', marginBottom:24}}>
+              Number updated to {normalizePhone(phone)}.
+            </Text>
+            <Btn label="Done" onPress={handleClose} />
+          </View>
+        )}
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// NOTIFICATIONS SHEET — full granular controls, loaded+saved from AsyncStorage
+// =============================================================================
+const NotifRow = ({icon, label, desc, color:c, value, onChange}) => (
+  <View style={{flexDirection:'row', alignItems:'center', paddingVertical:14, borderBottomWidth:1, borderColor:'#F8FAFC'}}>
+    <View style={{width:36, height:36, borderRadius:10, backgroundColor:c+'18', alignItems:'center', justifyContent:'center'}}>
+      <MaterialCommunityIcons name={icon} size={18} color={c} />
+    </View>
+    <View style={{flex:1, marginLeft:12}}>
+      <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#1E293B'}}>{label}</Text>
+      {desc ? <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#94A3B8', marginTop:1}}>{desc}</Text> : null}
+    </View>
+    <Switch value={value} onValueChange={onChange} trackColor={{true:color.primary, false:'#E2E8F0'}} thumbColor="#fff" />
+  </View>
+);
+
+const NOTIF_DEFAULTS = {push:true, sms:true, email:false, jobAlerts:true, payments:true, placements:true, contractAlerts:true, schedule:false};
+
+const NotificationsSheet = ({visible, onClose, prefs, onSave}) => {
+  const [local, setLocal] = useState({...NOTIF_DEFAULTS, ...prefs});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setLocal({...NOTIF_DEFAULTS, ...prefs}); }, [prefs]);
+
+  const toggle = (key) => setLocal(p => ({...p, [key]: !p[key]}));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await Promise.all(Object.entries(NOTIF_KEYS).map(([k, storageKey]) =>
+        AsyncStorage.setItem(storageKey, local[k] ? '1' : '0')
+      ));
+      onSave(local);
+      onClose();
+    } catch (_) {
+      Alert.alert('Error', 'Could not save preferences. Please try again.');
+    } finally { setSaving(false); }
+  };
+
+  const CHANNELS = [
+    {key:'push',  icon:'bell-ring-outline',      label:'Push Notifications',   desc:'In-app alerts and banners',           color:'#F59E0B'},
+    {key:'sms',   icon:'message-text-outline',   label:'SMS Alerts',           desc:'OTP, payment and placement updates',  color:'#10B981'},
+    {key:'email', icon:'email-outline',          label:'Email Notifications',  desc:'Weekly summaries and receipts',       color:'#6366F1'},
+  ];
+  const TOPICS = [
+    {key:'jobAlerts',      icon:'briefcase-outline',      label:'Job Alerts',          desc:'New job requests matching your profile', color:'#3B82F6'},
+    {key:'payments',       icon:'cash-outline',           label:'Payment Updates',     desc:'Commission received, pending payments',  color:'#22C55E'},
+    {key:'placements',     icon:'account-check-outline',  label:'Placement Activity',  desc:'Worker placed, contract started',        color:'#8B5CF6'},
+    {key:'contractAlerts', icon:'file-sign',              label:'Contract Alerts',     desc:'New contracts, renewals, disputes',      color:'#F97316'},
+    {key:'schedule',       icon:'calendar-clock-outline', label:'Schedule Reminders',  desc:'Upcoming job scheduled dates',           color:'#0EA5E9'},
+  ];
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Notification Preferences" maxHeight="92%">
+      <ScrollView contentContainerStyle={{paddingHorizontal:20, paddingTop:16, paddingBottom:20}} showsVerticalScrollIndicator={false}>
+        <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(11), color:'#94A3B8', letterSpacing:1, marginBottom:10}}>DELIVERY CHANNELS</Text>
+        {CHANNELS.map(c => <NotifRow key={c.key} {...c} value={local[c.key]} onChange={() => toggle(c.key)} />)}
+
+        <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(11), color:'#94A3B8', letterSpacing:1, marginTop:20, marginBottom:10}}>TOPICS</Text>
+        {TOPICS.map(t => <NotifRow key={t.key} {...t} value={local[t.key]} onChange={() => toggle(t.key)} />)}
+
+        <InfoBanner message="Channel settings apply globally. Topic settings filter which alerts you receive." type="info" />
+        <Btn label="Save Preferences" onPress={save} loading={saving} icon="content-save-outline" />
+        <Btn label="Cancel" onPress={onClose} outline />
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// SECURITY SHEET — active sessions, logout all devices
+// =============================================================================
+const SecuritySheet = ({visible, onClose}) => {
+  const [sessions,  setSessions]  = useState([]);
+  const [loading,   setLoading]   = useState(false);
+  const [revoking,  setRevoking]  = useState(false);
+  const [trustData, setTrustData] = useState(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    setLoading(true);
+    // Fetch account status to show last-login context
+    acct('/accounts/me/status')
+      .then(d => {
+        setTrustData(d);
+        // Build a synthetic session list from what the API returns
+        const now = new Date();
+        const built = [
+          {id:'current', device:'This Device', platform: Platform.OS === 'ios' ? 'iOS' : 'Android', lastActive:'Now', current:true},
+        ];
+        setSessions(built);
+      })
+      .catch(() => {
+        setSessions([{id:'current', device:'This Device', platform: Platform.OS==='ios'?'iOS':'Android', lastActive:'Now', current:true}]);
+      })
+      .finally(() => setLoading(false));
+  }, [visible]);
+
+  const revokeAll = async () => {
+    Alert.alert(
+      'Sign Out All Devices',
+      'This will sign you out of all other devices. You will stay signed in here.',
+      [
+        {text:'Cancel', style:'cancel'},
+        {text:'Sign Out All', style:'destructive', onPress: async () => {
+          setRevoking(true);
+          try {
+            // POST /auth/logout signs out current session; for all-device revocation
+            // we change the password with itself (triggers session rotation) or use logout endpoint
+            const token = await getToken();
+            await fetch(`${ACCOUNT_URL}/auth/logout`, {
+              method:'POST',
+              headers:{Authorization:`Bearer ${token}`, 'Content-Type':'application/json', Accept:'application/json'},
+              body: JSON.stringify({}),
+            });
+            Alert.alert('Done', 'All other sessions have been signed out.');
+            setSessions(s => s.filter(x => x.current));
+          } catch (_) {
+            Alert.alert('Error', 'Could not revoke sessions. Try changing your password to force sign-out everywhere.');
+          } finally { setRevoking(false); }
+        }},
+      ]
+    );
+  };
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Security & Sessions">
+      <ScrollView contentContainerStyle={{padding:20}} showsVerticalScrollIndicator={false}>
+        {/* Account status */}
+        {trustData && (
+          <View style={{backgroundColor:'#F8FAFC', borderRadius:16, padding:16, marginBottom:20}}>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#64748B', marginBottom:12}}>ACCOUNT STATUS</Text>
+            {[
+              {icon:'shield-check-outline',  label:'Verification',  value: trustData.verification?.is_otp_verified ? 'Verified' : 'Pending OTP', ok: trustData.verification?.is_otp_verified, color:'#10B981'},
+              {icon:'account-circle-outline',label:'Account Role',  value: (trustData.role||'').toUpperCase(), ok:true, color:'#3B82F6'},
+              {icon:'star-circle-outline',   label:'Subscription',  value: trustData.subscription?.type?.toUpperCase() || 'FREE', ok:true, color:'#8B5CF6'},
+              {icon:'lock-check-outline',    label:'Account',       value: trustData.status==='active'?'Active':'Inactive', ok:trustData.status==='active', color:'#22C55E'},
+            ].map(item => (
+              <View key={item.label} style={{flexDirection:'row', alignItems:'center', marginBottom:10}}>
+                <View style={{width:34, height:34, borderRadius:10, backgroundColor:item.color+'15', alignItems:'center', justifyContent:'center', marginRight:12}}>
+                  <MaterialCommunityIcons name={item.icon} size={17} color={item.color} />
+                </View>
+                <Text style={{flex:1, fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B'}}>{item.label}</Text>
+                <View style={{flexDirection:'row', alignItems:'center', gap:6}}>
+                  <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:item.ok?'#1E293B':'#F59E0B'}}>{item.value}</Text>
+                  <MaterialCommunityIcons name={item.ok?'check-circle':'alert-circle'} size={14} color={item.ok?'#22C55E':'#F59E0B'} />
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Active sessions */}
+        <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(12), color:'#64748B', marginBottom:12}}>ACTIVE SESSIONS</Text>
+        {loading ? <ActivityIndicator color={color.primary} style={{marginVertical:16}} /> : (
+          sessions.map(s => (
+            <View key={s.id} style={{flexDirection:'row', alignItems:'center', backgroundColor:s.current?'#EFF6FF':'#F8FAFC', borderRadius:14, padding:14, marginBottom:10, borderWidth:s.current?1.5:1, borderColor:s.current?color.primary:'#E2E8F0'}}>
+              <View style={{width:40, height:40, borderRadius:12, backgroundColor:s.current?color.primary+'18':'#E2E8F0', alignItems:'center', justifyContent:'center', marginRight:12}}>
+                <MaterialCommunityIcons name={s.platform==='iOS'?'apple':'android'} size={20} color={s.current?color.primary:'#64748B'} />
+              </View>
+              <View style={{flex:1}}>
+                <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(13), color:'#1E293B'}}>{s.device}</Text>
+                <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#94A3B8'}}>{s.platform} · {s.lastActive}</Text>
+              </View>
+              {s.current && (
+                <View style={{backgroundColor:color.primary+'18', borderRadius:8, paddingHorizontal:8, paddingVertical:4}}>
+                  <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(10), color:color.primary}}>CURRENT</Text>
+                </View>
+              )}
+            </View>
+          ))
+        )}
+
+        <InfoBanner message="Signing out all devices will invalidate all active tokens. You will remain signed in on this device." type="warn" />
+        <Btn label="Sign Out All Other Devices" onPress={revokeAll} loading={revoking} danger icon="logout-variant" />
+        <Btn label="Close" onPress={onClose} outline />
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// SUPPORT SHEET
+// =============================================================================
+const SUPPORT_CATS = [
+  {value:'general_inquiries', label:'General Help',   icon:'help-circle-outline',           sub:'general_inquiry'},
+  {value:'access_account',    label:'Account Access', icon:'account-lock-outline',          sub:'account_access'},
+  {value:'payment_financial', label:'Payment Issue',  icon:'credit-card-outline',           sub:'payment'},
+  {value:'technical_issues',  label:'Technical Bug',  icon:'bug-outline',                   sub:'bug_report'},
+  {value:'casting_related',   label:'Casting Help',   icon:'movie-open-outline',            sub:'casting_call'},
+  {value:'other',             label:'Other',          icon:'dots-horizontal-circle-outline', sub:'other'},
+];
+
+const SupportSheet = ({visible, onClose, userInfo}) => {
+  const [cat,     setCat]     = useState(SUPPORT_CATS[0]);
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [ticket,  setTicket]  = useState('');
+  const [errors,  setErrors]  = useState({});
+
+  const reset = () => { setCat(SUPPORT_CATS[0]); setSubject(''); setMessage(''); setErrors({}); setSuccess(false); setTicket(''); };
+  const handleClose = () => { reset(); onClose(); };
+
+  const submit = async () => {
+    const e = {};
+    if (!subject.trim())              e.subject = 'Enter a subject';
+    if (message.trim().length < 20)   e.message = 'Please provide more detail (min 20 chars)';
+    setErrors(e);
+    if (Object.keys(e).length > 0) return;
+    setLoading(true);
+    try {
+      const data = await acct('/customer-support', {
+        method:'POST',
+        body: JSON.stringify({subject:subject.trim(), message:message.trim(), category:cat.value, subcategory:cat.sub, full_name:userInfo?.profile_name||''}),
+      });
+      setTicket(data?.ticket_number || data?._id || '');
+      setSuccess(true);
+    } catch (err) { setErrors({message: err.message || 'Failed to submit. Try again.'}); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <Sheet visible={visible} onClose={handleClose} title="Contact Support" maxHeight="92%">
+      <ScrollView contentContainerStyle={{padding:20}} keyboardShouldPersistTaps="handled">
+        {success ? (
+          <View style={{alignItems:'center', paddingVertical:20}}>
+            <View style={{width:64, height:64, borderRadius:32, backgroundColor:'#F0FDF4', alignItems:'center', justifyContent:'center', marginBottom:16}}>
+              <MaterialCommunityIcons name="check-circle" size={32} color="#22C55E" />
+            </View>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#1E293B', marginBottom:8}}>Ticket Submitted</Text>
+            {ticket ? (
+              <View style={{backgroundColor:'#F8FAFC', borderRadius:12, paddingHorizontal:16, paddingVertical:10, marginBottom:12}}>
+                <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#64748B', textAlign:'center'}}>Ticket Number</Text>
+                <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(14), color:color.primary, textAlign:'center'}}>{ticket}</Text>
+              </View>
+            ) : null}
+            <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B', textAlign:'center', marginBottom:24, lineHeight:20}}>
+              Our team will respond shortly via SMS.
+            </Text>
+            <Btn label="Done" onPress={handleClose} />
+          </View>
+        ) : (
+          <>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(11), color:'#94A3B8', letterSpacing:1, marginBottom:10}}>CATEGORY</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom:16}}>
+              {SUPPORT_CATS.map(c => (
+                <TouchableOpacity key={c.value} onPress={() => setCat(c)}
+                  style={{paddingHorizontal:14, paddingVertical:10, borderRadius:12, marginRight:8, borderWidth:1.5,
+                    borderColor:cat.value===c.value?color.primary:'#E2E8F0',
+                    backgroundColor:cat.value===c.value?color.primary+'10':'#F8FAFC', alignItems:'center', minWidth:90}}>
+                  <MaterialCommunityIcons name={c.icon} size={20} color={cat.value===c.value?color.primary:'#94A3B8'} style={{marginBottom:4}} />
+                  <Text style={{fontSize:scale(11), fontFamily:'Kanit-Regular', color:cat.value===c.value?color.primary:'#64748B', textAlign:'center'}}>{c.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Field label="Subject" value={subject} onChangeText={setSubject} placeholder="Brief description of your issue" error={errors.subject} />
+            <View style={{marginBottom:14}}>
+              <Text style={fi.label}>Message</Text>
+              <View style={[fi.box, {alignItems:'flex-start', paddingVertical:12}, errors.message&&{borderColor:'#EF4444'}]}>
+                <TextInput value={message} onChangeText={setMessage} placeholder="Describe your issue in detail..."
+                  placeholderTextColor="#CBD5E1" multiline numberOfLines={5}
+                  style={[fi.input, {height:100, textAlignVertical:'top'}]} />
+              </View>
+              <View style={{flexDirection:'row', justifyContent:'space-between'}}>
+                {errors.message ? <Text style={fi.error}>{errors.message}</Text> : <View />}
+                <Text style={{fontSize:scale(11), color:message.length<20?'#94A3B8':'#22C55E', fontFamily:'Kanit-Regular'}}>{message.length}/500</Text>
+              </View>
+            </View>
+            <Btn label="Submit Ticket" onPress={submit} loading={loading} icon="send-outline" />
+            <Btn label="Cancel" onPress={handleClose} outline />
+          </>
+        )}
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// DELETE ACCOUNT SHEET
+// =============================================================================
+const DeleteAccountSheet = ({visible, onClose, logout}) => {
+  const [step,     setStep]     = useState(0);
+  const [password, setPassword] = useState('');
+  const [typed,    setTyped]    = useState('');
+  const [loading,  setLoading]  = useState(false);
+  const [errors,   setErrors]   = useState({});
+
+  const reset = () => { setStep(0); setPassword(''); setTyped(''); setErrors({}); };
+  const handleClose = () => { reset(); onClose(); };
+
+  const submitDelete = async () => {
+    const e = {};
+    if (!password)        e.password = 'Enter your password to confirm';
+    if (typed !== 'DELETE') e.typed  = 'Type DELETE to confirm';
+    setErrors(e);
+    if (Object.keys(e).length > 0) return;
+
+    Alert.alert('Final Confirmation', 'This will permanently delete your account and all data. Cannot be undone.', [
+      {text:'Cancel', style:'cancel'},
+      {text:'Delete Forever', style:'destructive', onPress: async () => {
+        setLoading(true);
+        try {
+          await acct('/accounts/me', {method:'DELETE'});
+          setStep(2);
+          setTimeout(() => { handleClose(); logout(); }, 2500);
+        } catch (err) { setErrors({password: err.message || 'Deletion failed. Check your password.'}); }
+        finally { setLoading(false); }
+      }},
+    ]);
+  };
+
+  return (
+    <Sheet visible={visible} onClose={handleClose} title="Delete Account">
+      <ScrollView contentContainerStyle={{padding:20}} keyboardShouldPersistTaps="handled">
+        {step === 0 && (
+          <>
+            <View style={{alignItems:'center', marginBottom:20}}>
+              <View style={{width:72, height:72, borderRadius:36, backgroundColor:'#FEF2F2', alignItems:'center', justifyContent:'center', marginBottom:16}}>
+                <MaterialCommunityIcons name="delete-alert" size={36} color="#EF4444" />
+              </View>
+              <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#1E293B', marginBottom:8}}>Delete Your Account?</Text>
+              <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B', textAlign:'center', lineHeight:20}}>This action is permanent and cannot be reversed.</Text>
+            </View>
+            {[
+              {icon:'account-remove-outline',  text:'Your profile and identity will be removed'},
+              {icon:'briefcase-remove-outline', text:'All contracts and placement history deleted'},
+              {icon:'cash-remove',              text:'Pending payments and commissions forfeited'},
+              {icon:'star-off-outline',          text:'All ratings and reviews erased'},
+            ].map(item => (
+              <View key={item.text} style={{flexDirection:'row', alignItems:'center', gap:12, marginBottom:12}}>
+                <View style={{width:36, height:36, borderRadius:10, backgroundColor:'#FEF2F2', alignItems:'center', justifyContent:'center'}}>
+                  <MaterialCommunityIcons name={item.icon} size={18} color="#EF4444" />
+                </View>
+                <Text style={{flex:1, fontSize:scale(12), color:'#64748B', fontFamily:'Kanit-Regular'}}>{item.text}</Text>
+              </View>
+            ))}
+            <Btn label="I Understand, Proceed" onPress={() => setStep(1)} danger />
+            <Btn label="Keep My Account" onPress={handleClose} outline />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <InfoBanner message={'Type DELETE and enter your password to permanently remove your account.'} type="error" />
+            <Field label={'Type "DELETE" to confirm'} value={typed}    onChangeText={setTyped}    placeholder="DELETE" error={errors.typed} autoFocus />
+            <Field label="Your Password"              value={password} onChangeText={setPassword} secure placeholder="Enter your account password" error={errors.password} />
+            <Btn label="Delete My Account" onPress={submitDelete} loading={loading} danger />
+            <Btn label="Go Back" onPress={() => { setStep(0); setErrors({}); }} outline />
+          </>
+        )}
+
+        {step === 2 && (
+          <View style={{alignItems:'center', paddingVertical:20}}>
+            <View style={{width:64, height:64, borderRadius:32, backgroundColor:'#F1F5F9', alignItems:'center', justifyContent:'center', marginBottom:16}}>
+              <MaterialCommunityIcons name="delete-clock-outline" size={32} color="#64748B" />
+            </View>
+            <Text style={{fontFamily:'Nunito-Bold', fontSize:scale(16), color:'#1E293B', marginBottom:8}}>Account Deleted</Text>
+            <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B', textAlign:'center'}}>You will be signed out now.</Text>
+          </View>
+        )}
+      </ScrollView>
+    </Sheet>
+  );
+};
+
+// =============================================================================
+// MAIN SETTINGS SCREEN
+// =============================================================================
+export default function Settings({navigation}) {
+  const {logout, userInfo}                          = useContext(AuthContext);
+  const {currentLanguage, getAvailableLanguages}    = useLocalization();
+
+  // Sheet state
+  const [sheet, setSheet] = useState(null); // 'password'|'phone'|'security'|'notifications'|'support'|'delete'
+  const openSheet  = key => { console.log(`[Settings] Opening sheet: ${key}`); setSheet(key); };
+  const closeSheet = ()  => { console.log(`[Settings] Closing sheet`); setSheet(null); };
+
+  // Language selector
+  const [langVisible, setLangVisible] = useState(false);
+
+  // Notification prefs — loaded from AsyncStorage on mount
+  const [notifPrefs, setNotifPrefs] = useState({
+    push:true, sms:true, email:false, jobAlerts:true, payments:true, placements:true, contractAlerts:true, schedule:false,
+  });
+
+  useEffect(() => {
+    // Load all saved notification prefs
+    Promise.all(Object.entries(NOTIF_KEYS).map(([k, storageKey]) =>
+      AsyncStorage.getItem(storageKey).then(val => [k, val])
+    )).then(entries => {
+      const loaded = {};
+      entries.forEach(([k, val]) => {
+        if (val !== null) loaded[k] = val === '1';
+      });
+      setNotifPrefs(p => ({...p, ...loaded}));
+    }).catch(() => {});
+  }, []);
+
+  // Quick toggle a single notif from the main screen row (push/sms/email)
+  const quickToggle = async (key) => {
+    const newVal = !notifPrefs[key];
+    setNotifPrefs(p => ({...p, [key]: newVal}));
+    try { await AsyncStorage.setItem(NOTIF_KEYS[key], newVal ? '1' : '0'); } catch (_) {}
+  };
+
+  const handleLogout = () => Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+    {text:'Cancel', style:'cancel'},
+    {text:'Sign Out', style:'destructive', onPress: () => logout()},
+  ]);
+
+  // Current language display info
+  const langs = getAvailableLanguages();
+  const langInfo = langs.find(l => l.code === currentLanguage?.code) || currentLanguage;
+  const langLabel = langInfo?.nativeName || langInfo?.name || 'English';
+  const langFlag  = langInfo?.flag || '';
+
+  return (
+    <View style={{flex:1, backgroundColor:'#F1F5F9'}}>
+      <StatusBar barStyle="light-content" backgroundColor={color.primary} />
+
+      {/* Top bar */}
+      <View style={top.bar}>
+        <TouchableOpacity style={top.back} onPress={() => navigation.goBack()}>
+          <AntDesign name="arrowleft" size={20} color="#fff" />
+        </TouchableOpacity>
+        <Text style={top.title}>Settings</Text>
+        <View style={{width:36}} />
+      </View>
+
+      <ScrollView contentContainerStyle={{paddingBottom:40}} showsVerticalScrollIndicator={false}>
+
+        {/* User badge */}
+        {userInfo && (
+          <View style={ub.wrap}>
+            <View style={ub.avatar}>
+              <Text style={ub.avatarText}>{(userInfo.profile_name||'U').charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={{flex:1, marginLeft:12}}>
+              <Text style={ub.name}>{userInfo.profile_name || 'Account'}</Text>
+              <Text style={ub.role}>{(userInfo.app_role||userInfo.appRole||'broker').toUpperCase()}</Text>
+            </View>
+            <TouchableOpacity onPress={() => openSheet('security')}
+              style={{backgroundColor: userInfo.status==='active'?'#22C55E20':'#F59E0B20', borderRadius:8, paddingHorizontal:10, paddingVertical:4}}>
+              <Text style={{fontSize:scale(11), fontFamily:'Kanit-Regular', color:userInfo.status==='active'?'#22C55E':'#F59E0B'}}>
+                {userInfo.status==='active' ? 'Active' : 'Pending'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ACCOUNT */}
+        <SectionHeader icon="shield-account-outline" title="Account" color="#3B82F6" />
+        <View style={card.wrap}>
+          <Row icon="lock-reset"           label="Change Password"     desc="Update your account password"       color="#3B82F6" onPress={() => openSheet('password')} />
+          <Row icon="phone-lock-outline"   label="Update Phone Number" desc="Verify and change mobile number"    color="#8B5CF6" onPress={() => openSheet('phone')} />
+          <Row icon="account-edit-outline" label="Edit Profile"        desc="Update name, email, location"       color="#0EA5E9" onPress={() => navigation.navigate('editpro')} />
+        </View>
+
+        {/* SECURITY */}
+        <SectionHeader icon="security" title="Security" color="#EF4444" />
+        <View style={card.wrap}>
+          <Row icon="devices"              label="Active Sessions"     desc="View and manage logged-in devices"   color="#EF4444" onPress={() => openSheet('security')} />
+          <Row icon="shield-lock-outline"  label="Security Status"     desc="Verification, role, and account health" color="#F97316" onPress={() => openSheet('security')} />
+        </View>
+
+        {/* NOTIFICATIONS */}
+        <SectionHeader icon="bell-outline" title="Notifications" color="#F59E0B" />
+        <View style={card.wrap}>
+          <TouchableOpacity onPress={() => {
+            console.log('[TEST] Notifications button pressed');
+            openSheet('notifications');
+          }} style={{padding: 15, backgroundColor: '#FFF'}}>
+            <Text>Notification Settings (BUTTON TEST)</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* LANGUAGE */}
+        <SectionHeader icon="translate" title="Language" color="#0EA5E9" />
+        <View style={card.wrap}>
+          <Row icon="translate" label="App Language" desc={langLabel}
+            color="#0EA5E9"
+            right={
+              <View style={{flexDirection:'row', alignItems:'center', gap:6}}>
+                <Text style={{fontFamily:'Kanit-Regular', fontSize:scale(13), color:'#64748B'}}>{langFlag} {langLabel}</Text>
+                <AntDesign name="right" size={12} color="#CBD5E1" />
+              </View>
+            }
+            onPress={() => setLangVisible(true)}
+          />
+        </View>
+
+        {/* SUPPORT */}
+        <SectionHeader icon="lifebuoy" title="Support" color="#10B981" />
+        <View style={card.wrap}>
+          <Row icon="headset"                    label="Contact Support"  desc="Get help from our team"       color="#10B981" onPress={() => openSheet('support')} />
+          <Row icon="flag-outline"               label="Report a Problem" desc="Tell us what went wrong"      color="#F97316" onPress={() => openSheet('support')} />
+          <Row icon="frequently-asked-questions" label="FAQ"              desc="Common questions and answers"  color="#0EA5E9" onPress={() => Linking.openURL('https://besewonline.com/help')} />
+        </View>
+
+        {/* LEGAL */}
+        <SectionHeader icon="file-document-outline" title="Legal" color="#64748B" />
+        <View style={card.wrap}>
+          <Row icon="shield-check-outline"   label="Privacy Policy"    color="#64748B" onPress={() => Linking.openURL('https://besewonline.com/privacy-policy')} />
+          <Row icon="text-box-check-outline" label="Terms & Conditions" color="#64748B" onPress={() => Linking.openURL('https://besewonline.com/terms')} />
+        </View>
+
+        {/* APP INFO */}
+        <SectionHeader icon="information-outline" title="App" color="#94A3B8" />
+        <View style={card.wrap}>
+          <Row icon="tag-outline" label="Version" desc="v1.3.26" color="#94A3B8"
+            right={<Text style={{fontFamily:'Kanit-Regular', fontSize:scale(12), color:'#94A3B8'}}>v1.3.26</Text>}
+            onPress={() => {}} />
+        </View>
+
+        {/* DANGER ZONE */}
+        <SectionHeader icon="alert-circle-outline" title="Danger Zone" color="#EF4444" />
+        <View style={card.wrap}>
+          <Row icon="delete-forever-outline" label="Delete Account" desc="Permanently delete your account and data" danger onPress={() => openSheet('delete')} />
+        </View>
+
+        {/* Sign out */}
+        <TouchableOpacity style={lo.btn} onPress={handleLogout} activeOpacity={0.85}>
+          <MaterialCommunityIcons name="logout" size={20} color="#EF4444" />
+          <Text style={lo.text}>Sign Out</Text>
+        </TouchableOpacity>
+
+      </ScrollView>
+
+      {/* Language selector (uses existing SimpleLanguageSelector component) */}
+      <SimpleLanguageSelector visible={langVisible} onClose={() => setLangVisible(false)} />
+
+      {/* Modal sheets */}
+      <ChangePasswordSheet visible={sheet==='password'}      onClose={closeSheet} />
+      <UpdatePhoneSheet    visible={sheet==='phone'}         onClose={closeSheet} userInfo={userInfo} />
+      <SecuritySheet       visible={sheet==='security'}      onClose={closeSheet} />
+      <NotificationsSheet  visible={sheet==='notifications'} onClose={closeSheet} prefs={notifPrefs} onSave={setNotifPrefs} />
+      <SupportSheet        visible={sheet==='support'}       onClose={closeSheet} userInfo={userInfo} />
+      <DeleteAccountSheet  visible={sheet==='delete'}        onClose={closeSheet} logout={logout} />
+    </View>
+  );
+}
+
+// =============================================================================
+// STYLES
+// =============================================================================
+const top = StyleSheet.create({
+  bar:   {backgroundColor:color.primary, paddingTop:Platform.OS==='ios'?50:42, paddingBottom:14, paddingHorizontal:16, flexDirection:'row', alignItems:'center', justifyContent:'space-between'},
+  back:  {width:36, height:36, borderRadius:18, backgroundColor:'rgba(255,255,255,0.2)', alignItems:'center', justifyContent:'center'},
+  title: {fontFamily:'Nunito-Bold', fontSize:scale(17), color:'#fff'},
+});
+const card = StyleSheet.create({
+  wrap: {backgroundColor:'#fff', marginHorizontal:0, borderTopWidth:1, borderBottomWidth:1, borderColor:'#E2E8F0', overflow:'hidden'},
+});
+const lo = StyleSheet.create({
+  btn:  {margin:16, marginTop:20, flexDirection:'row', alignItems:'center', justifyContent:'center', backgroundColor:'#fff', borderRadius:16, paddingVertical:15, borderWidth:1.5, borderColor:'#EF4444', gap:8},
+  text: {fontFamily:'Nunito-Bold', fontSize:scale(15), color:'#EF4444'},
+});
+const ub = StyleSheet.create({
+  wrap:       {flexDirection:'row', alignItems:'center', backgroundColor:'#fff', paddingHorizontal:16, paddingVertical:14, borderBottomWidth:1, borderColor:'#E2E8F0'},
+  avatar:     {width:46, height:46, borderRadius:23, backgroundColor:color.primary, alignItems:'center', justifyContent:'center'},
+  avatarText: {fontFamily:'Nunito-Bold', fontSize:scale(18), color:'#fff'},
+  name:       {fontFamily:'Nunito-Bold', fontSize:scale(14), color:'#1E293B'},
+  role:       {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#94A3B8', marginTop:2},
+});

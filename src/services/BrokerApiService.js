@@ -902,11 +902,31 @@ export const initiateCommissionPayment = async ({ amount, currency = 'ETB', brok
  * Returns: { broker_id, trust_score, trust_tier, total_reports, reports_at_fault, successful_placements, average_rating, is_suspended, recent_reports }
  */
 export const getBrokerTrustStats = async (brokerId) => {
+  if (!brokerId) return null;
   const h = await headers();
-  const res = await fetch(`${PARTY_URL}/household-reports/broker/${encodeURIComponent(brokerId)}/stats`, {
-    headers: h,
-  });
-  return parseResponse(res);
+  // Use fetchWithTokenRefresh to auto-refresh expired tokens
+  let res;
+  try {
+    res = await fetchWithTokenRefresh(
+      `${PARTY_URL}/household-reports/broker/${encodeURIComponent(brokerId)}/stats`,
+      { headers: h },
+    );
+  } catch (_) {
+    return null; // network error — don't throw, return null so UI shows defaults
+  }
+  if (!res.ok) return null; // 401/403/404 — return null silently
+  const data = await res.json().catch(() => null);
+  if (!data) return null;
+  // Normalise: backend may return trust_score OR broker_trust_score — handle both
+  return {
+    ...data,
+    trust_score:        data.trust_score        ?? data.broker_trust_score ?? 80,
+    trust_tier:         (data.trust_tier        ?? data.broker_trust_tier  ?? 'bronze').toLowerCase(),
+    broker_trust_score: data.broker_trust_score ?? data.trust_score        ?? 80,
+    broker_trust_tier:  (data.broker_trust_tier ?? data.trust_tier         ?? 'bronze').toUpperCase(),
+    total_reports:      data.total_reports      ?? data.total_reports_filed ?? 0,
+    reports_at_fault:   data.reports_at_fault   ?? data.reports_broker_fault ?? 0,
+  };
 };
 
 /**

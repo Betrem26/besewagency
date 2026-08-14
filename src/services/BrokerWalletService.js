@@ -54,10 +54,10 @@ export const getBrokerTransactions = async (limit = 20, offset = 0) => {
 };
 
 /**
- * Register or update bank account for payouts
+ * Register or update bank account or TeleBirr for payouts
  * POST /broker/bank-accounts
- * Body: { bankName, accountNumber, accountHolderName, bankCode, accountType }
- * Returns: { bankAccountId, bankName, accountNumber, verified, status }
+ * Body: { paymentMethod (BANK|TELEBIRR), bankName, accountNumber (for BANK), phoneNumber (for TELEBIRR), accountHolderName, accountType }
+ * Returns: { bankAccountId, bankName, accountNumber, phoneNumber, verified, status }
  */
 export const addBankAccount = async (dto) => {
   const h = await headers();
@@ -94,9 +94,9 @@ export const setDefaultBankAccount = async (bankAccountId) => {
 };
 
 /**
- * Request withdrawal to linked bank account
+ * Request withdrawal to linked bank account or TeleBirr
  * POST /broker/withdrawals
- * Body: { amount, bankAccountId, description }
+ * Body: { amount, bankAccountId, paymentMethod, description }
  * Returns: { withdrawalId, amount, status, transactionRef, estimatedArrival }
  */
 export const requestWithdrawal = async (dto) => {

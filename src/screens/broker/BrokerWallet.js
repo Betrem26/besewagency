@@ -116,12 +116,18 @@ function BankAccountSelector({accounts, selectedId, onSelect}) {
           style={[s.bankOption, selectedId === (account.bankAccountId || account.id) && s.bankOptionSelected]}
           onPress={() => onSelect(account.bankAccountId || account.id)}>
           <View style={s.bankOptionIcon}>
-            <MaterialCommunityIcons name="bank" size={20} color={C.primary} />
+            <MaterialCommunityIcons 
+              name={account.paymentMethod === 'TELEBIRR' ? 'phone' : 'bank'} 
+              size={20} 
+              color={C.primary} 
+            />
           </View>
           <View style={s.bankOptionText}>
             <Text style={s.bankOptionName}>{account.bankName}</Text>
             <Text style={s.bankOptionAccount}>
-              {account.accountNumber?.slice(-4)?.padStart(account.accountNumber.length, '*')}
+              {account.paymentMethod === 'TELEBIRR' 
+                ? account.phoneNumber 
+                : account.accountNumber?.slice(-4)?.padStart(account.accountNumber.length, '*')}
             </Text>
           </View>
           {selectedId === (account.bankAccountId || account.id) && (
@@ -142,16 +148,30 @@ export default function BrokerWallet({navigation}) {
   const [transactions, setTransactions] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [withdrawalConfig, setWithdrawalConfig] = useState(null);
+  const [supportedBanks, setSupportedBanks] = useState([]);
   
   const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   
   // Modal states
   const [activeModal, setActiveModal] = useState(null);
+  
+  // Withdrawal modal
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [selectedBankId, setSelectedBankId] = useState(null);
+  const [withdrawPaymentMethod, setWithdrawPaymentMethod] = useState('BANK');
   const [withdrawReason, setWithdrawReason] = useState('');
   const [isWithdrawing, setIsWithdrawing] = useState(false);
+  
+  // Add bank modal
+  const [bankPaymentMethod, setBankPaymentMethod] = useState('BANK');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [accountHolderName, setAccountHolderName] = useState('');
+  const [accountType, setAccountType] = useState('CHECKING');
+  const [isAddingBank, setIsAddingBank] = useState(false);
+  const [bankError, setBankError] = useState('');
 
   // ── Load wallet data ──────────────────────────────────────────────────────
   const loadWalletData = useCallback(async () => {
@@ -184,6 +204,10 @@ export default function BrokerWallet({navigation}) {
 
       if (configRes.status === 'fulfilled') {
         setWithdrawalConfig(configRes.value);
+        // Extract bank list from config
+        if (configRes.value?.supportedBanks) {
+          setSupportedBanks(configRes.value.supportedBanks);
+        }
       }
     } catch (err) {
       console.error('Error loading wallet data:', err);
@@ -203,7 +227,72 @@ export default function BrokerWallet({navigation}) {
     setRefreshing(false);
   }, [loadWalletData]);
 
-  // ── Handle withdrawal request ──────────────────────────────────────────────
+  // ── Handle adding a new bank account or TeleBirr ──────────────────────────
+  const handleAddBankAccount = async () => {
+    // Validate inputs
+    if (!bankName) {
+      setBankError('Please select a bank');
+      return;
+    }
+    if (!accountHolderName.trim()) {
+      setBankError('Account holder name is required');
+      return;
+    }
+
+    if (bankPaymentMethod === 'BANK') {
+      if (!accountNumber.trim()) {
+        setBankError('Account number is required');
+        return;
+      }
+      if (!/^\d+$/.test(accountNumber.trim())) {
+        setBankError('Account number must contain only digits');
+        return;
+      }
+    } else if (bankPaymentMethod === 'TELEBIRR') {
+      if (!phoneNumber.trim()) {
+        setBankError('Phone number is required for TeleBirr');
+        return;
+      }
+      if (!/^\+?[1-9]\d{1,14}$/.test(phoneNumber.trim())) {
+        setBankError('Phone must be in format: +251912345678');
+        return;
+      }
+    }
+
+    setIsAddingBank(true);
+    setBankError('');
+    try {
+      const result = await WalletService.addBankAccount({
+        paymentMethod: bankPaymentMethod,
+        bankName,
+        accountNumber: bankPaymentMethod === 'BANK' ? accountNumber : undefined,
+        phoneNumber: bankPaymentMethod === 'TELEBIRR' ? phoneNumber : undefined,
+        accountHolderName,
+        accountType,
+      });
+
+      Alert.alert('Success', result.message || 'Account added successfully. Awaiting verification.');
+      
+      // Reset form
+      setBankName('');
+      setAccountNumber('');
+      setPhoneNumber('');
+      setAccountHolderName('');
+      setAccountType('CHECKING');
+      setBankPaymentMethod('BANK');
+      setActiveModal(null);
+      
+      // Reload accounts
+      loadWalletData();
+    } catch (err) {
+      setBankError(err.message || 'Failed to add account');
+      Alert.alert('Error', err.message || 'Could not add account');
+    } finally {
+      setIsAddingBank(false);
+    }
+  };
+
+  // ── Handle withdrawal request with payment method ──────────────────────────
   const handleRequestWithdrawal = async () => {
     if (!withdrawAmount || parseFloat(withdrawAmount) <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid withdrawal amount');
@@ -211,7 +300,7 @@ export default function BrokerWallet({navigation}) {
     }
 
     if (!selectedBankId) {
-      Alert.alert('No Bank Account', 'Please select or add a bank account first');
+      Alert.alert('No Account', 'Please select or add a payment account first');
       return;
     }
 
@@ -234,10 +323,11 @@ export default function BrokerWallet({navigation}) {
       const result = await WalletService.requestWithdrawal({
         amount,
         bankAccountId: selectedBankId,
+        paymentMethod: withdrawPaymentMethod,
         description: withdrawReason || 'Withdrawal request',
       });
 
-      Alert.alert('Success', `Withdrawal request #${result.withdrawalId} submitted. Expected arrival: ${result.estimatedArrival}`);
+      Alert.alert('Success', `${withdrawPaymentMethod === 'TELEBIRR' ? 'TeleBirr' : 'Bank'} withdrawal #${result.withdrawalId} submitted.\nExpected arrival: ${result.estimatedArrival}`);
       setWithdrawAmount('');
       setWithdrawReason('');
       setActiveModal(null);
@@ -455,6 +545,24 @@ export default function BrokerWallet({navigation}) {
           )}
 
           <View style={s.formGroup}>
+            <Text style={s.label}>Payment Method</Text>
+            <View style={s.paymentMethodTabs}>
+              <TouchableOpacity
+                style={[s.paymentMethodTab, withdrawPaymentMethod === 'BANK' && s.paymentMethodTabActive]}
+                onPress={() => setWithdrawPaymentMethod('BANK')}>
+                <MaterialCommunityIcons name="bank" size={16} color={withdrawPaymentMethod === 'BANK' ? '#fff' : C.muted} />
+                <Text style={[s.paymentMethodTabText, withdrawPaymentMethod === 'BANK' && {color: '#fff'}]}>Bank Transfer</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.paymentMethodTab, withdrawPaymentMethod === 'TELEBIRR' && s.paymentMethodTabActive]}
+                onPress={() => setWithdrawPaymentMethod('TELEBIRR')}>
+                <MaterialCommunityIcons name="phone" size={16} color={withdrawPaymentMethod === 'TELEBIRR' ? '#fff' : C.muted} />
+                <Text style={[s.paymentMethodTabText, withdrawPaymentMethod === 'TELEBIRR' && {color: '#fff'}]}>TeleBirr</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={s.formGroup}>
             <Text style={s.label}>Withdrawal Amount (ETB)</Text>
             <TextInput
               placeholder="Enter amount"
@@ -467,10 +575,10 @@ export default function BrokerWallet({navigation}) {
           </View>
 
           <View style={s.formGroup}>
-            <Text style={s.label}>Select Bank Account</Text>
+            <Text style={s.label}>Select {withdrawPaymentMethod === 'TELEBIRR' ? 'TeleBirr' : 'Bank'} Account</Text>
             {bankAccounts.length > 0 ? (
               <BankAccountSelector
-                accounts={bankAccounts}
+                accounts={bankAccounts.filter(a => a.paymentMethod === withdrawPaymentMethod)}
                 selectedId={selectedBankId}
                 onSelect={setSelectedBankId}
               />
@@ -482,7 +590,7 @@ export default function BrokerWallet({navigation}) {
                   setActiveModal('addbank');
                 }}>
                 <MaterialCommunityIcons name="plus" size={18} color={C.primary} />
-                <Text style={s.addBankLinkText}>Add a bank account first</Text>
+                <Text style={s.addBankLinkText}>Add a {withdrawPaymentMethod === 'TELEBIRR' ? 'TeleBirr' : 'bank'} account first</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -517,59 +625,126 @@ export default function BrokerWallet({navigation}) {
         </View>
       </ModalSheet>
 
-      {/* ─── Add Bank Account Modal ─────────────────────────────────────────── */}
+      {/* ─── Add Bank/TeleBirr Account Modal ─────────────────────────────────── */}
       <ModalSheet
         visible={activeModal === 'addbank'}
-        onClose={() => setActiveModal(null)}
-        title="Add Bank Account">
+        onClose={() => {
+          setBankError('');
+          setActiveModal(null);
+        }}
+        title="Add Payment Account">
         
         <View style={s.modalContent}>
+          {bankError && (
+            <View style={{backgroundColor: '#FEE2E2', borderRadius: 8, padding: 12, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#EF4444'}}>
+              <Text style={{color: '#991B1B', fontSize: 12, fontWeight: '500'}}>{bankError}</Text>
+            </View>
+          )}
+
           <Text style={s.bankWarning}>
-            Ensure all details match your bank account records to avoid failed transfers.
+            Choose your preferred payment method for receiving payouts.
           </Text>
 
           <View style={s.formGroup}>
+            <Text style={s.label}>Payment Method</Text>
+            <View style={s.paymentMethodTabs}>
+              <TouchableOpacity
+                style={[s.paymentMethodTab, bankPaymentMethod === 'BANK' && s.paymentMethodTabActive]}
+                onPress={() => { setBankPaymentMethod('BANK'); setBankError(''); }}>
+                <MaterialCommunityIcons name="bank" size={16} color={bankPaymentMethod === 'BANK' ? '#fff' : C.muted} />
+                <Text style={[s.paymentMethodTabText, bankPaymentMethod === 'BANK' && {color: '#fff'}]}>Bank</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.paymentMethodTab, bankPaymentMethod === 'TELEBIRR' && s.paymentMethodTabActive]}
+                onPress={() => { setBankPaymentMethod('TELEBIRR'); setBankError(''); }}>
+                <MaterialCommunityIcons name="phone" size={16} color={bankPaymentMethod === 'TELEBIRR' ? '#fff' : C.muted} />
+                <Text style={[s.paymentMethodTabText, bankPaymentMethod === 'TELEBIRR' && {color: '#fff'}]}>TeleBirr</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={s.formGroup}>
             <Text style={s.label}>Bank Name</Text>
-            <TouchableOpacity style={s.selectInput}>
-              <Text style={s.selectText}>Select bank...</Text>
+            <TouchableOpacity 
+              style={[s.selectInput, {backgroundColor: bankName ? '#fff' : '#F9FAFB'}]}
+              onPress={() => {/* TODO: Open bank picker */}}>
+              <Text style={[s.selectText, bankName && {color: C.text, fontWeight: '500'}]}>
+                {bankName || 'Select bank...'}
+              </Text>
               <MaterialCommunityIcons name="chevron-down" size={20} color={C.border} />
             </TouchableOpacity>
           </View>
 
-          <View style={s.formGroup}>
-            <Text style={s.label}>Account Number</Text>
-            <TextInput
-              placeholder="Enter account number"
-              keyboardType="number-pad"
-              style={s.input}
-              placeholderTextColor="#CBD5E1"
-            />
-          </View>
+          {bankPaymentMethod === 'BANK' && (
+            <>
+              <View style={s.formGroup}>
+                <Text style={s.label}>Account Number</Text>
+                <TextInput
+                  placeholder="e.g., 1234567890"
+                  keyboardType="number-pad"
+                  value={accountNumber}
+                  onChangeText={setAccountNumber}
+                  style={s.input}
+                  placeholderTextColor="#CBD5E1"
+                />
+              </View>
+
+              <View style={s.formGroup}>
+                <Text style={s.label}>Account Type</Text>
+                <TouchableOpacity 
+                  style={[s.selectInput, {backgroundColor: accountType ? '#fff' : '#F9FAFB'}]}
+                  onPress={() => {/* TODO: Open account type picker */}}>
+                  <Text style={[s.selectText, accountType && {color: C.text, fontWeight: '500'}]}>
+                    {accountType === 'CHECKING' ? 'Checking' : accountType === 'SAVING' ? 'Savings' : 'Business'}
+                  </Text>
+                  <MaterialCommunityIcons name="chevron-down" size={20} color={C.border} />
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+
+          {bankPaymentMethod === 'TELEBIRR' && (
+            <View style={s.formGroup}>
+              <Text style={s.label}>Phone Number</Text>
+              <TextInput
+                placeholder="+251912345678"
+                keyboardType="phone-pad"
+                value={phoneNumber}
+                onChangeText={setPhoneNumber}
+                style={s.input}
+                placeholderTextColor="#CBD5E1"
+              />
+            </View>
+          )}
 
           <View style={s.formGroup}>
             <Text style={s.label}>Account Holder Name</Text>
             <TextInput
-              placeholder="Full name as on bank"
+              placeholder="Full name as on record"
+              value={accountHolderName}
+              onChangeText={setAccountHolderName}
               style={s.input}
               placeholderTextColor="#CBD5E1"
             />
           </View>
 
-          <View style={s.formGroup}>
-            <Text style={s.label}>Account Type</Text>
-            <TouchableOpacity style={s.selectInput}>
-              <Text style={s.selectText}>Checking / Saving</Text>
-              <MaterialCommunityIcons name="chevron-down" size={20} color={C.border} />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity style={s.submitBtn} activeOpacity={0.85}>
-            <MaterialCommunityIcons name="check" size={18} color="#fff" />
-            <Text style={s.submitBtnText}>Add Bank Account</Text>
+          <TouchableOpacity
+            style={[s.submitBtn, isAddingBank && {opacity: 0.6}]}
+            onPress={handleAddBankAccount}
+            disabled={isAddingBank}
+            activeOpacity={0.85}>
+            {isAddingBank ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <MaterialCommunityIcons name="check" size={18} color="#fff" />
+                <Text style={s.submitBtnText}>Add Account</Text>
+              </>
+            )}
           </TouchableOpacity>
 
           <Text style={s.bankInfo}>
-            Verification may take 24-48 hours. You'll receive an SMS when confirmed.
+            Verification required. You'll receive an SMS confirmation code.
           </Text>
         </View>
       </ModalSheet>
@@ -658,6 +833,84 @@ const s = StyleSheet.create({
   textareaInput: {paddingVertical: 10, textAlignVertical: 'top'},
   selectInput: {borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
   selectText: {fontSize: scale(12), color: C.muted},
+
+  // Bank selector
+  bankSelector: {gap: 10},
+  bankOption: {borderWidth: 1.5, borderColor: C.border, borderRadius: 10, flexDirection: 'row', alignItems: 'center', padding: 12},
+  bankOptionSelected: {borderColor: C.primary, backgroundColor: '#EEF2FF'},
+  bankOptionIcon: {width: 40, height: 40, borderRadius: 10, backgroundColor: C.primary + '15', alignItems: 'center', justifyContent: 'center', marginRight: 12},
+  bankOptionText: {flex: 1},
+  bankOptionName: {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: C.text},
+  bankOptionAccount: {fontSize: scale(10), fontFamily: 'Kanit-Regular', color: C.muted, marginTop: 2},
+
+  // Buttons
+  submitBtn: {backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 8},
+  submitBtnText: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(14)},
+
+  // Info boxes
+  infoBox: {backgroundColor: '#FEF3C7', borderRadius: 10, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, marginBottom: 16, gap: 8},
+  infoText: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#92400E', flex: 1},
+  bankWarning: {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: C.muted, marginBottom: 16, lineHeight: 18},
+  bankInfo: {fontSize: scale(10), fontFamily: 'Kanit-Regular', color: C.muted, marginTop: 16, textAlign: 'center', lineHeight: 16},
+
+  // Links
+  addBankLink: {flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: C.primary, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 12, justifyContent: 'center', gap: 6},
+  addBankLinkText: {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: C.primary},
+});
+  // Bank accounts
+  bankCard: {backgroundColor: C.card, borderRadius: 14, borderWidth: 1.5, borderColor: C.border, flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 10},
+  bankCardSelected: {borderColor: C.primary, backgroundColor: '#EEF2FF'},
+  bankCardIcon: {width: 44, height: 44, borderRadius: 12, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center', marginRight: 12},
+  bankCardInfo: {flex: 1},
+  bankCardName: {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: C.text, marginBottom: 2},
+  bankCardNumber: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: C.muted, marginBottom: 1},
+  bankCardHolder: {fontSize: scale(10), fontFamily: 'Kanit-Regular', color: C.border},
+  bankCardStatus: {alignItems: 'flex-end'},
+  badge: {paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, marginBottom: 4},
+
+  // Transactions
+  transactionItem: {flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.border},
+  transactionIcon: {width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 12},
+  transactionMid: {flex: 1},
+  transactionTitle: {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: C.text, marginBottom: 2},
+  transactionTime: {fontSize: scale(10), fontFamily: 'Kanit-Regular', color: C.muted},
+  transactionRight: {alignItems: 'flex-end'},
+  transactionAmount: {fontSize: scale(12), fontFamily: 'Nunito-Bold', marginBottom: 2},
+  transactionStatus: {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: C.muted},
+
+  // Empty state
+  emptyState: {backgroundColor: C.card, borderRadius: 14, paddingVertical: 30, alignItems: 'center', justifyContent: 'center', marginBottom: 12},
+  emptyText: {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: C.text, marginTop: 12},
+  emptySubtext: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: C.muted, marginTop: 4},
+  emptyBtn: {marginTop: 16, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: C.primary, borderRadius: 8},
+  emptyBtnText: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(12)},
+
+  // Modal
+  sheet: {backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 12},
+  sheetHandle: {width: 40, height: 4, backgroundColor: C.border, borderRadius: 2, alignSelf: 'center', marginBottom: 12},
+  sheetHeader: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.border},
+  sheetTitle: {fontSize: scale(15), fontFamily: 'Nunito-Bold', color: C.text},
+  sheetClose: {width: 36, height: 36, alignItems: 'center', justifyContent: 'center'},
+
+  // Modal content
+  modalContent: {paddingVertical: 12},
+  balanceBox: {backgroundColor: '#EEF2FF', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 16},
+  balanceBoxLabel: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: C.muted, marginBottom: 4},
+  balanceBoxAmount: {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: C.primary},
+
+  // Forms
+  formGroup: {marginBottom: 16},
+  label: {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: C.text, marginBottom: 8},
+  input: {borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: scale(12), color: C.text},
+  textareaInput: {paddingVertical: 10, textAlignVertical: 'top'},
+  selectInput: {borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
+  selectText: {fontSize: scale(12), color: C.muted},
+
+  // Payment method tabs
+  paymentMethodTabs: {flexDirection: 'row', gap: 8, marginBottom: 12},
+  paymentMethodTab: {flex: 1, flexDirection: 'row', borderWidth: 1.5, borderColor: C.border, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', gap: 6},
+  paymentMethodTabActive: {backgroundColor: C.primary, borderColor: C.primary},
+  paymentMethodTabText: {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: C.muted},
 
   // Bank selector
   bankSelector: {gap: 10},

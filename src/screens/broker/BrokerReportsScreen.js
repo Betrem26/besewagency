@@ -48,16 +48,28 @@ export default function BrokerReportsScreen({navigation}) {
 
   const brokerId = userInfo?.party_id || userInfo?.sub || userInfo?._id;
 
+  // Guard against concurrent loads
+  const loadingRef = React.useRef(false);
+
   const loadData = async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     try {
       const [reportsData, stats] = await Promise.all([
-        getBrokerReports(brokerId),
-        getBrokerTrustStats(brokerId),
+        getBrokerReports(brokerId).catch(() => null),
+        getBrokerTrustStats(brokerId).catch(() => null),
       ]);
-      setReports(reportsData?.reports || reportsData || []);
-      setTrustStats(stats);
+      setReports(reportsData?.reports || (Array.isArray(reportsData) ? reportsData : []));
+      setTrustStats(stats || {
+        trust_score: 80, trust_tier: 'bronze',
+        successful_placements: 0, total_reports: 0,
+        reports_at_fault: 0, average_rating: 0, is_suspended: false,
+      });
     } catch (_) {}
-    finally { setLoading(false); }
+    finally {
+      setLoading(false);
+      loadingRef.current = false;
+    }
   };
 
   useEffect(() => { loadData(); }, []);

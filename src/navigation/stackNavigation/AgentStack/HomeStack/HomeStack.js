@@ -11,7 +11,7 @@ import EditPro from '../../../../screens/agent/home/EditPro';
 import Dashboard from '../../../../screens/agent/home/homeComponents/DashBoard';
 import Home from '../../../../screens/agent/home/Home';
 import ManageEmployees from '../../../../screens/agent/account/ManageEmployees';
-import Settings from '../../../../screens/agent/account/Settings';
+import Settings from '../../../../screens/agent/account/Settings.js';
 import EditAgencyInfo from '../../../../screens/agent/account/EditAgencyInfo';
 import EditEmployee from '../../../../screens/agent/account/EditEmployee';
 import NotificationSetting from '../../../../screens/agent/account/Settings/NotificationSetting';
@@ -29,6 +29,7 @@ import DisputeScreen from '../../../../screens/agent/disputes/DisputeScreen';
 import SalaryTrackerScreen from '../../../../screens/agent/payments/SalaryTrackerScreen';
 import TrainingScreen from '../../../../screens/agent/training/TrainingScreen';
 import IncomingJobRequests from '../../../../screens/agent/requests/IncomingJobRequests';
+import LanguageSettingsScreen from '../../../../screens/LanguageSettingsScreen';
 
 
 
@@ -74,6 +75,7 @@ function HomeStack() {
       <Stack.Screen name="salary-tracker"   component={SalaryTrackerScreen} />
       <Stack.Screen name="training"         component={TrainingScreen} />
       <Stack.Screen name="household-requests" component={IncomingJobRequests} />
+      <Stack.Screen name="language-settings" component={LanguageSettingsScreen} />
 
 
       {/* <Stack.Screen name="notification-setting" component={NotificationSetting} /> */}

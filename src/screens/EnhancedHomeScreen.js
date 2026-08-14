@@ -16,6 +16,7 @@ import {scale} from 'react-native-size-matters';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AuthContext} from '../Hooks/useContext/AuthContext';
 import {PartyContext, resolvePartyPhotoUrl} from '../Hooks/useContext/PartyContext';
+import {useLocalization} from '../Hooks/useContext/Preference';
 import {PARTY_URL, COMMISSION_URL} from '../config/api';
 
 const {width} = Dimensions.get('window');
@@ -127,6 +128,7 @@ function ActionRow({icon, iconBg, iconColor, title, subtitle, onPress}) {
 export default function EnhancedHomeScreen({navigation}) {
   const {userInfo}     = useContext(AuthContext);
   const {partyProfile, companyProfile, getMyPartyProfile} = useContext(PartyContext);
+  const {translate}    = useLocalization();
 
   const [refreshing,   setRefreshing]   = useState(false);
   const [requests,     setRequests]     = useState([]);
@@ -277,7 +279,8 @@ export default function EnhancedHomeScreen({navigation}) {
   const [imgError, setImgError] = useState(false);
 
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+  const greetingKey = hour < 12 ? 'good_morning' : hour < 17 ? 'good_afternoon' : 'good_evening';
+  const greeting = translate(`home_page.${greetingKey}`);
 
   const onRequestPress = (req) => {
     navigation.navigate('broker-req-home');
@@ -366,25 +369,25 @@ export default function EnhancedHomeScreen({navigation}) {
           {/* metrics strip */}
           <Animated.View style={[s.metricsStrip, {transform:[{translateY: cardsAnim}], opacity: heroAnim}]}>
             <MetricCard
-              icon="account-group-outline" label="Candidates"
+              icon="account-group-outline" label={translate('home_page.candidates')}
               value={stats.candidates} accent={C.teal}
               loading={statsLoading}
               onPress={() => navigation.navigate('my-domestic-workers')}/>
             <View style={s.metricDivider}/>
             <MetricCard
-              icon="briefcase-check-outline" label="Placements"
+              icon="briefcase-check-outline" label={translate('home_page.placements')}
               value={stats.placements} accent={C.green}
               loading={statsLoading}
               onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.metricDivider}/>
             <MetricCard
-              icon="clipboard-list-outline" label="Requests"
+              icon="clipboard-list-outline" label={translate('home_page.requests')}
               value={stats.requests} accent={C.amber}
               loading={statsLoading}
               onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.metricDivider}/>
             <MetricCard
-              icon="cash-multiple" label="ETB Earned"
+              icon="cash-multiple" label={translate('home_page.etb_earned')}
               value={stats.earnings} accent={C.purple}
               loading={statsLoading}
               onPress={() => navigation.navigate('broker-commissions')}/>
@@ -396,11 +399,11 @@ export default function EnhancedHomeScreen({navigation}) {
           <View style={s.sectionHeader}>
             <View style={s.sectionTitleRow}>
               <View style={[s.sectionDot, {backgroundColor: C.rose}]}/>
-              <Text style={s.sectionTitle}>Live HH Requests</Text>
+              <Text style={s.sectionTitle}>{translate('home_page.live_hh_requests')}</Text>
             </View>
             <TouchableOpacity
               onPress={() => navigation.navigate('broker-req-home')}>
-              <Text style={s.seeAllText}>See all</Text>
+              <Text style={s.seeAllText}>{translate('home_page.see_all')}</Text>
               <MaterialCommunityIcons name="arrow-right" size={14} color={C.primary}/>
             </TouchableOpacity>
           </View>
@@ -408,12 +411,12 @@ export default function EnhancedHomeScreen({navigation}) {
           {reqLoading ? (
             <View style={s.loadingBox}>
               <ActivityIndicator color={C.primary}/>
-              <Text style={s.loadingText}>Loading requests…</Text>
+              <Text style={s.loadingText}>{translate('home_page.loading_requests')}</Text>
             </View>
           ) : requests.length === 0 ? (
             <View style={s.emptyBox}>
               <MaterialCommunityIcons name="home-search-outline" size={36} color={C.border}/>
-              <Text style={s.emptyText}>No open requests right now</Text>
+              <Text style={s.emptyText}>{translate('home_page.no_open_requests')}</Text>
               <Text style={s.emptySubText}>Pull down to refresh</Text>
             </View>
           ) : (
@@ -433,28 +436,28 @@ export default function EnhancedHomeScreen({navigation}) {
           <View style={s.sectionHeader}>
             <View style={s.sectionTitleRow}>
               <View style={[s.sectionDot, {backgroundColor: C.primary}]}/>
-              <Text style={s.sectionTitle}>Quick Actions</Text>
+              <Text style={s.sectionTitle}>{translate('home_page.quick_actions')}</Text>
             </View>
           </View>
           <View style={s.actionsCard}>
             <ActionRow
               icon="account-plus-outline" iconBg="#EFF6FF" iconColor="#3B82F6"
-              title="Register Candidate" subtitle="Add a new domestic worker"
+              title={translate('home_page.register_candidate')} subtitle={translate('home_page.add_domestic_worker')}
               onPress={() => navigation.navigate('register-domestic-worker')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="home-search-outline" iconBg="#FFF7ED" iconColor={C.amber}
-              title="Browse HH Requests" subtitle="See all open household requests"
+              title={translate('home_page.browse_hh_requests')} subtitle={translate('home_page.see_open_requests')}
               onPress={() => navigation.navigate('broker-req-home')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="account-group-outline" iconBg="#F0FDF4" iconColor={C.green}
-              title="My Workers" subtitle="View and manage your worker roster"
+              title={translate('home_page.my_workers')} subtitle={translate('home_page.view_manage_workers')}
               onPress={() => navigation.navigate('my-domestic-workers')}/>
             <View style={s.rowDivider}/>
             <ActionRow
               icon="chart-bar-stacked" iconBg="#F5F3FF" iconColor={C.purple}
-              title="Reports & Analytics" subtitle="Performance and earnings overview"
+              title={translate('home_page.reports_analytics')} subtitle={translate('home_page.performance_earnings')}
               onPress={() => navigation.navigate('reports-analytics')}/>
           </View>
         </Animated.View>
