@@ -187,28 +187,28 @@ const ChangePasswordModal = ({visible, onClose}) => {
             <Text style={{color: '#EF4444', fontSize: 12}}>{error}</Text>
           </View>}
           <TextInput
-            placeholder="Current password"
+            placeholder="Current Password"
             secureTextEntry
             value={current}
             onChangeText={setCurrent}
-            style={styles.input}
-            placeholderTextColor="#CBD5E1"
+            style={[styles.input, {color: '#0F172A', fontSize: scale(14)}]}
+            placeholderTextColor="#94A3B8"
           />
           <TextInput
-            placeholder="New password"
+            placeholder="New Password"
             secureTextEntry
             value={next}
             onChangeText={setNext}
-            style={[styles.input, {marginTop: 12}]}
-            placeholderTextColor="#CBD5E1"
+            style={[styles.input, {marginTop: 12, color: '#0F172A', fontSize: scale(14)}]}
+            placeholderTextColor="#94A3B8"
           />
           <TextInput
-            placeholder="Confirm password"
+            placeholder="Confirm Password"
             secureTextEntry
             value={confirm}
             onChangeText={setConfirm}
-            style={[styles.input, {marginTop: 12}]}
-            placeholderTextColor="#CBD5E1"
+            style={[styles.input, {marginTop: 12, color: '#0F172A', fontSize: scale(14)}]}
+            placeholderTextColor="#94A3B8"
           />
           <SettingButton label="Update Password" onPress={handleSubmit} loading={loading} icon="lock-reset" />
         </>
@@ -854,12 +854,12 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
-    color: '#1E293B',
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
     fontFamily: 'Kanit-Regular',
     fontSize: scale(13),
   },

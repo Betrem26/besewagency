@@ -12,16 +12,15 @@ const Stack = createNativeStackNavigator();
 export default function BrokerContractsStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown:false}}>
-      {/* ── Initial screen: contracts list ── */}
-      <Stack.Screen name="broker-contracts"   component={BrokerContractsList}/>
-      {/* ── Contract detail (requires contractId param) ── */}
-      <Stack.Screen name="contract-detail"    component={ContractDetailScreen}/>
-      <Stack.Screen name="create-contract"    component={CreateContractScreen}/>
-      {/* ── Commissions ── */}
+      {/* ── Initial screen: commissions ── */}
       <Stack.Screen name="broker-comm-home"   component={Commisions}/>
       <Stack.Screen name="broker-commissions" component={Commisions}/>
       <Stack.Screen name="commission-screen"  component={Commisions}/>
       <Stack.Screen name="commission-details" component={CommissionDetails}/>
+      {/* ── Contracts ── */}
+      <Stack.Screen name="broker-contracts"   component={BrokerContractsList}/>
+      <Stack.Screen name="contract-detail"    component={ContractDetailScreen}/>
+      <Stack.Screen name="create-contract"    component={CreateContractScreen}/>
       {/* ── Other ── */}
       <Stack.Screen name="salary-tracker"     component={SalaryTrackerScreen}/>
       <Stack.Screen name="dispute"            component={DisputeScreen}/>
