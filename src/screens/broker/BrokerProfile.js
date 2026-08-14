@@ -758,7 +758,7 @@ export default function BrokerProfile({navigation}) {
         <Text style={{fontSize: 12, fontWeight: 'bold', color: '#94A3B8', marginTop: 16, marginBottom: 12}}>{translate('settings_page.topics')}</Text>
         {[
           {key: 'jobAlerts', icon: 'briefcase-outline', label: translate('settings_page.job_alerts'), color: '#3B82F6'},
-          {key: 'payments', icon: 'cash-outline', label: translate('settings_page.payments'), color: '#22C55E'},
+          {key: 'payments', icon: 'cash', label: translate('settings_page.payments'), color: '#22C55E'},
           {key: 'placements', icon: 'account-check-outline', label: translate('settings_page.placements'), color: '#8B5CF6'},
           {key: 'contractAlerts', icon: 'file-document-outline', label: translate('settings_page.contracts'), color: '#F97316'},
         ].map(tp => (
@@ -814,7 +814,7 @@ export default function BrokerProfile({navigation}) {
         <TouchableOpacity 
           style={{paddingVertical: 14, paddingHorizontal: 14, backgroundColor: '#DCF8C6', borderRadius: 12, marginBottom: 12, flexDirection: 'row', alignItems: 'center'}} 
           onPress={() => Linking.openURL('https://t.me/besewplatform')}>
-          <MaterialCommunityIcons name="telegram" size={20} color="#25D366" style={{marginRight: 12}} />
+          <MaterialCommunityIcons name="send" size={20} color="#25D366" style={{marginRight: 12}} />
           <View style={{flex: 1}}>
             <Text style={{color: '#25D366', fontWeight: '600', fontSize: 13}}>{translate('settings_page.telegram')}</Text>
             <Text style={{color: '#16A34A', fontSize: 12, marginTop: 2}}>@besewplatform</Text>
