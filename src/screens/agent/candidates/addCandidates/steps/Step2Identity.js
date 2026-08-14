@@ -119,8 +119,8 @@ export default function Step2Identity({candidate, set}) {
       return;
     }
     const digits = String(candidate.id_num || '').replace(/\D/g, '');
-    if (digits.length !== 9) {
-      Alert.alert('National ID', 'Enter a 9-digit Ethiopian National ID before verifying.');
+    if (digits.length !== 16) {
+      Alert.alert('Fayda National ID', 'Enter a 16-digit Ethiopian Fayda National ID before verifying.');
       return;
     }
     if (!candidate.first_name?.trim()) {
@@ -206,7 +206,7 @@ export default function Step2Identity({candidate, set}) {
 
         <CustomTextInput
           label="id_number"
-          placeholder={isNational ? '9-digit National ID (e.g. 123456789)' : 'ID number'}
+          placeholder={isNational ? '16-digit Fayda National ID (e.g. 1234567890123456)' : 'ID number'}
           input={candidate.id_num}
           setInput={v => {
             set('id_num', v);

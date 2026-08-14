@@ -2,7 +2,7 @@
  * Contract Detail + E-Signature Screen
  */
 import React, {useContext, useEffect, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Image, Modal} from 'react-native';
+import {View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Image, Modal, ActivityIndicator} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,14 +24,55 @@ const STATUS_CONFIG = {
 
 export default function ContractDetailScreen({navigation, route}) {
   const {contractId} = route?.params || {};
-  const {getContract, signContract, updateContractStatus, terminateContract, loadContracts} = useContext(ContractContext);
+  const {getContract, signContract, updateContractStatus, terminateContract, loadContracts, fetchContractById, submitContractRating, authFetch} = useContext(ContractContext);
   const [modal, setModal] = useState({visible:false, fail:false, title:'', message:''});
   const [isSigning, setIsSigning] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState(null);
+  const [loading, setLoading] = useState(true);
+  // Rating state
+  const [showRating, setShowRating]     = useState(false);
+  const [ratingBusy, setRatingBusy]     = useState(false);
+  const [ratingDone, setRatingDone]     = useState(false);
+  const [starValues, setStarValues]     = useState({punctuality:0, honesty:0, work_quality:0});
+  // Broker trust score
+  const [brokerTrust, setBrokerTrust]   = useState(null);
 
-  useEffect(() => { loadContracts(); }, []);
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        // Try direct fetch first — most reliable when navigating from a list
+        if (fetchContractById) {
+          await fetchContractById(contractId);
+        } else {
+          await loadContracts();
+        }
+      } catch (_) {
+        // fallback — contract may still be in local cache
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    load();
+    return () => { mounted = false; };
+  }, [contractId]);
 
   const contract = getContract(contractId);
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <TransparentNav back backLabel="back" title="contract" />
+        <View style={styles.emptyBox}>
+          <ActivityIndicator size="large" color={color.primary} />
+          <Text style={[textStyles.text_regular_gray, {marginTop:12, fontSize:scale(12)}]}>
+            Loading contract...
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   if (!contract) {
     return (
@@ -42,14 +83,58 @@ export default function ContractDetailScreen({navigation, route}) {
           <Text style={[textStyles.text_regular_gray, {marginTop:12, fontSize:scale(14)}]}>
             Contract not found
           </Text>
+          <Text style={[textStyles.text_regular_gray, {marginTop:6, fontSize:scale(11), textAlign:'center', paddingHorizontal:20}]}>
+            ID: {contractId || '—'}
+          </Text>
         </View>
       </View>
     );
   }
 
   const status     = STATUS_CONFIG[contract.status] || STATUS_CONFIG[CONTRACT_STATUS.DRAFT];
+  const workerSig  = !!(contract.worker_signed || contract.signatures?.worker?.signed || contract.worker_consent_recorded_at);
   const houseSig   = !!(contract.household_signed || contract.signatures?.household?.signed || contract.signed_contract_photo_uri);
   const isContractActive = houseSig || contract.status === CONTRACT_STATUS.ACTIVE;
+
+  // Fetch broker trust score once contract is available
+  React.useEffect(() => {
+    const brokerId = contract.agency_id || contract.broker_party_id;
+    if (!brokerId) return;
+    const PARTY_BASE = 'https://party.besewonline.com';
+    fetch(`${PARTY_BASE}/household-reports/broker/${encodeURIComponent(brokerId)}/stats`, {
+      headers: {Accept: 'application/json'},
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) setBrokerTrust({score: data.trust_score ?? data.broker_trust_score ?? 80, tier: data.trust_tier ?? data.broker_trust_tier ?? 'bronze'}); })
+      .catch(() => {});
+  }, [contract.agency_id, contract.broker_party_id]);
+
+  const handleRate = async () => {
+    if (!starValues.punctuality || !starValues.honesty || !starValues.work_quality) {
+      Alert.alert('Incomplete', 'Please fill all 3 rating categories');
+      return;
+    }
+    setRatingBusy(true);
+    const overall = Math.round((starValues.punctuality + starValues.honesty + starValues.work_quality) / 3 * 10) / 10;
+    const result = await submitContractRating(contractId, {
+      ...starValues,
+      overall,
+      month: new Date().toLocaleString('en', {month: 'short'}),
+    });
+    setRatingBusy(false);
+    if (result.success) {
+      setRatingDone(true);
+      setShowRating(false);
+      const pts = overall >= 5 ? '+2' : overall >= 4 ? '+1' : '+3';
+      setModal({
+        visible: true, fail: false,
+        title: 'Rating Submitted ✓',
+        message: `Thank you! Worker rated ${overall}/5.\n\nBroker trust score updated: ${pts} points rewarded for this placement.`,
+      });
+    } else {
+      Alert.alert('Rating failed', result.message || 'Please try again.');
+    }
+  };
 
   const handleSign = async (signerType) => {
     Alert.alert(

@@ -18,6 +18,8 @@ export function navigateBroker(navigation, target) {
     // ── Candidates tab ────────────────────────────────────────────────
     'broker-candidates':     {tab: 'broker-cand-tab'},
     'broker-cand-tab':       {tab: 'broker-cand-tab'},
+    'broker-cand-home':      {tab: 'broker-cand-tab'},                          // alias → workers list
+    'my-domestic-workers':   {tab: 'broker-cand-tab', screen: 'my-domestic-workers'},
     'broker-add-candidate':  {tab: 'broker-cand-tab', screen: 'broker-add-candidate'},
     'edit-candidate':        {tab: 'broker-cand-tab', screen: 'edit-candidate'},
 
@@ -31,7 +33,7 @@ export function navigateBroker(navigation, target) {
 
     // ── Commission / contracts tab ────────────────────────────────────
     'broker-commissions':    {tab: 'broker-cont-tab', screen: 'broker-commissions'},
-    'broker-contracts':      {tab: 'broker-cont-tab', screen: 'broker-contracts'},
+    'broker-contracts':      {tab: 'broker-cont-tab'},                          // lands on list (initial screen)
     'broker-cont-tab':       {tab: 'broker-cont-tab'},
     'create-contract':       {tab: 'broker-cont-tab', screen: 'create-contract'},
     'contract-detail':       {tab: 'broker-cont-tab', screen: 'contract-detail'},
@@ -44,6 +46,7 @@ export function navigateBroker(navigation, target) {
     'broker-acc-tab':        {tab: 'broker-acc-tab'},
     'broker-profile':        {tab: 'broker-acc-tab'},
     'profile':               {tab: 'broker-acc-tab'},
+    'broker-reports':        {tab: 'broker-acc-tab', screen: 'broker-reports'},
   };
 
   const mapped = TAB_MAP[target];

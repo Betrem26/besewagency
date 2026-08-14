@@ -4,6 +4,10 @@ import BrokerProfile        from '../../../../screens/broker/BrokerProfile';
 import BrokerDashboard      from '../../../../screens/broker/BrokerDashboard';
 import BrokerRequestFeed    from '../../../../screens/broker/BrokerRequestFeed';
 import BrokerVerifyPhone    from '../../../../screens/broker/BrokerVerifyPhone';
+import BrokerContractsList  from '../../../../screens/agent/contracts/BrokerContractsList';
+import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDetailScreen';
+import CreateContractScreen from '../../../../screens/agent/contracts/CreateContractScreen';
+import BrokerWallet         from '../../../../screens/broker/BrokerWallet';
 
 const Stack = createNativeStackNavigator();
 export default function BrokerAccountStack() {
@@ -13,6 +17,12 @@ export default function BrokerAccountStack() {
       <Stack.Screen name="verify-phone"      component={BrokerVerifyPhone}/>
       <Stack.Screen name="broker-home"       component={BrokerDashboard}/>
       <Stack.Screen name="broker-requests"   component={BrokerRequestFeed}/>
+      {/* My Contracts reachable from profile quick actions */}
+      <Stack.Screen name="broker-contracts"  component={BrokerContractsList}/>
+      <Stack.Screen name="contract-detail"   component={ContractDetailScreen}/>
+      <Stack.Screen name="create-contract"   component={CreateContractScreen}/>
+      {/* Broker Wallet & Payout Management */}
+      <Stack.Screen name="broker-wallet"     component={BrokerWallet}/>
     </Stack.Navigator>
   );
 }

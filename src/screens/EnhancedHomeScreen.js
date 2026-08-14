@@ -146,46 +146,89 @@ export default function EnhancedHomeScreen({navigation}) {
     try {
       const h = await authHeaders();
 
-      // 1. Agency/broker stats from party-service
-      const statsRes = await fetch(`${PARTY_URL}/party-profiles/agency/stats`, {headers: h});
-      if (statsRes.ok) {
-        const data = await statsRes.json();
-        const candidateCount = data?.total_workers ?? data?.total_candidates
-          ?? data?.employees_count ?? data?.candidates ?? '—';
-        const placementCount = data?.active_placements ?? data?.total_placements
-          ?? data?.placements ?? '—';
-        const requestCount   = data?.pending_requests ?? data?.open_requests
-          ?? data?.total_requests ?? '—';
+      // 1. Candidate count — use /domestic-workers/search filtered by broker_party_id
+      //    (same source as "My Workers" tab which already shows data correctly)
+      let candidateCount = '—';
+      let placementCount = '—';
+      let requestCount   = '—';
+      let earningsStr    = '—';
 
-        // 2. Commissions from commission-service
-        let earningsStr = '—';
-        try {
-          const commRes = await fetch(`${COMMISSION_URL}/broker/commissions`, {headers: h});
-          if (commRes.ok) {
-            const commData = await commRes.json();
-            const list = Array.isArray(commData) ? commData
-              : commData?.data ?? commData?.commissions ?? [];
-            // Sum this month's commissions
-            const now = new Date();
-            const thisMonth = list.filter(c => {
-              const d = new Date(c.created_at || c.createdAt || 0);
-              return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-            });
-            const total = thisMonth.reduce((sum, c) =>
-              sum + (Number(c.amount || c.commission_amount || 0)), 0);
+      try {
+        const partyId = await AsyncStorage.getItem('partyId');
+        const dwRes = await fetch(`${PARTY_URL}/domestic-workers/search`, {headers: h});
+        if (dwRes.ok) {
+          const dwData = await dwRes.json();
+          const allWorkers = Array.isArray(dwData) ? dwData
+            : dwData?.data ?? dwData?.workers ?? [];
+          // Filter to only this broker's workers — same logic as getBrokerWorkers()
+          const myWorkers = partyId
+            ? allWorkers.filter(w => w.broker_party_id === partyId)
+            : allWorkers;
+          candidateCount = String(myWorkers.length);
+
+          // Placements = workers with availability_status === 'placed'
+          const placed = myWorkers.filter(
+            w => (w.availability_status || '').toLowerCase() === 'placed',
+          ).length;
+          placementCount = String(placed);
+        }
+      } catch (_) {}
+
+      // 2. Open household requests count
+      try {
+        const reqRes = await fetch(`${PARTY_URL}/household-requests/available`, {headers: h});
+        if (reqRes.ok) {
+          const reqData = await reqRes.json();
+          const reqList = Array.isArray(reqData) ? reqData
+            : reqData?.data ?? reqData?.requests ?? reqData?.items ?? [];
+          requestCount = String(reqList.length);
+        }
+      } catch (_) {}
+
+      // 3. ETB Earned — broker escrow summary from commission-service
+      try {
+        const partyId = await AsyncStorage.getItem('partyId');
+        if (partyId) {
+          const escrowRes = await fetch(
+            `${COMMISSION_URL}/escrow/broker/${encodeURIComponent(partyId)}/summary`,
+            {headers: h},
+          );
+          if (escrowRes.ok) {
+            const escrowData = await escrowRes.json();
+            const total = Number(escrowData?.totalEarned ?? escrowData?.total_earned ?? 0);
             earningsStr = total > 0
               ? total >= 1000 ? `${(total / 1000).toFixed(1)}K` : String(total)
               : '0';
+          } else {
+            // Fallback: list broker escrows and sum RELEASED amounts
+            const listRes = await fetch(
+              `${COMMISSION_URL}/escrow/broker/${encodeURIComponent(partyId)}`,
+              {headers: h},
+            );
+            if (listRes.ok) {
+              const listData = await listRes.json();
+              const escrows = Array.isArray(listData?.escrows) ? listData.escrows
+                : Array.isArray(listData) ? listData : [];
+              const released = escrows.filter(
+                e => (e.status || '').includes('RELEASED'),
+              );
+              const total = released.reduce(
+                (sum, e) => sum + Number(e.brokerCommission ?? e.broker_commission ?? e.amount ?? 0), 0,
+              );
+              earningsStr = total > 0
+                ? total >= 1000 ? `${(total / 1000).toFixed(1)}K` : String(total)
+                : '0';
+            }
           }
-        } catch (_) {}
+        }
+      } catch (_) {}
 
-        setStats({
-          candidates: String(candidateCount),
-          placements:  String(placementCount),
-          requests:    String(requestCount),
-          earnings:    earningsStr,
-        });
-      }
+      setStats({
+        candidates: candidateCount,
+        placements:  placementCount,
+        requests:    requestCount,
+        earnings:    earningsStr,
+      });
     } catch (_) {}
     setStatsLoading(false);
   }, []);

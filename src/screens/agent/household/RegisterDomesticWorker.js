@@ -561,8 +561,8 @@ export default function RegisterDomesticWorker({navigation}) {
       if (!idNumber) { Alert.alert('Required', 'Enter ID number'); return false; }
       if (idType === 'National ID') {
         const cleanId = idNumber.trim();
-        if (!/^[0-9]{10}$/.test(cleanId)) {
-          Alert.alert('Invalid National ID', 'Enter a valid 10-digit national ID number.');
+        if (!/^[0-9]{16}$/.test(cleanId)) {
+          Alert.alert('Invalid National ID', 'Enter a valid 16-digit Ethiopian Fayda national ID number.');
           return false;
         }
       }

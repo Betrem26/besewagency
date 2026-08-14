@@ -328,6 +328,7 @@ export const ContractProvider = ({children}) => {
       value={{
         contracts,
         saveContract,
+        authFetch,
         getContract,
         getWorkerContracts,
         updateContractStatus,

@@ -1075,11 +1075,11 @@ const setwellcomeShown = async (val) => {
       const raw = userToken || (await AsyncStorage.getItem('userToken')) || '';
       const token = String(raw).replace(/^Bearer\s+/i, '').trim();
       const digits = String(nationalId || '').replace(/\D/g, '');
-      if (!/^\d{9}$/.test(digits)) {
+      if (!/^\d{16}$/.test(digits)) {
         return {
           success: false,
           valid: false,
-          message: 'National ID must be exactly 9 digits.',
+          message: 'Fayda National ID must be exactly 16 digits.',
         };
       }
       const body = {nationalId: digits};
@@ -1093,7 +1093,7 @@ const setwellcomeShown = async (val) => {
         body.dateOfBirth = String(dateOfBirth);
       }
       const res = await fetch(
-        ACCOUNT_URL + '/accounts/validate-national-id',
+        PARTY_URL + '/validate-national-id',
         {
           method: 'POST',
           headers: {

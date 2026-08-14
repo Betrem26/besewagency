@@ -64,6 +64,74 @@ const headers = async () => {
   };
 };
 
+/**
+ * Helper to handle token refresh on 401 errors
+ * If a request fails with 401, attempts to refresh the token and retry once
+ */
+const fetchWithTokenRefresh = async (url, options = {}) => {
+  // First attempt
+  let response = await fetch(url, options);
+  
+  // If 401 Unauthorized, try to refresh token and retry once
+  if (response.status === 401) {
+    console.log('Token expired, attempting refresh...');
+    
+    try {
+      const refreshToken = await AsyncStorage.getItem('refreshToken');
+      if (!refreshToken) {
+        throw new Error('No refresh token available');
+      }
+
+      // Call refresh token endpoint
+      const refreshResponse = await fetch(`${ACCOUNT_URL}/auth/refresh-token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+
+      if (!refreshResponse.ok) {
+        throw new Error('Token refresh failed');
+      }
+
+      const refreshData = await refreshResponse.json();
+      const newToken = refreshData.access_token || refreshData.token || refreshData.accessToken;
+
+      if (!newToken) {
+        throw new Error('No token in refresh response');
+      }
+
+      // Save new tokens
+      await AsyncStorage.setItem('userToken', newToken);
+      if (refreshData.refresh_token) {
+        await AsyncStorage.setItem('refreshToken', refreshData.refresh_token);
+      }
+
+      console.log('Token refreshed successfully, retrying request...');
+
+      // Retry original request with new token
+      const newHeaders = {
+        ...options.headers,
+        Authorization: `Bearer ${newToken}`,
+      };
+
+      response = await fetch(url, {
+        ...options,
+        headers: newHeaders,
+      });
+
+    } catch (refreshError) {
+      console.error('Token refresh failed:', refreshError.message);
+      // If refresh fails, return the original 401 response
+      // This will trigger logout in the UI
+    }
+  }
+
+  return response;
+};
+
 const parseResponse = async (res) => {
   const text = await res.text();
   let data = null;
@@ -344,7 +412,7 @@ export const registerDomesticWorker = async (dto) => {
   });
 
   try {
-    const res = await fetch(`${PARTY_URL}/domestic-workers`, {
+    const res = await fetchWithTokenRefresh(`${PARTY_URL}/domestic-workers`, {
       method: 'POST',
       headers: h,
       body: JSON.stringify(workerPayload),
@@ -591,7 +659,7 @@ export const registerWorkerPartyProfile = async ({name, phone_number, id_number,
     ...(id_type      ? {id_type: id_type.toLowerCase().replace(/\s+/g, '_')} : {}),
   };
   try {
-    const res = await fetch(`${PARTY_URL}/party-profiles/simple-registration`, {
+    const res = await fetchWithTokenRefresh(`${PARTY_URL}/party-profiles/simple-registration`, {
       method: 'POST',
       headers: h,
       body: JSON.stringify(body),
@@ -821,6 +889,86 @@ export const initiateCommissionPayment = async ({ amount, currency = 'ETB', brok
         broker_party_id: brokerPartyId,
       },
     }),
+  });
+  return parseResponse(res);
+};
+
+
+// ── Broker Trust Score & Reports (party-service /household-reports) ───────────
+
+/**
+ * Get broker trust score stats.
+ * GET /household-reports/broker/:brokerId/stats
+ * Returns: { broker_id, trust_score, trust_tier, total_reports, reports_at_fault, successful_placements, average_rating, is_suspended, recent_reports }
+ */
+export const getBrokerTrustStats = async (brokerId) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/household-reports/broker/${encodeURIComponent(brokerId)}/stats`, {
+    headers: h,
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get reports filed against a broker.
+ * GET /household-reports?broker_id=X&status=Y&page=1&limit=20
+ */
+export const getBrokerReports = async (brokerId, filters = {}) => {
+  const h = await headers();
+  const params = new URLSearchParams({broker_id: brokerId});
+  if (filters.status) params.append('status', filters.status);
+  if (filters.page) params.append('page', filters.page);
+  if (filters.limit) params.append('limit', filters.limit);
+  const res = await fetch(`${PARTY_URL}/household-reports?${params.toString()}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Broker responds to a report.
+ * POST /household-reports/:reportId/respond
+ */
+export const respondToReport = async (reportId, dto) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/household-reports/${encodeURIComponent(reportId)}/respond`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get single report details.
+ * GET /household-reports/:reportId
+ */
+export const getReportById = async (reportId) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/household-reports/${encodeURIComponent(reportId)}`, {headers: h});
+  return parseResponse(res);
+};
+
+/**
+ * Household creates a report against broker.
+ * POST /household-reports
+ */
+export const createHouseholdReport = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/household-reports`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
+
+/**
+ * Get reports for household (my reports).
+ * GET /household-reports?household_id=X
+ */
+export const getMyHouseholdReports = async (householdId) => {
+  const h = await headers();
+  const res = await fetch(`${PARTY_URL}/household-reports?household_id=${encodeURIComponent(householdId)}`, {
+    headers: h,
   });
   return parseResponse(res);
 };

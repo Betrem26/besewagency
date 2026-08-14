@@ -54,13 +54,13 @@ function Home({navigation}) {
           theme={'primary'}
         />
         {/* <ScrollView contentContainerStyle={[{backgroundColor:'red'}]}> */}
-        <View style={[{paddingHorizontal: 20}]}>
+        <View style={[{paddingHorizontal: filter === 'overview' ? 20 : 10, flex: 1}]}>
           {filter && filter == 'overview' ? (
             <Dashboard navigation={navigation} AccountInfo={AccountInfo}/>
           ) : null}
-          {filter && filter == 'companies' ? <Companies /> : null}
+          {filter && filter == 'companies' ? <Companies navigation={navigation}/> : null}
 
-          {filter && filter == 'employees' ? <Employees /> : null}
+          {filter && filter == 'employees' ? <Employees navigation={navigation}/> : null}
         </View>
         {/* </ScrollView> */}
       </View>

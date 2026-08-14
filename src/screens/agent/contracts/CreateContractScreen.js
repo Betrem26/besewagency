@@ -7,12 +7,22 @@
  *
  * Step 2: Review & Create
  *   - Summary card with all terms
+ *   - Upload physically-signed paper contract (photo or PDF)
  *   - One tap to create and send for signatures
  *
  * All data comes from the accepted proposal via route.params.
  * Broker does NOT manually enter worker/household phone or address.
  */
-import React, {useContext, useState} from 'react';import {View, Text, ScrollView, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useContext, useState} from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
 import {color, textStyles} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,6 +34,7 @@ import Button from '../../../components/Button/Button';
 import SuccessFailModal from '../../../components/modal/SuccessFailModal';
 import {ContractContext, CONTRACT_STATUS} from '../../../Hooks/useContext/ContractContext';
 import {getBrokerWorkers} from '../../../services/BrokerApiService';
+import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 
 const CONTRACT_TYPES = [
   {id: 1, name: 'Full-Time Live-In'},
@@ -66,12 +77,16 @@ export default function CreateContractScreen({navigation, route}) {
     requestId     = '',
   } = route?.params || {};
 
-  const {saveContract} = useContext(ContractContext);
+  const {saveContract, authFetch} = useContext(ContractContext);
 
   const [step, setStep]       = useState(0);
   const [errors, setErrors]   = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [modal, setModal]     = useState({visible:false, fail:false, title:'', message:'', contractId:''});
+  // Signed physical contract document (photo or file URI)
+  const [signedDocUri, setSignedDocUri]     = useState(null);
+  const [signedDocName, setSignedDocName]   = useState('');
+  const [uploadingDoc, setUploadingDoc]     = useState(false);
 
   const today   = new Date().toLocaleDateString('en-GB');
   const oneYear = new Date(Date.now() + 365*24*60*60*1000).toLocaleDateString('en-GB');
@@ -149,8 +164,9 @@ export default function CreateContractScreen({navigation, route}) {
       const contractType = typeof form.contract_type === 'object'
         ? form.contract_type.name
         : form.contract_type;
-      const grossSalary = Number(form.gross_salary);
-      const commission  = Math.round(grossSalary * 0.05); // 5% platform fee
+      const grossSalary          = Number(form.gross_salary);
+      // broker_commission_etb = 10% of gross salary (broker fee paid by household)
+      const brokerCommissionEtb  = Math.round(grossSalary * 0.10);
 
       const contract = {
         // ── Required fields (CreateHouseholdContractDto) ──
@@ -160,7 +176,7 @@ export default function CreateContractScreen({navigation, route}) {
         contract_type_name:     contractType,
         gross_salary:           grossSalary,
         start_date:             form.start_date,
-        broker_commission_etb:  commission,
+        broker_commission_etb:  brokerCommissionEtb,
         // ── Optional fields ──
         household_id:           householdId,
         household_name:         form.household_name,
@@ -181,6 +197,12 @@ export default function CreateContractScreen({navigation, route}) {
         signatures:             {},
       };
       const savedId = await saveContract(contract);
+
+      // Upload signed document if broker attached one (non-blocking — failure shows warning not error)
+      if (signedDocUri && savedId && !asDraft) {
+        await uploadSignedDocument(savedId);
+      }
+
       setModal({
         visible: true, fail: false,
         title: asDraft ? 'Draft Saved' : 'Contract Created ✓',
@@ -194,6 +216,86 @@ export default function CreateContractScreen({navigation, route}) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  /**
+   * Upload the physically-signed paper contract to POST /contracts/:id/upload-signed
+   * Uses multipart/form-data with field name "document" (matches backend FileInterceptor)
+   */
+  const uploadSignedDocument = async (contractId) => {
+    if (!signedDocUri) return;
+    setUploadingDoc(true);
+    try {
+      const formData = new FormData();
+      formData.append('document', {
+        uri: signedDocUri,
+        name: signedDocName || `signed-contract-${contractId}.jpg`,
+        type: signedDocName?.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+      });
+
+      const {ok, data} = await authFetch(
+        `/contracts/${contractId}/upload-signed`,
+        {method: 'POST', body: formData},
+      );
+
+      if (!ok) {
+        console.warn('[UploadSigned] Failed:', data?.message);
+        Alert.alert(
+          'Upload Warning',
+          'Contract created but the signed document could not be uploaded. You can upload it from the contract detail screen.',
+          [{text: 'OK'}],
+        );
+      }
+    } catch (e) {
+      console.warn('[UploadSigned] Error:', e?.message);
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  /**
+   * Launch image picker (gallery or camera) for signed paper contract
+   */
+  const pickSignedDocument = () => {
+    Alert.alert(
+      'Upload Signed Contract',
+      'Take a photo of the signed contract or choose from your gallery.',
+      [
+        {
+          text: 'Take Photo',
+          onPress: () => {
+            launchCamera(
+              {mediaType: 'photo', quality: 0.85, includeBase64: false},
+              response => {
+                if (response.didCancel || response.errorCode) return;
+                const asset = response.assets?.[0];
+                if (asset) {
+                  setSignedDocUri(asset.uri);
+                  setSignedDocName(asset.fileName || `signed-contract-${Date.now()}.jpg`);
+                }
+              },
+            );
+          },
+        },
+        {
+          text: 'Choose from Gallery',
+          onPress: () => {
+            launchImageLibrary(
+              {mediaType: 'mixed', quality: 0.85, includeBase64: false},
+              response => {
+                if (response.didCancel || response.errorCode) return;
+                const asset = response.assets?.[0];
+                if (asset) {
+                  setSignedDocUri(asset.uri);
+                  setSignedDocName(asset.fileName || `signed-contract-${Date.now()}.jpg`);
+                }
+              },
+            );
+          },
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
   };
 
   return (
@@ -267,14 +369,15 @@ export default function CreateContractScreen({navigation, route}) {
             {form.gross_salary && !isNaN(Number(form.gross_salary)) && Number(form.gross_salary) >= 2000 && (
               <View style={styles.salaryBreakdown}>
                 {[
-                  {label:'Gross Salary',      val: Number(form.gross_salary),                          c: color.textBlack},
-                  {label:'Platform Fee (5%)', val: -Math.round(Number(form.gross_salary)*0.05),        c: color.red},
-                  {label:'Worker Take-Home',  val: Math.round(Number(form.gross_salary)*0.95),         c: color.green},
+                  {label:'Gross Salary',           val: Number(form.gross_salary),                          c: color.textBlack},
+                  {label:'Broker Commission (10%)', val: Math.round(Number(form.gross_salary)*0.10),         c: '#D97706'},
+                  {label:'Platform Fee (5%)',        val: Math.round(Number(form.gross_salary)*0.05),         c: color.red},
+                  {label:'Worker Take-Home',         val: Math.round(Number(form.gross_salary)*0.85),         c: color.green},
                 ].map((row,i) => (
                   <View key={i} style={styles.breakdownRow}>
                     <Text style={{fontSize:scale(12), fontFamily:'Kanit-Regular', color:'#374151'}}>{row.label}</Text>
                     <Text style={{fontSize:scale(12), fontFamily:'Nunito-Bold', color:row.c}}>
-                      {row.val > 0 ? '+':''}{row.val.toLocaleString()} ETB
+                      {row.val.toLocaleString()} ETB
                     </Text>
                   </View>
                 ))}
@@ -328,21 +431,23 @@ export default function CreateContractScreen({navigation, route}) {
             </View>
 
             {[
-              ['Contract Type',    form.contract_type],
-              ['Worker',          form.worker_name + (workerId || form.worker_id_manual ? ` (${workerId || form.worker_id_manual})` : '')],
-              ['Household',       form.household_name],
-              ['Gross Salary',    form.gross_salary ? `${Number(form.gross_salary).toLocaleString()} ETB/month` : '—'],
-              ['Start Date',      form.start_date],
-              ['End Date',        form.end_date],
-              ['Working Hours',   form.work_hours],
-              ['Rest Day',        form.rest_day],
-              ['Payment Cycle',   form.payment_cycle],
-              ['Notice Period',   form.notice_period],
-              ['Live-in',         form.live_in ? 'Yes' : 'No'],
-              ['Annual Leave',    `${form.annual_leave} days`],
-              ['Sick Leave',      `${form.sick_leave} days`],
-              ['Maternity Leave', `${form.maternity_leave} days`],
-              ['Public Holidays', 'Included (Ethiopian Law)'],
+              ['Contract Type',       form.contract_type],
+              ['Worker',              form.worker_name + (workerId || form.worker_id_manual ? ` (${workerId || form.worker_id_manual})` : '')],
+              ['Household',           form.household_name],
+              ['Gross Salary',        form.gross_salary ? `${Number(form.gross_salary).toLocaleString()} ETB/month` : '—'],
+              ['Broker Commission',   form.gross_salary ? `${Math.round(Number(form.gross_salary)*0.10).toLocaleString()} ETB (10%)` : '—'],
+              ['Platform Fee',        form.gross_salary ? `${Math.round(Number(form.gross_salary)*0.05).toLocaleString()} ETB (5%)` : '—'],
+              ['Start Date',          form.start_date],
+              ['End Date',            form.end_date],
+              ['Working Hours',       form.work_hours],
+              ['Rest Day',            form.rest_day],
+              ['Payment Cycle',       form.payment_cycle],
+              ['Notice Period',       form.notice_period],
+              ['Live-in',             form.live_in ? 'Yes' : 'No'],
+              ['Annual Leave',        `${form.annual_leave} days`],
+              ['Sick Leave',          `${form.sick_leave} days`],
+              ['Maternity Leave',     `${form.maternity_leave} days`],
+              ['Public Holidays',     'Included (Ethiopian Law)'],
             ].map(([label, val], i) => (
               <View key={i} style={[styles.reviewRow, {backgroundColor: i%2===0 ? '#F8F9FA' : '#fff'}]}>
                 <Text style={{fontSize:scale(12), fontFamily:'Kanit-Regular', color:'#6B7280', flex:1}}>{label}</Text>
@@ -357,6 +462,52 @@ export default function CreateContractScreen({navigation, route}) {
               <Text style={{fontSize:scale(11), flex:1, marginLeft:8, color:color.textGray, fontFamily:'Kanit-Regular'}}>
                 Complies with Ethiopian Labor Proclamation No. 1156/2019.{'\n'}Both parties must sign to activate.
               </Text>
+            </View>
+
+            {/* ── Signed Paper Contract Upload ── */}
+            <View style={styles.uploadSection}>
+              <View style={styles.uploadHeader}>
+                <MaterialCommunityIcons name="file-upload-outline" size={20} color="#7C3AED"/>
+                <Text style={styles.uploadTitle}>Upload Signed Physical Contract</Text>
+                <View style={styles.optionalBadge}>
+                  <Text style={styles.optionalBadgeText}>Recommended</Text>
+                </View>
+              </View>
+              <Text style={styles.uploadSubtitle}>
+                Snap a photo or attach the paper contract signed in-person with the household.
+                Stored securely for broker &amp; admin verification.
+              </Text>
+
+              {signedDocUri ? (
+                // Document attached — show preview chip
+                <View style={styles.docAttached}>
+                  <MaterialCommunityIcons name="file-check" size={20} color="#059669"/>
+                  <View style={{flex:1, marginHorizontal:10}}>
+                    <Text style={styles.docName} numberOfLines={1}>{signedDocName || 'signed-contract.jpg'}</Text>
+                    <Text style={{fontSize:scale(10), color:'#6B7280', fontFamily:'Kanit-Regular'}}>
+                      Ready to upload with contract
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => { setSignedDocUri(null); setSignedDocName(''); }}>
+                    <AntDesign name="closecircle" size={18} color="#EF4444"/>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                // No doc yet — show picker button
+                <TouchableOpacity style={styles.uploadButton} onPress={pickSignedDocument}>
+                  <MaterialCommunityIcons name="camera-plus-outline" size={22} color="#7C3AED"/>
+                  <Text style={styles.uploadButtonText}>Take Photo or Choose File</Text>
+                </TouchableOpacity>
+              )}
+
+              {uploadingDoc && (
+                <View style={styles.uploadProgress}>
+                  <ActivityIndicator size="small" color="#7C3AED"/>
+                  <Text style={{fontSize:scale(11), marginLeft:8, color:'#7C3AED', fontFamily:'Kanit-Regular'}}>
+                    Uploading signed contract...
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         )}
@@ -430,5 +581,30 @@ const styles = StyleSheet.create({
     paddingVertical:8, borderRadius:6},
   legalNote:   {flexDirection:'row', alignItems:'flex-start', backgroundColor:color.white_primary,
     borderRadius:10, padding:12, marginTop:14},
+  // ── Upload signed contract styles ──────────────────────────────────────────
+  uploadSection: {
+    marginTop:16, backgroundColor:'#FAF5FF',
+    borderRadius:12, padding:14,
+    borderWidth:1, borderColor:'#E9D5FF',
+  },
+  uploadHeader:  {flexDirection:'row', alignItems:'center', marginBottom:6},
+  uploadTitle:   {fontSize:scale(13), fontFamily:'Nunito-Bold', color:'#5B21B6', marginLeft:8, flex:1},
+  optionalBadge: {backgroundColor:'#EDE9FE', borderRadius:6, paddingHorizontal:8, paddingVertical:2},
+  optionalBadgeText: {fontSize:scale(10), fontFamily:'Kanit-Regular', color:'#7C3AED'},
+  uploadSubtitle:{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280', marginBottom:12, lineHeight:16},
+  uploadButton:  {
+    flexDirection:'row', alignItems:'center', justifyContent:'center',
+    backgroundColor:'#fff', borderRadius:10, padding:14,
+    borderWidth:1.5, borderColor:'#DDD6FE', borderStyle:'dashed',
+    gap:10,
+  },
+  uploadButtonText: {fontSize:scale(13), fontFamily:'Nunito-Bold', color:'#7C3AED'},
+  docAttached:   {
+    flexDirection:'row', alignItems:'center',
+    backgroundColor:'#ECFDF5', borderRadius:10, padding:12,
+    borderWidth:1, borderColor:'#A7F3D0',
+  },
+  docName:       {fontSize:scale(12), fontFamily:'Nunito-Bold', color:'#065F46'},
+  uploadProgress:{flexDirection:'row', alignItems:'center', marginTop:10, paddingHorizontal:4},
   navRow:      {flexDirection:'row', marginTop:20},
 });
