@@ -7,17 +7,20 @@ import CreateContractScreen from '../../../../screens/agent/contracts/CreateCont
 import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDetailScreen';
 import SalaryTrackerScreen  from '../../../../screens/agent/payments/SalaryTrackerScreen';
 import DisputeScreen        from '../../../../screens/agent/disputes/DisputeScreen';
+import BrokerWallet         from '../../../../screens/broker/BrokerWallet';
 
 const Stack = createNativeStackNavigator();
 export default function BrokerContractsStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown:false}}>
-      {/* ── Initial screen: commissions ── */}
+      {/* ── Initial screen: Commissions (tab is labelled "Commission") ── */}
       <Stack.Screen name="broker-comm-home"   component={Commisions}/>
       <Stack.Screen name="broker-commissions" component={Commisions}/>
       <Stack.Screen name="commission-screen"  component={Commisions}/>
       <Stack.Screen name="commission-details" component={CommissionDetails}/>
-      {/* ── Contracts ── */}
+      {/* ── Wallet — navigated to from Commissions screen ── */}
+      <Stack.Screen name="broker-wallet"      component={BrokerWallet}/>
+      {/* ── Contracts (navigated to from Commissions screen) ── */}
       <Stack.Screen name="broker-contracts"   component={BrokerContractsList}/>
       <Stack.Screen name="contract-detail"    component={ContractDetailScreen}/>
       <Stack.Screen name="create-contract"    component={CreateContractScreen}/>

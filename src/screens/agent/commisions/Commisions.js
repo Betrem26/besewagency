@@ -67,6 +67,7 @@ export default function Commisions({navigation}) {
   const debits  = transactions.filter(t => t.type === 'debit');
 
   // ── Navigate to wallet for withdrawal ────────────────────────────────────
+  // broker-wallet may only be registered in BrokerAccountStack — try parent if needed
   const handleCollectNow = () => {
     if (availableBalance <= 0) {
       Alert.alert(
@@ -77,7 +78,11 @@ export default function Commisions({navigation}) {
       );
       return;
     }
-    navigation.navigate('broker-wallet');
+    try {
+      navigation.navigate('broker-wallet');
+    } catch (_) {
+      navigation.getParent()?.navigate('broker-wallet');
+    }
   };
 
   const fmtETB = n => `${Number(n || 0).toLocaleString('en-US', {maximumFractionDigits: 0})} ETB`;
@@ -279,10 +284,22 @@ export default function Commisions({navigation}) {
             {/* ── Go to wallet ──────────────────────────────────────────── */}
             <TouchableOpacity
               style={s.walletLink}
-              onPress={() => navigation.navigate('broker-wallet')}>
+              onPress={() => {
+                try { navigation.navigate('broker-wallet'); }
+                catch (_) { navigation.getParent()?.navigate('broker-wallet'); }
+              }}>
               <MaterialCommunityIcons name="wallet" size={18} color={color.primary} />
               <Text style={s.walletLinkText}>Manage Bank Accounts & Withdrawals</Text>
               <MaterialCommunityIcons name="chevron-right" size={16} color={color.primary} />
+            </TouchableOpacity>
+
+            {/* ── Go to contracts ────────────────────────────────────────── */}
+            <TouchableOpacity
+              style={[s.walletLink, {marginTop: 8, backgroundColor: '#F0FDF4', borderColor: '#BBF7D0'}]}
+              onPress={() => navigation.navigate('broker-contracts')}>
+              <MaterialCommunityIcons name="file-document-edit-outline" size={18} color="#16A34A" />
+              <Text style={[s.walletLinkText, {color: '#16A34A'}]}>View My Contracts</Text>
+              <MaterialCommunityIcons name="chevron-right" size={16} color="#16A34A" />
             </TouchableOpacity>
 
           </>

@@ -249,6 +249,7 @@ export default function BrokerProfile({navigation}) {
   const [accountStatus, setAccountStatus] = useState(null);
   const [trustStats,   setTrustStats]   = useState(null);
   const [imgFailed,    setImgFailed]    = useState(false);
+  const [showDetails,  setShowDetails]  = useState(false);
 
   // Modal state
   const [activeModal, setActiveModal] = useState(null);
@@ -629,42 +630,62 @@ export default function BrokerProfile({navigation}) {
           </TouchableOpacity>
         )}
 
-        {/* ── Profile Details ───────────────────────────────────────────────── */}
+        {/* ── Profile Details (collapsible) ─────────────────────────────── */}
         <View style={s.card}>
-          <View style={s.cardHeader}>
-            <MaterialCommunityIcons name="account-details-outline" size={17} color={color.primary}/>
-            <Text style={s.cardTitle}>{translate('home_page.profile_details')}</Text>
-          </View>
-
-          {[
-            {icon:'phone-outline',               label:translate('home_page.phone'),       val: phone || '—'},
-            {icon:'map-marker-outline',          label:translate('home_page.city'),        val: city || '—'},
-            {icon:'map-outline',                 label:translate('home_page.region'),      val: region || '—'},
-            {icon:'office-building-outline',     label:translate('home_page.company'),     val: companyName || '—'},
-            {icon:'card-account-details-outline',label:translate('home_page.license_no'),  val: licenseNumber || '—'},
-            {icon:'percent-outline',             label:translate('home_page.commission'),  val: `${commissionRate}% ${translate('home_page.first_month')}`},
-          ].map((row, i, arr) => (
-            <View key={i} style={[s.infoRow, i === arr.length - 1 && {borderBottomWidth: 0}]}>
-              <View style={s.infoIconWrap}>
-                <MaterialCommunityIcons name={row.icon} size={15} color={color.primary}/>
-              </View>
-              <Text style={s.infoLabel}>{row.label}</Text>
-              <Text style={s.infoValue} numberOfLines={1}>{row.val}</Text>
-            </View>
-          ))}
-
           <TouchableOpacity
-            style={s.editBtn}
-            onPress={() => navigation.navigate('edit-profile')}
-            activeOpacity={0.85}>
-            <LinearGradient
-              colors={[color.primary, '#3D5AF1']}
-              start={{x: 0, y: 0}} end={{x: 1, y: 0}}
-              style={s.editGrad}>
-              <MaterialCommunityIcons name="pencil-outline" size={15} color="#fff"/>
-              <Text style={s.editText}>Edit Profile</Text>
-            </LinearGradient>
+            style={s.cardHeaderToggle}
+            onPress={() => setShowDetails(v => !v)}
+            activeOpacity={0.75}>
+            <View style={s.cardHeaderLeft}>
+              <View style={s.cardIconBox}>
+                <MaterialCommunityIcons name="account-box-outline" size={17} color={color.primary}/>
+              </View>
+              <Text style={s.cardTitle}>{translate('home_page.profile_details')}</Text>
+            </View>
+            <View style={s.cardHeaderRight}>
+              <Text style={s.viewDetailsText}>
+                {showDetails ? 'Hide Details' : 'View Details'}
+              </Text>
+              <MaterialCommunityIcons
+                name={showDetails ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={color.primary}/>
+            </View>
           </TouchableOpacity>
+
+          {showDetails && (
+            <>
+              {[
+                {icon:'phone-outline',               label:translate('home_page.phone'),       val: phone || '—'},
+                {icon:'map-marker-outline',          label:translate('home_page.city'),        val: city || '—'},
+                {icon:'map-outline',                 label:translate('home_page.region'),      val: region || '—'},
+                {icon:'office-building-outline',     label:translate('home_page.company'),     val: companyName || '—'},
+                {icon:'card-account-details-outline',label:translate('home_page.license_no'),  val: licenseNumber || '—'},
+                {icon:'percent-outline',             label:translate('home_page.commission'),  val: `${commissionRate}% ${translate('home_page.first_month')}`},
+              ].map((row, i, arr) => (
+                <View key={i} style={[s.infoRow, i === arr.length - 1 && {borderBottomWidth: 0}]}>
+                  <View style={s.infoIconWrap}>
+                    <MaterialCommunityIcons name={row.icon} size={15} color={color.primary}/>
+                  </View>
+                  <Text style={s.infoLabel}>{row.label}</Text>
+                  <Text style={s.infoValue} numberOfLines={1}>{row.val}</Text>
+                </View>
+              ))}
+
+              <TouchableOpacity
+                style={s.editBtn}
+                onPress={() => navigation.navigate('edit-profile')}
+                activeOpacity={0.85}>
+                <LinearGradient
+                  colors={[color.primary, '#3D5AF1']}
+                  start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+                  style={s.editGrad}>
+                  <MaterialCommunityIcons name="pencil-outline" size={15} color="#fff"/>
+                  <Text style={s.editText}>Edit Profile</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {/* ── Settings ─────────────────────────────────────────────────────── */}
@@ -1071,6 +1092,25 @@ const s = StyleSheet.create({
   cardHeader: {
     flexDirection: 'row', alignItems: 'center',
     gap: 8, marginBottom: 14,
+  },
+  cardHeaderToggle: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', paddingVertical: 2,
+  },
+  cardHeaderLeft: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+  },
+  cardHeaderRight: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+  },
+  cardIconBox: {
+    width: 28, height: 28, borderRadius: 8,
+    backgroundColor: color.light_primary,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  viewDetailsText: {
+    fontSize: scale(12), fontFamily: 'Nunito-Bold',
+    color: color.primary,
   },
   cardTitle: {
     fontSize: scale(13), fontFamily: 'Nunito-Bold',
