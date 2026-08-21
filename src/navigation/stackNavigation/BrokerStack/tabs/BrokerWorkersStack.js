@@ -53,9 +53,11 @@ export default function BrokerWorkersStack() {
       {/* ── Edit worker placement info ── */}
       <Stack.Screen name="edit-worker"              component={EditWorkerScreen} />
 
-      {/* ── Step 3: ID & Health Verification ── */}
+      {/* ── Step 3: ID & Health Verification (includes police clearance) ── */}
       <Stack.Screen name="worker-verification"      component={WorkerVerification} />
       <Stack.Screen name="health-verification"      component={WorkerVerification} />
+      {/* background-check redirects to ID verification where police clearance now lives */}
+      <Stack.Screen name="background-check"         component={WorkerVerification} />
 
       {/* ── Step 4: References (family, employer, community, peer) ── */}
       <Stack.Screen name="references"               component={ReferenceSystem} />

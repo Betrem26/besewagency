@@ -18,13 +18,14 @@ import {
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
-import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
+import {TrustScoreContext, calculateTrustScore} from '../../../Hooks/useContext/TrustScoreContext';
 import {WORKING_DAYS} from '../../../Hooks/useContext/JobRequestContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile} from '../../../services/BrokerApiService';
+import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile, requestWorkerTransferOtp, verifyWorkerTransferOtp} from '../../../services/BrokerApiService';
+import OTPVerification from '../../../components/OTPVerification';
 import {PARTY_URL} from '../../../config/api';
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
 
@@ -36,7 +37,7 @@ const WOREDA_LIST   = ['Woreda 01','Woreda 02','Woreda 03','Woreda 04','Woreda 0
 const HEALTH_STATUS = ['Fit for Work','Fit with Conditions','Pending Review'];
 const TB_RESULTS    = ['Negative','Positive','Inconclusive'];
 const LANGUAGE_OPTIONS = ['Amharic','English','Oromo','Tigrinya','Somali','Afar','Arabic','French'];
-const STEPS         = ['Personal','Services','ID Verify','Health Docs','Review'];
+const STEPS         = ['Personal','Services','Review'];
 
 const DAYS_OF_WEEK = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const TIME_SLOTS   = [
@@ -260,7 +261,7 @@ function MultiSelectDropdown({label, options, selected = [], onChange, placehold
               style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]}
             />
           </View>
-          <View>
+          <ScrollView nestedScrollEnabled style={{maxHeight: 220}} keyboardShouldPersistTaps="handled">
             {filtered.map((option, idx) => {
               const active = selected.includes(option);
               return (
@@ -277,7 +278,7 @@ function MultiSelectDropdown({label, options, selected = [], onChange, placehold
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
       )}
     </View>
@@ -345,13 +346,13 @@ function SimpleDropdown({label, options, value, onSelect, placeholder}) {
           <View style={{padding: 8}}>
             <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor="#9CA3AF" style={[s.input, {backgroundColor: '#fff', paddingVertical: 8, borderRadius: 8}]} />
           </View>
-          <View>
+          <ScrollView nestedScrollEnabled style={{maxHeight: 220}} keyboardShouldPersistTaps="handled">
             {filtered.map((opt, idx) => (
               <TouchableOpacity key={`${opt}-${idx}`} style={s.dropdownItem} onPress={() => { onSelect(opt); setOpen(false); setQ(''); }}>
                 <Text style={s.dropdownText}>{opt.charAt(0).toUpperCase() + opt.slice(1)}</Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
         </View>
       )}
     </View>
@@ -396,6 +397,30 @@ export default function RegisterDomesticWorker({navigation}) {
   const [location, setLocation] = useState('');
   const [gender, setGender]     = useState('');
   const [age, setAge]           = useState('');
+  const [photoUri, setPhotoUri] = useState(null);
+
+  const handlePickWorkerRegPhoto = useCallback(() => {
+    const {launchCamera, launchImageLibrary} = require('react-native-image-picker');
+    Alert.alert(
+      'Worker Profile Photo',
+      'Select photo source:',
+      [
+        {
+          text: '📷 Take Photo',
+          onPress: () => launchCamera({mediaType: 'photo', quality: 0.8}, res => {
+            if (res?.assets?.[0]?.uri) setPhotoUri(res.assets[0].uri);
+          }),
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: () => launchImageLibrary({mediaType: 'photo', quality: 0.8}, res => {
+            if (res?.assets?.[0]?.uri) setPhotoUri(res.assets[0].uri);
+          }),
+        },
+        {text: 'Cancel', style: 'cancel'},
+      ],
+    );
+  }, []);
 
   // Step 2 — Services
   const [services, setServices]           = useState([]);
@@ -407,33 +432,16 @@ export default function RegisterDomesticWorker({navigation}) {
   const [employType, setEmployType]       = useState('');
   const [salaryExpect, setSalaryExpect]   = useState('');
   // Work history — where the worker previously worked
-  // Each entry: { employer, position, years }
+  // Each entry: { employer, phone, position, years }
   const [workHistory, setWorkHistory]     = useState([]);
   const [whEmployer, setWhEmployer]       = useState('');
+  const [whPhone, setWhPhone]             = useState('');
   const [whPosition, setWhPosition]       = useState('');
   const [whYears, setWhYears]             = useState('');
+  const [showAddWhForm, setShowAddWhForm] = useState(false);
   // Part-time schedule
   const [availableDays, setAvailableDays]   = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
-
-  // Step 3 — ID
-  const [idType, setIdType]     = useState('');
-  const [idNumber, setIdNumber] = useState('');
-  const [idDob, setIdDob]       = useState('');
-  const [idRegion, setIdRegion] = useState('');
-  const [idWoreda, setIdWoreda] = useState('');
-  const [idFront, setIdFront]   = useState('');
-  const [idBack, setIdBack]     = useState('');
-
-  // Step 4 — Health
-  const [medCertPhoto, setMedCertPhoto]   = useState('');
-  const [medCertDate, setMedCertDate]     = useState('');
-  const [medStatus, setMedStatus]         = useState('');
-  const [clinicName, setClinicName]       = useState('');
-  const [tbResult, setTbResult]           = useState('');
-  const [tbDate, setTbDate]               = useState('');
-  const [tbPhoto, setTbPhoto]             = useState('');
-  const [firstAidPhoto, setFirstAidPhoto] = useState('');
 
   const toggleService = useCallback(
     sv => setServices(prev => prev.includes(sv) ? prev.filter(x => x !== sv) : [...prev, sv]),
@@ -447,35 +455,26 @@ export default function RegisterDomesticWorker({navigation}) {
 
   // Reset all form fields — used by "Add Another" on step 4
   const resetForm = useCallback(() => {
-    setFullName(''); setPhone('+251'); setLocation(''); setGender(''); setAge('');
+    setFullName(''); setPhone('+251'); setLocation(''); setGender(''); setAge(''); setPhotoUri(null);
     setServices([]); setCustomService(''); setServicesOpen(false); setExperience('');
     setLanguages(['Amharic']); setLanguagesOpen(false); setEmployType(''); setSalaryExpect('');
-    setWorkHistory([]); setWhEmployer(''); setWhPosition(''); setWhYears('');
+    setWorkHistory([]); setWhEmployer(''); setWhPhone(''); setWhPosition(''); setWhYears('');
+    setShowAddWhForm(false);
     setAvailableDays([]); setAvailableSlots([]);
-    setIdType(''); setIdNumber(''); setIdDob(''); setIdRegion(''); setIdWoreda('');
-    setIdFront(''); setIdBack('');
-    setMedCertPhoto(''); setMedCertDate(''); setMedStatus(''); setClinicName('');
-    setTbResult(''); setTbDate(''); setTbPhoto(''); setFirstAidPhoto('');
     setStep(0);
     scrollTop();
   }, []);
 
 
   const addCustomService = useCallback(() => {
-    const custom = customService.trim().toLowerCase();
+    const custom = customService.trim();
     if (!custom) {
       Alert.alert('Enter a custom service', 'Type a service name and tap Add.');
       return;
     }
-    if (!SERVICES.includes(custom)) {
-      Alert.alert(
-        'Invalid service',
-        `Allowed services are: ${SERVICES.join(', ')}.`
-      );
-      return;
-    }
-    if (services.includes(custom)) {
-      Alert.alert('Already added', `${custom} is already selected.`);
+    const lower = custom.toLowerCase();
+    if (services.some(s => typeof s === 'string' && s.toLowerCase() === lower)) {
+      Alert.alert('Already added', `"${custom}" is already selected.`);
       return;
     }
     setServices(prev => [...prev, custom]);
@@ -530,6 +529,73 @@ export default function RegisterDomesticWorker({navigation}) {
     );
   }, []);
 
+  const [showOtpModal, setShowOtpModal] = useState(false);
+
+  const handleRequestTransferOtp = async () => {
+    setIsLoading(true);
+    try {
+      const res = await requestWorkerTransferOtp(phone);
+      setIsLoading(false);
+      setShowOtpModal(true);
+      Alert.alert(
+        'OTP Sent to Worker 📲',
+        `A 6-digit verification code was sent to ${phone.trim()}.\n\nAsk the worker for the code and enter it below to add this worker to your roster.`,
+        [{ text: 'Enter Code', style: 'default' }],
+      );
+    } catch (err) {
+      setIsLoading(false);
+      const msg = err?.message || '';
+      // Raw "Cannot POST ..." means endpoint not deployed yet
+      const isNotDeployed =
+        msg.includes('Cannot POST') ||
+        msg.includes('404') ||
+        msg.includes('not found') ||
+        msg.includes('connect');
+      if (isNotDeployed) {
+        Alert.alert(
+          'Worker Transfer Unavailable',
+          `The worker transfer feature is not yet active on the server.\n\nTo add this worker to your roster, ask the worker to contact Besew support or re-register with a different phone number.`,
+          [{ text: 'OK' }],
+        );
+      } else {
+        Alert.alert(
+          'Could Not Send OTP',
+          msg || 'Unable to send the verification code. Please check your connection and try again.',
+          [{ text: 'Retry', onPress: handleRequestTransferOtp }, { text: 'Cancel', style: 'cancel' }],
+        );
+      }
+    }
+  };
+
+  const handleVerifyTransferOtp = async (otpCode) => {
+    const brokerPartyId = userInfo?.party_id || userInfo?._id || 'BROKER';
+    const result = await verifyWorkerTransferOtp(phone, otpCode, brokerPartyId);
+    setShowOtpModal(false);
+    setIsLoading(false);
+    Alert.alert(
+      'Worker Added to Roster! 🎉',
+      `"${fullName || result?.worker?.full_name || 'Worker'}" is now registered under your roster.\n\nAll existing trust scores, Fayda ID verifications, and medical records have been preserved.`,
+      [
+        {
+          text: 'View My Workers',
+          onPress: () => navigation.navigate('My Workers'),
+        },
+      ]
+    );
+  };
+
+  const promptWorkerTransfer = (phoneNum) => {
+    setIsLoading(false);
+    Alert.alert(
+      'Worker Already Registered',
+      `Phone number ${phoneNum.trim()} is already registered in the system.\n\nWould you like to register and manage this worker under your account?\n\n📲 How it works:\n1. Tap 'Send OTP to Worker'\n2. Worker receives a 6-digit verification code\n3. Enter the code to add worker to your roster`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Send OTP to Worker', onPress: () => handleRequestTransferOtp() },
+      ],
+    );
+  };
+
   const validate = useCallback(() => {
     if (step === 0) {
       if (!fullName.trim() || fullName.trim().length < 2) {
@@ -546,55 +612,39 @@ export default function RegisterDomesticWorker({navigation}) {
       if (services.length === 0) {
         Alert.alert('Required', 'Select at least one service'); return false;
       }
-      const invalidServices = services.filter(sv => !SERVICES.includes(sv));
-      if (invalidServices.length > 0) {
-        Alert.alert(
-          'Invalid service selected',
-          `The following services are not allowed: ${invalidServices.join(', ')}. Allowed values are: ${SERVICES.join(', ')}.`
-        );
-        return false;
-      }
-      // Part-time removed — brokers only register full-time/live-in/live-out workers
-    }
-    if (step === 2) {
-      if (!idType)   { Alert.alert('Required', 'Select ID type'); return false; }
-      if (!idNumber) { Alert.alert('Required', 'Enter ID number'); return false; }
-      if (idType === 'National ID') {
-        const cleanId = idNumber.trim();
-        if (!/^[0-9]{16}$/.test(cleanId)) {
-          Alert.alert('Invalid National ID', 'Enter a valid 16-digit Ethiopian Fayda national ID number.');
-          return false;
-        }
-      }
-      if (idType === 'Kebele ID') {
-        const cleanId = idNumber.trim();
-        if (!/^[0-9]{5,12}$/.test(cleanId)) {
-          Alert.alert('Invalid Kebele ID', 'Enter a valid Kebele ID using only digits.');
-          return false;
-        }
-      }
-      if (idType === 'Passport' || idType === 'Driving Licence') {
-        const cleanId = idNumber.trim();
-        if (!/^[A-Za-z0-9\-\s]{5,20}$/.test(cleanId)) {
-          Alert.alert('Invalid ID Number', 'Enter a valid passport or driving licence number.');
-          return false;
-        }
-      }
-      if (!idFront)  { Alert.alert('Required', 'Upload front of ID'); return false; }
-    }
-    if (step === 3) {
-      if (!medCertPhoto) { Alert.alert('Required', 'Upload medical certificate'); return false; }
-      if (!tbResult)     { Alert.alert('Required', 'Select TB test result'); return false; }
     }
     return true;
-  }, [step, fullName, phone, location, services, idType, idNumber, idFront, medCertPhoto, tbResult]);
+  }, [step, fullName, phone, location, services]);
 
   const scrollTop = () =>
     requestAnimationFrame(() => scrollRef.current?.scrollTo({y: 0, animated: false}));
 
-  const next = useCallback(() => {
-    if (validate()) { setStep(s => s + 1); scrollTop(); }
-  }, [validate]);
+  const next = useCallback(async () => {
+    if (!validate()) return;
+
+    if (step === 0) {
+      // Pre-check phone uniqueness before moving to step 1
+      try {
+        const existing = await getBrokerWorkers().catch(() => []);
+        const existingList = Array.isArray(existing) ? existing : existing?.workers || [];
+        const duplicate = existingList.find(w => {
+          const samePhone = (w.phone_number || '').replace(/\D/g, '') === phone.replace(/\D/g, '');
+          return samePhone;
+        });
+        if (duplicate) {
+          Alert.alert(
+            'Phone Registered in Your Roster',
+            `This phone number (${phone.trim()}) is already registered in your worker roster under "${duplicate.full_name || duplicate.name || 'Domestic Worker'}".`,
+            [{text: 'OK', style: 'default'}],
+          );
+          return;
+        }
+      } catch (_) {}
+    }
+
+    setStep(s => s + 1);
+    scrollTop();
+  }, [step, validate, phone]);
 
   const back = useCallback(() => {
     if (step > 0) { setStep(s => s - 1); scrollTop(); }
@@ -613,22 +663,18 @@ export default function RegisterDomesticWorker({navigation}) {
         .replace(/[^A-Z0-9-]/g, '-')
         .slice(0, 20);
 
-      // ── Duplicate check — same broker + same full name or same phone ──────
+      // ── Duplicate check — check if worker phone is already registered ──────
       const existing = await getBrokerWorkers().catch(() => []);
       const existingList = Array.isArray(existing) ? existing : existing?.workers || [];
       const duplicate = existingList.find(w => {
-        const sameName = (w.full_name || w.name || '').toLowerCase().trim() === fullName.toLowerCase().trim();
         const samePhone = (w.phone_number || '').replace(/\D/g,'') === phone.replace(/\D/g,'');
-        return sameName || samePhone;
+        return samePhone;
       });
       if (duplicate) {
         Alert.alert(
-          'Already Registered',
-          `A worker named "${duplicate.full_name || duplicate.name || fullName}" is already in your roster. Do you want to register again?`,
-          [
-            {text: 'Cancel', style: 'cancel', onPress: () => setIsLoading(false)},
-            {text: 'Register Anyway', style: 'destructive', onPress: () => doSubmit(brokerPartyId, sanitizedBrokerId)},
-          ],
+          'Phone Registered in Your Roster',
+          `This phone number (${phone.trim()}) is already registered in your worker roster under "${duplicate.full_name || duplicate.name || fullName}".`,
+          [{text: 'OK', style: 'default', onPress: () => setIsLoading(false)}],
         );
         return;
       }
@@ -644,19 +690,29 @@ export default function RegisterDomesticWorker({navigation}) {
     try {
       // Step 1 — Create a PartyProfile for the worker → gets a real server-issued party_id
       let workerPartyId = null;
+      let isExistingProfile = false;
       try {
         const partyResult = await registerWorkerPartyProfile({
           name:         fullName.trim(),
           phone_number: phone.trim(),
-          id_number:    idNumber || undefined,
-          id_type:      idType   || undefined,
         });
+        if (partyResult?._existing) {
+          isExistingProfile = true;
+        }
         workerPartyId = partyResult?.party_id || partyResult?._id || partyResult?.data?.party_id;
       } catch (partyErr) {
-        // Party profile creation failed — cannot proceed without a real party_id
         console.error('Party profile creation error:', partyErr);
         const errMsg = partyErr?.message || String(partyErr);
+        if (errMsg.toLowerCase().includes('already registered') || errMsg.toLowerCase().includes('conflict')) {
+          promptWorkerTransfer(phone);
+          return;
+        }
         throw new Error(`Could not create worker profile: ${errMsg}`);
+      }
+
+      if (isExistingProfile) {
+        promptWorkerTransfer(phone);
+        return;
       }
 
       if (!workerPartyId) {
@@ -665,7 +721,8 @@ export default function RegisterDomesticWorker({navigation}) {
 
       // Step 2 — Register the domestic worker profile linked to that party_id
       // Normalize all services to lowercase for API compliance
-      const normalizedServices = services.map(s => typeof s === 'string' ? s.toLowerCase().trim() : s);
+      const normalizedServices = services.map(s => typeof s === 'string' ? s.trim() : s);
+      const customServices     = normalizedServices.filter(s => !SERVICES.includes(s.toLowerCase()));
       const payload = {
         party_id:            workerPartyId,
         offered_services:    normalizedServices,
@@ -678,109 +735,61 @@ export default function RegisterDomesticWorker({navigation}) {
         accepts_live_in:     employType === 'live-in',
         working_days:        availableDays.length ? availableDays : undefined,
         available_hours:     availableSlots.length ? availableSlots.map(s => TIME_SLOTS.find(t => t.id === s)?.label || s).join(', ') : undefined,
-        special_skills:      [],
+        special_skills:      customServices,
         broker_party_id:     brokerPartyId,
         full_name:           fullName.trim(),
         phone_number:        phone.trim(),
+        profile_photo_url:   photoUri || undefined,
+        photo_url:           photoUri || undefined,
+        photo:               photoUri || undefined,
         gender:              gender || 'not_specified',
         age:                 age ? Number(age) : undefined,
         languages:           languages.length ? languages : ['Amharic'],
-        id_type:             idType,
-        id_number:           idNumber,
-        date_of_birth:       idDob,
-        id_region:           idRegion,
-        id_woreda:           idWoreda,
-        id_verified:         !!(idNumber && idFront),
-        health_status:       medStatus,
-        clinic_name:         clinicName,
-        tb_result:           tbResult,
-        health_verified:     !!(medCertPhoto && tbResult === 'Negative'),
-        trust_score:         0,
-        trust_tier:          'probation',
+        work_history:        workHistory.length > 0 ? workHistory : undefined,
+        health_status:       'Pending Verification',
       };
 
-      await registerDomesticWorker(payload);
-
-      // Step 2b — Save work history to party-service /experience (best-effort)
-      if (workHistory.length > 0 && workerPartyId) {
-        const token = await AsyncStorage.getItem('userToken');
-        const h = {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(token ? {Authorization: `Bearer ${token}`} : {}),
-        };
-        for (let i = 0; i < workHistory.length; i++) {
-          const wh = workHistory[i];
-          fetch(`${PARTY_URL}/experience`, {
-            method: 'POST',
-            headers: h,
-            body: JSON.stringify({
-              sn:          i + 1,
-              company:     wh.employer,
-              level:       'Worker',
-              position:    wh.position || 'Domestic Worker',
-              salary:      0,
-              no_of_years: Number(wh.years) || 1,
-              start_date:  new Date(Date.now() - Number(wh.years || 1) * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-              end_date:    new Date().toISOString().slice(0, 10),
-              party_id:    workerPartyId,
-            }),
-          }).catch(() => {}); // best-effort — never block registration
-        }
-      }
-
-      // Update TrustScoreContext with verified flags based on what was collected
-      // This makes the trust score reflect real data immediately
-      const idDone      = !!(idNumber && idFront);
-      const healthDone  = !!(medCertPhoto && tbResult === 'Negative');
-      await updateScoreData(workerPartyId, {
-        national_id_verified:  idDone,
-        address_verified:      !!(idRegion && idWoreda),
-        medical_cert_valid:    !!(medCertPhoto && medStatus === 'Fit for Work'),
-        tb_test_negative:      tbResult === 'Negative',
-        additional_tests_done: false,
-        first_aid_certified:   !!firstAidPhoto,
+      // Calculate actual trust score based on provided information during registration
+      const initialScoreData = {
+        national_id_verified:  false,
+        fayda_id_verified:     false,
+        registration_work_history: workHistory,
+        work_reference_verified: false,
+        employer_refs_positive:  false,
+        medical_cert_valid:    false,
+        health_verified:       false,
+        guarantor_verified:    false,
+        police_clearance:      false,
+        training_certified:    false,
         no_disputes:           true,
-        // keep refs/performance at 0 — added separately
+      };
+      
+      const {total: calculatedScore, tier} = calculateTrustScore(initialScoreData);
+      
+      payload.trust_score = calculatedScore;
+      payload.trust_tier = tier.toLowerCase();
+
+      const regResult = await registerDomesticWorker({
+        ...payload,
+        work_history: workHistory.length > 0
+          ? workHistory.map(({employer, phone, position, years}) => ({employer, phone: phone || undefined, position, years}))
+          : undefined,
       });
 
-      // Step 3 — Upload ID and health documents to party-service staging
-      // This sets the worker as proposal-ready without a separate "Verify" step
-      const token = await AsyncStorage.getItem('userToken');
-      const uploadHeaders = {
-        Accept: 'application/json',
-        ...(token ? {Authorization: `Bearer ${token}`} : {}),
-      };
+      if (regResult?._note === 'already_registered' || regResult?._existing) {
+        promptWorkerTransfer(phone);
+        return;
+      }
 
-      const uploadDoc = async (fileUri, docType, fileName) => {
-        if (!fileUri || !workerPartyId) return;
-        try {
-          const formData = new FormData();
-          formData.append('documentType', docType);
-          formData.append('file', {
-            uri: fileUri,
-            type: 'image/jpeg',
-            name: fileName,
-          });
-          await fetch(
-            `${PARTY_URL}/parties/${encodeURIComponent(workerPartyId)}/documents`,
-            {method: 'POST', headers: uploadHeaders, body: formData},
-          );
-        } catch (_) {} // best-effort — never block registration
-      };
-
-      // Upload all collected documents in parallel (best-effort)
-      await Promise.allSettled([
-        idFront    && uploadDoc(idFront,      'identity-front',           'id-front.jpg'),
-        idBack     && uploadDoc(idBack,       'identity-back',            'id-back.jpg'),
-        medCertPhoto && uploadDoc(medCertPhoto, 'medical_certificate',    'medical-cert.jpg'),
-        tbPhoto    && uploadDoc(tbPhoto,      'tb_test',                  'tb-test.jpg'),
-        firstAidPhoto && uploadDoc(firstAidPhoto, 'first_aid_certificate','first-aid.jpg'),
-      ].filter(Boolean));
+      // Update TrustScoreContext with the same verification flags
+      await updateScoreData(workerPartyId, {
+        ...initialScoreData,
+        _hasLocalData: true,
+      });
 
       Alert.alert(
         'Worker Registered ✓',
-        `${fullName} has been added to your roster.\n\nServices: ${services.join(', ')}.\n\nNext: Add references and complete training to increase their trust score.`,
+        `${fullName} has been added to your roster with ${calculatedScore} trust score points.\n\nServices: ${services.join(', ')}.\n\nNext: Complete ID verification, health checks, and training to increase their trust score.`,
         [
           {text: 'View My Workers', onPress: () => navigation.navigate('my-domestic-workers')},
           {text: 'Add Another', style: 'cancel', onPress: resetForm},
@@ -796,37 +805,44 @@ export default function RegisterDomesticWorker({navigation}) {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <View style={s.root}>
-      <StatusBar backgroundColor={color.primary} barStyle="light-content" />
+      <StatusBar backgroundColor="#1E1B4B" barStyle="light-content" translucent={false} />
 
-      {/* Header */}
-      <View style={s.header}>
-        <TouchableOpacity style={s.backBtn} onPress={back}>
-          <AntDesign name="arrowleft" size={20} color="#fff" />
-        </TouchableOpacity>
-        <View style={{flex: 1}}>
-          <Text style={s.headerTitle}>Register Domestic Worker</Text>
-          <Text style={s.headerSub}>Step {step + 1}/{STEPS.length} · {STEPS[step]}</Text>
-        </View>
-      </View>
+      {/* Modern Gradient Header */}
+      <LinearGradient
+        colors={['#1E1B4B', '#312E81', '#4338CA']}
+        start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+        style={s.headerGradient}>
 
-      {/* Step indicator */}
-      <View style={s.stepBar}>
-        {STEPS.map((lbl, i) => (
-          <View key={i} style={s.stepItem}>
-            <View style={[
-              s.stepDot,
-              i < step  && {backgroundColor: color.green},
-              i === step && {backgroundColor: '#fff'},
-              i > step  && {backgroundColor: 'rgba(255,255,255,0.3)'},
-            ]}>
-              {i < step
-                ? <AntDesign name="check" size={11} color="#fff" />
-                : <Text style={[s.stepNum, {color: i <= step ? color.primary : '#fff'}]}>{i + 1}</Text>}
-            </View>
-            <Text style={[s.stepLabel, {opacity: i <= step ? 1 : 0.5}]}>{lbl}</Text>
+        {/* Header Bar */}
+        <View style={s.header}>
+          <TouchableOpacity style={s.backBtn} onPress={back} activeOpacity={0.8}>
+            <AntDesign name="arrowleft" size={20} color="#fff" />
+          </TouchableOpacity>
+          <View style={{flex: 1}}>
+            <Text style={s.headerTitle}>Register Domestic Worker</Text>
+            <Text style={s.headerSub}>Step {step + 1}/{STEPS.length} · {STEPS[step]}</Text>
           </View>
-        ))}
-      </View>
+        </View>
+
+        {/* Step indicator */}
+        <View style={s.stepBar}>
+          {STEPS.map((lbl, i) => (
+            <View key={i} style={s.stepItem}>
+              <View style={[
+                s.stepDot,
+                i < step  && {backgroundColor: '#10B981', borderColor: '#10B981'},
+                i === step && {backgroundColor: '#fff', borderColor: '#fff'},
+                i > step  && {backgroundColor: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.25)'},
+              ]}>
+                {i < step
+                  ? <AntDesign name="check" size={12} color="#fff" />
+                  : <Text style={[s.stepNum, {color: i === step ? '#4338CA' : '#fff'}]}>{i + 1}</Text>}
+              </View>
+              <Text style={[s.stepLabel, {color: i <= step ? '#fff' : 'rgba(255,255,255,0.6)'}]}>{lbl}</Text>
+            </View>
+          ))}
+        </View>
+      </LinearGradient>
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -834,11 +850,10 @@ export default function RegisterDomesticWorker({navigation}) {
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={s.scroll}
-          keyboardShouldPersistTaps="always"
-          keyboardDismissMode="none"
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollEnabled={!servicesOpen && !languagesOpen}
-          nestedScrollEnabled={false}>
+          scrollEnabled={true}
+          nestedScrollEnabled={true}>
 
           <View style={s.card}>
 
@@ -847,6 +862,7 @@ export default function RegisterDomesticWorker({navigation}) {
               <>
                 <Text style={s.title}>Personal Information</Text>
                 <Text style={s.sub}>Basic details of the domestic worker</Text>
+                <PhotoBox label="Profile Photo" uri={photoUri} onPick={handlePickWorkerRegPhoto} />
                 <Field label="Full Name *" value={fullName} onChange={setFullName}
                   placeholder="e.g. Tigist Bekele" autoCapitalize="words" />
                 <Field label="Phone Number *" value={phone} onChange={setPhone}
@@ -879,18 +895,20 @@ export default function RegisterDomesticWorker({navigation}) {
                   </TouchableOpacity>
                   {servicesOpen && (
                     <View style={s.dropdownList}>
-                      {SERVICES.map(sv => (
-                        <TouchableOpacity
-                          key={sv}
-                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
-                          onPress={() => toggleService(sv)}>
-                          <Text style={s.dropdownText}>{sv.charAt(0).toUpperCase() + sv.slice(1)}</Text>
-                          <MaterialCommunityIcons
-                            name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                            size={20} color={services.includes(sv) ? color.primary : '#9CA3AF'}
-                          />
-                        </TouchableOpacity>
-                      ))}
+                      <ScrollView nestedScrollEnabled style={{maxHeight: 220}} keyboardShouldPersistTaps="handled">
+                        {SERVICES.map(sv => (
+                          <TouchableOpacity
+                            key={sv}
+                            style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                            onPress={() => toggleService(sv)}>
+                            <Text style={s.dropdownText}>{sv.charAt(0).toUpperCase() + sv.slice(1)}</Text>
+                            <MaterialCommunityIcons
+                              name={services.includes(sv) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                              size={20} color={services.includes(sv) ? color.primary : '#9CA3AF'}
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
                     </View>
                   )}
                   {services.length > 0 && (
@@ -903,8 +921,9 @@ export default function RegisterDomesticWorker({navigation}) {
                 {/* Custom service */}
                 <Field label="Add Custom Service" value={customService} onChange={setCustomService}
                   placeholder="e.g. pet care" autoCapitalize="words" />
-                <TouchableOpacity style={s.addBtn} onPress={addCustomService}>
-                  <Text style={s.addBtnText}>+ Add Custom Service</Text>
+                <TouchableOpacity style={[s.compactAddBtn, {marginBottom: 12}]} onPress={addCustomService}>
+                  <AntDesign name="plus" size={14} color="#4338CA" />
+                  <Text style={s.compactAddBtnText}>Add Custom Service</Text>
                 </TouchableOpacity>
                 {services.filter(sv => !SERVICES.includes(sv)).length > 0 && (
                   <View style={s.selectedList}>
@@ -936,18 +955,20 @@ export default function RegisterDomesticWorker({navigation}) {
                   </TouchableOpacity>
                   {languagesOpen && (
                     <View style={s.dropdownList}>
-                      {LANGUAGE_OPTIONS.map(lang => (
-                        <TouchableOpacity
-                          key={lang}
-                          style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
-                          onPress={() => toggleLanguage(lang)}>
-                          <Text style={s.dropdownText}>{lang}</Text>
-                          <MaterialCommunityIcons
-                            name={languages.includes(lang) ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                            size={20} color={languages.includes(lang) ? color.primary : '#9CA3AF'}
-                          />
-                        </TouchableOpacity>
-                      ))}
+                      <ScrollView nestedScrollEnabled style={{maxHeight: 220}} keyboardShouldPersistTaps="handled">
+                        {LANGUAGE_OPTIONS.map(lang => (
+                          <TouchableOpacity
+                            key={lang}
+                            style={[s.dropdownItem, {flexDirection:'row', alignItems:'center', justifyContent:'space-between'}]}
+                            onPress={() => toggleLanguage(lang)}>
+                            <Text style={s.dropdownText}>{lang}</Text>
+                            <MaterialCommunityIcons
+                              name={languages.includes(lang) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                              size={20} color={languages.includes(lang) ? color.primary : '#9CA3AF'}
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
                     </View>
                   )}
                 </View>
@@ -971,7 +992,7 @@ export default function RegisterDomesticWorker({navigation}) {
                       <View style={{flex:1, marginLeft:8}}>
                         <Text style={{fontSize:scale(12), fontFamily:'Nunito-Bold', color:'#111827'}}>{wh.employer}</Text>
                         <Text style={{fontSize:scale(11), fontFamily:'Kanit-Regular', color:'#6B7280'}}>
-                          {wh.position || 'Domestic Worker'}{wh.years ? ` · ${wh.years} yr${wh.years > 1 ? 's' : ''}` : ''}
+                          {wh.position || 'Domestic Worker'}{wh.phone ? ` · 📞 ${wh.phone}` : ''}{wh.years ? ` · ${wh.years} yr${wh.years > 1 ? 's' : ''}` : ''}
                         </Text>
                       </View>
                       <TouchableOpacity onPress={() => setWorkHistory(prev => prev.filter((_,i)=>i!==idx))}
@@ -981,96 +1002,80 @@ export default function RegisterDomesticWorker({navigation}) {
                     </View>
                   ))}
 
-                  {/* Add entry form */}
-                  <Field label="Employer / Household Name" value={whEmployer}
-                    onChange={setWhEmployer} placeholder="e.g. Almaz Bekele, Meseret Family"
-                    autoCapitalize="words" />
-                  <View style={{flexDirection:'row', gap:8}}>
-                    <View style={{flex:1.5}}>
-                      <Field label="Role / Position" value={whPosition}
-                        onChange={setWhPosition} placeholder="e.g. Housemaid, Nanny"
+                  {/* Add entry form toggle & fields */}
+                  {!showAddWhForm ? (
+                    <TouchableOpacity
+                      style={s.compactAddBtn}
+                      onPress={() => setShowAddWhForm(true)}>
+                      <AntDesign name="plus" size={14} color="#4338CA" />
+                      <Text style={s.compactAddBtnText}>Add Employer History</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={s.addWhFormWrap}>
+                      <Field label="Employer / Household Name" value={whEmployer}
+                        onChange={setWhEmployer} placeholder="e.g. Almaz Bekele, Meseret Family"
                         autoCapitalize="words" />
+                      <Field label="Employer Phone Number (optional)" value={whPhone}
+                        onChange={setWhPhone} placeholder="e.g. +251911223344"
+                        keyboardType="phone-pad" />
+                      <View style={{flexDirection:'row', gap:8}}>
+                        <View style={{flex:1.5}}>
+                          <Field label="Role / Position" value={whPosition}
+                            onChange={setWhPosition} placeholder="e.g. Housemaid, Nanny"
+                            autoCapitalize="words" />
+                        </View>
+                        <View style={{flex:1}}>
+                          <Field label="Years" value={whYears}
+                            onChange={setWhYears} placeholder="e.g. 2"
+                            keyboardType="number-pad" />
+                        </View>
+                      </View>
+                      <View style={{flexDirection: 'row', gap: 10, marginTop: 6}}>
+                        <TouchableOpacity
+                          style={s.smallAddBtn}
+                          onPress={() => {
+                            if (!whEmployer.trim()) {
+                              Alert.alert('Required', 'Enter employer or household name.');
+                              return;
+                            }
+                            setWorkHistory(prev => [...prev, {
+                              employer: whEmployer.trim(),
+                              phone:    whPhone.trim() || undefined,
+                              position: whPosition.trim(),
+                              years:    whYears ? Number(whYears) : 1,
+                            }]);
+                            setWhEmployer('');
+                            setWhPhone('');
+                            setWhPosition('');
+                            setWhYears('');
+                            setShowAddWhForm(false);
+                          }}>
+                          <AntDesign name="plus" size={12} color="#fff" />
+                          <Text style={s.smallAddBtnText}>Save Entry</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={s.cancelWhBtn}
+                          onPress={() => {
+                            setWhEmployer('');
+                            setWhPhone('');
+                            setWhPosition('');
+                            setWhYears('');
+                            setShowAddWhForm(false);
+                          }}>
+                          <Text style={s.cancelWhBtnText}>Cancel</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <View style={{flex:1}}>
-                      <Field label="Years" value={whYears}
-                        onChange={setWhYears} placeholder="e.g. 2"
-                        keyboardType="number-pad" />
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    style={s.addBtn}
-                    onPress={() => {
-                      if (!whEmployer.trim()) {
-                        Alert.alert('Required', 'Enter employer or household name.');
-                        return;
-                      }
-                      setWorkHistory(prev => [...prev, {
-                        employer: whEmployer.trim(),
-                        position: whPosition.trim(),
-                        years:    whYears ? Number(whYears) : 1,
-                      }]);
-                      setWhEmployer('');
-                      setWhPosition('');
-                      setWhYears('');
-                    }}>
-                    <View style={{flexDirection:'row', alignItems:'center', justifyContent:'center', gap:6}}>
-                      <AntDesign name="plus" size={14} color={color.primary}/>
-                      <Text style={s.addBtnText}>Add Work History Entry</Text>
-                    </View>
-                  </TouchableOpacity>
+                  )}
                 </View>
               </>
             )}
 
-            {/* ── STEP 2: ID Verification ── */}
+            {/* ── STEP 2: Review ── */}
             {step === 2 && (
               <>
-                <Text style={s.title}>ID Verification</Text>
-                <Text style={s.sub}>Worker's national identity documents</Text>
-                <ChipSelect label="ID Type *" options={ID_TYPES} value={idType} onSelect={setIdType} />
-                <Field label="ID Number *" value={idNumber} onChange={setIdNumber}
-                  placeholder="e.g. ETH123456789" />
-                <DateField label="Date of Birth" value={idDob} onChange={setIdDob} />
-                <SimpleDropdown label="Region" options={REGIONS}
-                  value={idRegion} onSelect={setIdRegion} placeholder="Select region" />
-                <SimpleDropdown label="Woreda / Area" options={WOREDA_LIST}
-                  value={idWoreda} onSelect={setIdWoreda} placeholder="Select woreda" />
-                <View style={s.photoRow}>
-                  <PhotoBox label="Front of ID" uri={idFront}
-                    onPick={() => pickImage(setIdFront)} required />
-                  <PhotoBox label="Back of ID" uri={idBack}
-                    onPick={() => pickImage(setIdBack)} />
-                </View>
-              </>
-            )}
-
-            {/* ── STEP 3: Health Docs ── */}
-            {step === 3 && (
-              <>
-                <Text style={s.title}>Health Documents</Text>
-                <Text style={s.sub}>Required for household placement</Text>
-                <PhotoBox label="Medical Certificate" uri={medCertPhoto}
-                  onPick={() => pickImage(setMedCertPhoto)} required />
-                <DateField label="Certificate Date" value={medCertDate} onChange={setMedCertDate} />
-                <SimpleDropdown label="Health Status *" options={HEALTH_STATUS}
-                  value={medStatus} onSelect={setMedStatus} placeholder="Select health status" />
-                <Field label="Clinic / Hospital Name" value={clinicName} onChange={setClinicName}
-                  placeholder="e.g. Black Lion Hospital" />
-                <SimpleDropdown label="TB Test Result *" options={TB_RESULTS}
-                  value={tbResult} onSelect={setTbResult} placeholder="Select TB result" />
-                <DateField label="TB Test Date" value={tbDate} onChange={setTbDate} />
-                <PhotoBox label="TB Test Document" uri={tbPhoto}
-                  onPick={() => pickImage(setTbPhoto)} />
-                <PhotoBox label="First Aid Certificate" uri={firstAidPhoto}
-                  onPick={() => pickImage(setFirstAidPhoto)} />
-              </>
-            )}
-
-            {/* ── STEP 4: Review ── */}
-            {step === 4 && (
-              <>
                 <Text style={s.title}>Review & Submit</Text>
-                <Text style={s.sub}>Confirm all details before registering</Text>
+                <Text style={s.sub}>Confirm details. Add ID and health docs from the worker profile after registration.</Text>
                 {[
                   ['Full Name',          fullName],
                   ['Phone',              phone],
@@ -1082,13 +1087,7 @@ export default function RegisterDomesticWorker({navigation}) {
                   ['Languages',          (Array.isArray(languages) ? languages.join(', ') : String(languages || '')) || 'Not specified'],
                   ['Employment Type',    employType || '—'],
                   ['Salary Expectation', salaryExpect ? `${salaryExpect} ETB/mo` : 'Not specified'],
-                  ['Previous Work',      workHistory.length ? workHistory.map(w => `${w.employer}${w.position ? ' ('+w.position+')' : ''}${w.years ? ' '+w.years+'yr' : ''}`).join(', ') : 'None recorded'],
-                  ['ID Type',            idType || '—'],
-                  ['ID Number',          idNumber || '—'],
-                  ['ID Front Photo',     idFront ? '✓ Uploaded' : 'Not uploaded'],
-                  ['Medical Cert',       medCertPhoto ? '✓ Uploaded' : 'Not uploaded'],
-                  ['Health Status',      medStatus || '—'],
-                  ['TB Result',          tbResult || '—'],
+                  ['Previous Work',      workHistory.length ? workHistory.map(w => `${w.employer}${w.phone ? ' ('+w.phone+')' : ''}${w.position ? ' ('+w.position+')' : ''}${w.years ? ' '+w.years+'yr' : ''}`).join(', ') : 'None recorded'],
                 ].map(([lbl, val]) => (
                   <View key={lbl} style={s.reviewRow}>
                     <Text style={s.reviewLabel}>{lbl}</Text>
@@ -1098,7 +1097,7 @@ export default function RegisterDomesticWorker({navigation}) {
                 <View style={s.infoBox}>
                   <MaterialCommunityIcons name="shield-check-outline" size={16} color={color.primary} />
                   <Text style={s.infoText}>
-                    Worker starts on Probation tier. Trust score increases as verification is confirmed.
+                    After registration, open the worker profile to add ID and health documents and improve the trust score.
                   </Text>
                 </View>
               </>
@@ -1107,14 +1106,14 @@ export default function RegisterDomesticWorker({navigation}) {
             {/* CTA */}
             <TouchableOpacity
               style={[s.cta, isLoading && {opacity: 0.7}]}
-              onPress={step < 4 ? next : submit}
+              onPress={step < 2 ? next : submit}
               disabled={isLoading}>
               {isLoading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <>
-                  <Text style={s.ctaText}>{step < 4 ? 'Continue' : 'Register Worker'}</Text>
-                  <AntDesign name={step < 4 ? 'arrowright' : 'check'} size={18} color="#fff" />
+                  <Text style={s.ctaText}>{step < 2 ? 'Continue' : 'Register Worker'}</Text>
+                  <AntDesign name={step < 2 ? 'arrowright' : 'check'} size={18} color="#fff" />
                 </>
               )}
             </TouchableOpacity>
@@ -1122,72 +1121,143 @@ export default function RegisterDomesticWorker({navigation}) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <OTPVerification
+        visible={showOtpModal}
+        onClose={() => setShowOtpModal(false)}
+        phoneNumber={phone}
+        onVerify={handleVerifyTransferOtp}
+        onResend={handleRequestTransferOtp}
+      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root:        {flex: 1, backgroundColor: color.primary},
-  header:      {paddingTop: 48, paddingBottom: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12},
-  backBtn:     {width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center'},
+  root:        {flex: 1, backgroundColor: '#F8FAFC'},
+  headerGradient: {paddingTop: Platform.OS === 'ios' ? 44 : 20, paddingBottom: 16},
+  header:      {paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 12},
+  backBtn:     {width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center'},
   headerTitle: {fontSize: scale(17), fontFamily: 'Nunito-Bold', color: '#fff'},
-  headerSub:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: 'rgba(255,255,255,0.75)'},
-  stepBar:     {flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 16, paddingBottom: 16},
+  headerSub:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: 'rgba(255,255,255,0.8)'},
+  stepBar:     {flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 16, paddingTop: 4},
   stepItem:    {alignItems: 'center'},
-  stepDot:     {width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginBottom: 3},
+  stepDot:     {width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginBottom: 4},
   stepNum:     {fontSize: scale(11), fontFamily: 'Nunito-Bold'},
-  stepLabel:   {fontSize: scale(8), fontFamily: 'Kanit-Regular', color: '#fff'},
-  scroll:      {paddingHorizontal: 16, paddingBottom: 30},
-  card:        {backgroundColor: '#fff', borderRadius: 20, padding: 20, elevation: 6, overflow: 'visible'},
-  title:       {fontSize: scale(19), fontFamily: 'Nunito-Bold', color: '#111827', marginBottom: 4},
-  sub:         {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#6B7280', marginBottom: 16, lineHeight: 18},
-  label:       {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#374151', marginBottom: 5},
-  fieldWrap:   {marginBottom: 12, overflow: 'visible'},
-  inputWrap:   {flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 12},
-  input:       {flex: 1, fontSize: scale(14), fontFamily: 'Kanit-Regular', color: '#111827', paddingVertical: 12},
+  stepLabel:   {fontSize: scale(10), fontFamily: 'Kanit-Regular'},
+  scroll:      {paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40},
+  card:        {
+    backgroundColor: '#fff', borderRadius: 20, padding: 20,
+    elevation: 4, shadowColor: '#0F172A', shadowOpacity: 0.05,
+    shadowOffset: {width: 0, height: 4}, shadowRadius: 12,
+    borderWidth: 1, borderColor: '#E2E8F0', overflow: 'visible',
+  },
+  title:       {fontSize: scale(18), fontFamily: 'Nunito-Bold', color: '#0F172A', marginBottom: 4},
+  sub:         {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#64748B', marginBottom: 18, lineHeight: 18},
+  label:       {fontSize: scale(12), fontFamily: 'Nunito-Bold', color: '#334155', marginBottom: 6},
+  fieldWrap:   {marginBottom: 14, overflow: 'visible'},
+  inputWrap:   {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC',
+    borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12,
+  },
+  input:       {flex: 1, fontSize: scale(13), fontFamily: 'Kanit-Regular', color: '#0F172A', paddingVertical: 12},
   chipRow:     {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  chip:        {paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB'},
-  chipOn:      {backgroundColor: color.primary, borderColor: color.primary},
-  chipText:    {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#374151'},
-  serviceChip:    {flexDirection:'row', alignItems:'center', gap:6, paddingHorizontal:12, paddingVertical:10, borderRadius:10, backgroundColor:'#F0F4FF', borderWidth:1.5, borderColor:color.primary+'40'},
-  serviceChipOn:  {backgroundColor:color.primary, borderColor:color.primary},
+  chip:        {paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1'},
+  chipOn:      {backgroundColor: '#4338CA', borderColor: '#4338CA'},
+  chipText:    {fontSize: scale(12), fontFamily: 'Kanit-Regular', color: '#334155'},
+  serviceChip:    {flexDirection:'row', alignItems:'center', gap:6, paddingHorizontal:12, paddingVertical:10, borderRadius:10, backgroundColor:'#EEF2FF', borderWidth:1.5, borderColor:'#C7D2FE'},
+  serviceChipOn:  {backgroundColor:'#4338CA', borderColor:'#4338CA'},
   // Part-time schedule
-  dayChip:     {width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center', backgroundColor:'#F3F4F6', borderWidth:1.5, borderColor:'#E5E7EB'},
-  dayChipOn:   {backgroundColor:color.primary, borderColor:color.primary},
-  slotRow:     {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E5E7EB', borderRadius:12, padding:12, marginBottom:8, backgroundColor:'#F9FAFB'},
-  slotRowOn:   {backgroundColor:color.primary, borderColor:color.primary},
+  dayChip:     {width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center', backgroundColor:'#F1F5F9', borderWidth:1.5, borderColor:'#CBD5E1'},
+  dayChipOn:   {backgroundColor:'#4338CA', borderColor:'#4338CA'},
+  slotRow:     {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E2E8F0', borderRadius:12, padding:12, marginBottom:8, backgroundColor:'#F8FAFC'},
+  slotRowOn:   {backgroundColor:'#4338CA', borderColor:'#4338CA'},
   slotCheck:   {width:24, height:24, borderRadius:12, borderWidth:2, borderColor:'#CBD5E1', alignItems:'center', justifyContent:'center'},
   slotCheckOn: {backgroundColor:'rgba(255,255,255,0.3)', borderColor:'#fff'},
   partTimeNote:{flexDirection:'row', alignItems:'flex-start', backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginTop:10},
   photoRow:    {flexDirection: 'row', gap: 10},
-  photoBox:    {flex: 1, height: 110, borderWidth: 1.5, borderColor: color.outline, borderRadius: 10, overflow: 'hidden', borderStyle: 'dashed'},
+  photoBox:    {flex: 1, height: 110, borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 10, overflow: 'hidden', borderStyle: 'dashed'},
   photoBoxInner: {flex: 1},
   photoImg:    {width: '100%', height: '100%'},
   photoOverlay:{position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', paddingVertical: 3},
   photoOverlayText: {color: '#fff', fontSize: scale(10), fontFamily: 'Kanit-Regular'},
   photoPlaceholder: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  photoHint:   {fontSize: scale(10), color: color.textGray, marginTop: 4, fontFamily: 'Kanit-Regular'},
-  reviewRow:   {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7, borderBottomWidth: 1, borderColor: '#F3F4F6'},
-  reviewLabel: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#6B7280', flex: 1},
-  reviewVal:   {fontSize: scale(11), fontFamily: 'Nunito-Bold', color: '#111827', flex: 2, textAlign: 'right'},
-  infoBox:     {flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: color.white_primary, borderRadius: 12, padding: 12, marginTop: 12},
-  infoText:    {flex: 1, fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#374151', lineHeight: 16},
-  cta:         {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: color.primary, borderRadius: 14, paddingVertical: 15, marginTop: 20, elevation: 4},
+  photoHint:   {fontSize: scale(10), color: '#64748B', marginTop: 4, fontFamily: 'Kanit-Regular'},
+  reviewRow:   {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderColor: '#F1F5F9'},
+  reviewLabel: {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#64748B', flex: 1},
+  reviewVal:   {fontSize: scale(11), fontFamily: 'Nunito-Bold', color: '#0F172A', flex: 2, textAlign: 'right'},
+  infoBox:     {flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#EEF2FF', borderRadius: 12, padding: 12, marginTop: 12},
+  infoText:    {flex: 1, fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#3730A3', lineHeight: 16},
+  cta:         {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#4338CA', borderRadius: 14, paddingVertical: 15, marginTop: 22, elevation: 4, shadowColor: '#4338CA', shadowOpacity: 0.25, shadowOffset: {width: 0, height: 4}, shadowRadius: 8},
   ctaText:     {fontSize: scale(15), fontFamily: 'Nunito-Bold', color: '#fff'},
   // DateField
   dateRow:     {flexDirection: 'row', alignItems: 'center', gap: 6},
   datePart:    {flex: 1, alignItems: 'center'},
-  dateInput:   {width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1.5, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, fontSize: scale(16), fontFamily: 'Nunito-Bold', color: '#111827', textAlign: 'center'},
-  dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#9CA3AF', marginTop: 3, textAlign: 'center'},
-  dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#9CA3AF', marginBottom: 14},
-  addBtn:      {backgroundColor: color.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent:'center', marginBottom: 12},
+  dateInput:   {width: '100%', backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 10, paddingVertical: 10, fontSize: scale(15), fontFamily: 'Nunito-Bold', color: '#0F172A', textAlign: 'center'},
+  dateLabel:   {fontSize: scale(9), fontFamily: 'Kanit-Regular', color: '#64748B', marginTop: 3, textAlign: 'center'},
+  dateSep:     {fontSize: scale(20), fontFamily: 'Nunito-Bold', color: '#94A3B8', marginBottom: 14},
+  addBtn:      {backgroundColor: '#4338CA', borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent:'center', marginBottom: 12},
   addBtnText:  {fontSize: scale(13), fontFamily: 'Nunito-Bold', color: '#fff'},
-  whRow:       {flexDirection:'row', alignItems:'center', backgroundColor:'#F0F4FF', borderRadius:10, padding:10, marginBottom:8, borderWidth:1, borderColor:color.primary+'30'},
+  whRow:       {flexDirection:'row', alignItems:'center', backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginBottom:8, borderWidth:1, borderColor:'#C7D2FE'},
   selectedList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
-  selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: color.primary},
+  selectedChip: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#4338CA'},
   selectedChipText: {fontSize: scale(11), color: '#fff', fontFamily: 'Nunito-Bold'},
-  dropdownList: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 8, maxHeight: 300},
-  dropdownItem: {paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#F3F4F6'},
-  dropdownText: {fontSize: scale(14), color: '#111827', fontFamily: 'Kanit-Regular'},
-  dateError:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#F44336', marginTop: 4},
+  dropdownList: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#CBD5E1', marginTop: 8, maxHeight: 300},
+  dropdownItem: {paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: '#F1F5F9'},
+  dropdownText: {fontSize: scale(13), color: '#0F172A', fontFamily: 'Kanit-Regular'},
+  dateError:   {fontSize: scale(11), fontFamily: 'Kanit-Regular', color: '#EF4444', marginTop: 4},
+  compactAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    marginTop: 4,
+  },
+  compactAddBtnText: {
+    fontSize: scale(12),
+    fontFamily: 'Nunito-Bold',
+    color: '#4338CA',
+  },
+  addWhFormWrap: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginTop: 6,
+  },
+  smallAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#4338CA',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  smallAddBtnText: {
+    fontSize: scale(12),
+    fontFamily: 'Nunito-Bold',
+    color: '#fff',
+  },
+  cancelWhBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  cancelWhBtnText: {
+    fontSize: scale(12),
+    fontFamily: 'Kanit-Regular',
+    color: '#64748B',
+  },
 });

@@ -1,12 +1,14 @@
 import React, {createContext, useState, useContext, useCallback} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {calculateTrustScore} from '../../utils/trustScoreCalculator';
+import {updateDomesticWorkerProfile} from '../../services/BrokerApiService';
+export {calculateTrustScore} from '../../utils/trustScoreCalculator';
 
 export const TrustScoreContext = createContext();
 
 /**
  * Trust Score breakdown (0-100 total) — see trustScoreCalculator.js for formula.
- * This context manages per-worker score data stored in AsyncStorage.
+ * This context manages per-worker score data stored in AsyncStorage & syncs to Party service.
  */
 
 export const getTrustTier = (score) => {
@@ -53,30 +55,98 @@ export const TrustScoreProvider = ({children}) => {
   const getScore = useCallback(
     (candidateId) => {
       const data = workerScores[candidateId] || defaultScoreData;
-      return calculateTrustScore(data);
+      const result = calculateTrustScore(data);
+      
+      // Debug logging for trust score = 0
+      if (result.total === 0) {
+        console.log('🔍 Trust Score Debug - Score is 0 for:', candidateId);
+        console.log('  • Has cached data:', !!workerScores[candidateId]);
+        console.log('  • Data keys with true values:', Object.keys(data).filter(k => data[k] === true));
+        console.log('  • Breakdown:', result.breakdown);
+        console.log('  • Common causes:');
+        console.log('    - No verification completed yet (normal for new workers)');
+        console.log('    - Data not loaded from AsyncStorage yet');
+        console.log('    - CandidateId mismatch between screens');
+        
+        // Additional debugging info
+        if (candidateId && !workerScores[candidateId]) {
+          console.log('  • ACTION: Call loadScoreData(' + candidateId + ') to load saved data');
+        }
+      }
+      
+      return result;
     },
     [workerScores],
   );
 
   const updateScoreData = useCallback(async (candidateId, updates) => {
+    if (!candidateId) return;
+
+    let existingFromDisk = {};
+    try {
+      const raw = await AsyncStorage.getItem(`trustScore_${candidateId}`);
+      if (raw) existingFromDisk = JSON.parse(raw) || {};
+    } catch (_) {}
+
     setWorkerScores(prev => {
-      const current = prev[candidateId] || {...defaultScoreData};
-      const updated = {...current, ...updates, _hasLocalData: true};
-      // Persist
+      const current = prev[candidateId] || existingFromDisk || {};
+      
+      const completedTrainings = updates.completed_trainings !== undefined
+        ? updates.completed_trainings
+        : (current.completed_trainings || existingFromDisk.completed_trainings || []);
+
+      const trainingCompleted = updates.training_completed !== undefined
+        ? updates.training_completed
+        : (current.training_completed || existingFromDisk.training_completed || (completedTrainings.length > 0));
+
+      const updated = {
+        ...defaultScoreData,
+        ...existingFromDisk,
+        ...current,
+        ...updates,
+        completed_trainings: completedTrainings,
+        training_completed: trainingCompleted,
+        _hasLocalData: true,
+      };
+
+      // Calculate total score and tier for server sync
+      const calcResult = calculateTrustScore(updated);
+      const trustScoreVal = calcResult?.total || 0;
+      const trustTierVal = getTrustTier(trustScoreVal)?.tier || 'Probation';
+
+      // Persist strictly per candidateId locally
       AsyncStorage.setItem(
         `trustScore_${candidateId}`,
         JSON.stringify(updated),
       ).catch(() => {});
+
+      // Sync verification flags & trust score to server in background
+      updateDomesticWorkerProfile(candidateId, {
+        trust_score:            trustScoreVal,
+        trust_tier:             trustTierVal,
+        id_verified:            !!(updated.national_id_verified || updated.id_verified),
+        health_verified:        !!(updated.medical_cert_valid || updated.health_verified),
+        background_checked:     !!updated.criminal_record_clean,
+        family_refs_verified:   !!updated.family_refs_verified,
+        employer_refs_positive: !!updated.employer_refs_positive,
+        community_ref_verified: !!updated.community_ref_verified,
+        peer_refs_verified:     !!updated.peer_refs_verified,
+        training_certified:     !!updated.training_completed,
+      }).catch(() => {});
+
       return {...prev, [candidateId]: updated};
     });
   }, []);
 
   const loadScoreData = useCallback(async (candidateId) => {
+    if (!candidateId) return;
     try {
       const raw = await AsyncStorage.getItem(`trustScore_${candidateId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        setWorkerScores(prev => ({...prev, [candidateId]: {...parsed, _hasLocalData: true}}));
+        if (parsed) {
+          setWorkerScores(prev => ({...prev, [candidateId]: {...defaultScoreData, ...parsed, _hasLocalData: true}}));
+        }
       }
     } catch (_) {}
   }, []);

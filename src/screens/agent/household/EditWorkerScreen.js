@@ -4,19 +4,22 @@
  *   preferred_location, salary_expectation, employment_type,
  *   offered_services, languages, experience_years, accepts_live_in
  *
- * PUT /domestic-workers/:partyId  (staging party-service)
+ * PUT /domestic-workers/:partyId  (production party-service)
  */
-import React, {useState} from 'react';
+import React, {useState, useContext} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  TextInput, Alert, ActivityIndicator, Switch,
+  TextInput, Alert, ActivityIndicator, Switch, StatusBar,
 } from 'react-native';
-import {color, textStyles} from '../../../styles/Styles';
+import LinearGradient from 'react-native-linear-gradient';
+import {color} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
-import {updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
+import {updateDomesticWorkerProfile, getDomesticWorkerProfile, getWorkerExperience, updateWorkerAvailability} from '../../../services/BrokerApiService';
+import {ContractContext} from '../../../Hooks/useContext/ContractContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {PARTY_URL} from '../../../config/api';
 
 // ─── Defined outside to prevent re-mount on keystroke ────────────────────────
 function Field({label, value, onChange, placeholder, keyboardType, autoCapitalize}) {
@@ -54,17 +57,27 @@ const TIME_SLOTS = [
   {id:'full_day',  label:'Full Day',  sub:'1:00–12:00 (Eth) / 7 AM–6 PM'},
 ];
 
+const parseLanguages = (raw) => {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.split(/[,|/]/).map(s => s.trim()).filter(Boolean);
+  }
+  return [];
+};
+
 export default function EditWorkerScreen({navigation, route}) {
   const {worker} = route.params || {};
-  const partyId = worker?.party_id || worker?._id;
+  const partyId = worker?.party_id || worker?._id || worker?.id || worker?.candidate_id;
+  const {contracts, updateContractStatus} = useContext(ContractContext);
 
   const [form, setForm] = useState({
+    full_name:           worker?.full_name || worker?.name || '',
     preferred_location:  worker?.preferred_location || '',
     salary_expectation:  worker?.salary_expectation != null ? String(worker.salary_expectation) : '',
     experience_years:    worker?.experience_years   != null ? String(worker.experience_years)   : '',
     offered_services:    worker?.offered_services   || [],
     employment_type:     worker?.employment_type    || 'full-time',
-    languages:           Array.isArray(worker?.languages) ? worker.languages : [],
+    languages:           parseLanguages(worker?.languages),
     accepts_live_in:     worker?.accepts_live_in    ?? false,
     availability_status: worker?.availability_status || 'available',
     available_days:      worker?.available_days || [],
@@ -92,6 +105,97 @@ export default function EditWorkerScreen({navigation, route}) {
 
   const [saving, setSaving] = useState(false);
 
+  // Work history unified in BackgroundCheckScreen - removed from here
+  // const [workHistory, setWorkHistory] = useState([]);
+  // const [whEmployer, setWhEmployer] = useState('');
+  // const [whPosition, setWhPosition] = useState('');
+  // const [whYears, setWhYears] = useState('');
+
+  // Load languages from server on mount if not provided or empty
+  React.useEffect(() => {
+    if (!partyId) return;
+    Promise.all([
+      getDomesticWorkerProfile(partyId).catch(() => null),
+    ]).then(([profile]) => {
+      if (profile) {
+        // Work history unified in BackgroundCheckScreen - removed from here
+        if (profile.languages) {
+          const fetchedLangs = parseLanguages(profile.languages);
+          if (fetchedLangs.length > 0) {
+            setForm(prev => ({
+              ...prev,
+              languages: prev.languages.length > 0 ? prev.languages : fetchedLangs,
+            }));
+          }
+        }
+      }
+    }).catch(() => {});
+  }, [partyId]);
+
+  // Work history unified in BackgroundCheckScreen - functions removed from here
+  // const addWorkEntry = () => { ... };
+
+  const handleRemoveWorker = async () => {
+    try {
+      setSaving(true);
+      
+      // First terminate any active contracts
+      const activeContracts = Object.values(contracts || {}).filter(c => {
+        const wid = c.worker_id || c.worker_party_id;
+        const isWorker = String(wid) === String(partyId);
+        const isActive = ['active', 'contract_pending', 'pending_signature', 'pending'].includes((c.status || '').toLowerCase());
+        return isWorker && isActive;
+      });
+      
+      for (const c of activeContracts) {
+        const cid = c.id || c._id || c.contract_id;
+        if (cid) {
+          await updateContractStatus(cid, 'terminated', {
+            reason: 'worker_removed_from_roster',
+            terminated_at: new Date().toISOString(),
+          });
+        }
+      }
+
+      // Remove from local cache
+      const storedPartyId = await AsyncStorage.getItem('partyId');
+      const cacheKey = storedPartyId
+        ? `broker_local_workers_${storedPartyId}`
+        : 'broker_local_workers_unknown';
+      const raw = await AsyncStorage.getItem(cacheKey);
+      if (raw) {
+        const workers = JSON.parse(raw);
+        const filtered = workers.filter(w => (w.party_id || w._id || w.id) !== partyId);
+        await AsyncStorage.setItem(cacheKey, JSON.stringify(filtered));
+      }
+
+      // Clean up status overrides
+      const overrideKey = `${cacheKey}_status_overrides`;
+      const overrideRaw = await AsyncStorage.getItem(overrideKey).catch(() => null);
+      if (overrideRaw) {
+        const overrides = JSON.parse(overrideRaw);
+        delete overrides[partyId];
+        await AsyncStorage.setItem(overrideKey, JSON.stringify(overrides));
+      }
+
+      // Clean up trust score data
+      try {
+        await AsyncStorage.removeItem(`trustScore_${partyId}`);
+      } catch (_) {}
+
+      setSaving(false);
+      Alert.alert('Worker Removed ✓', 
+        'Worker has been removed from your roster and any active contracts have been terminated.',
+        [
+          {text: 'OK', onPress: () => navigation.goBack()}
+        ]
+      );
+    } catch (error) {
+      setSaving(false);
+      Alert.alert('Error', error?.message || 'Could not remove worker. Please try again.');
+    }
+  };
+
   const handleSave = async () => {
     if (!partyId) {
       Alert.alert('Error', 'Worker ID not found. Cannot save.');
@@ -100,23 +204,116 @@ export default function EditWorkerScreen({navigation, route}) {
     setSaving(true);
     try {
       const dto = {
+        full_name:           form.full_name.trim() || undefined,
         preferred_location:  form.preferred_location.trim() || undefined,
         salary_expectation:  form.salary_expectation ? Number(form.salary_expectation) : undefined,
         experience_years:    form.experience_years   ? Number(form.experience_years)   : undefined,
-        offered_services:    form.offered_services.length ? form.offered_services : undefined,
+        offered_services:    form.offered_services,
         employment_type:     form.employment_type    || undefined,
-        languages:           form.languages.length   ? form.languages : undefined,
-        accepts_live_in:     form.accepts_live_in,
-        availability_status: form.availability_status,
+        languages:           form.languages,
+        // work_history unified in BackgroundCheckScreen - removed from here
+        availability_status: form.availability_status || 'available',
+        id_verified:             worker?.id_verified             || undefined,
+        fayda_id_verified:       worker?.fayda_id_verified       || undefined,
+        health_verified:         worker?.health_verified         || undefined,
+        full_medical_cert:       worker?.full_medical_cert       || undefined,
+        guarantor_verified:      worker?.guarantor_verified      || undefined,
+        background_checked:      worker?.background_checked      || undefined,
+        police_clearance:        worker?.police_clearance        || undefined,
+        work_reference_verified: worker?.work_reference_verified || undefined,
+        training_certified:      worker?.training_certified      || undefined,
       };
-      // Remove undefined keys
+      // Remove undefined keys (keep empty arrays like languages & work_history)
       Object.keys(dto).forEach(k => dto[k] === undefined && delete dto[k]);
 
-      await updateDomesticWorkerProfile(partyId, dto);
+      // Update domestic worker profile — use upsert: try update first, create if not found
+      try {
+        await updateDomesticWorkerProfile(partyId, dto);
+      } catch (updateErr) {
+        // If not found, the profile may not exist yet — try to create it
+        if (updateErr?.message?.includes('not found') || updateErr?.message?.includes('404')) {
+          const {registerDomesticWorker} = require('../../../services/BrokerApiService');
+          const brokerPartyId = await AsyncStorage.getItem('partyId');
+          await registerDomesticWorker({...dto, party_id: partyId, broker_party_id: brokerPartyId || ''});
+        } else {
+          throw updateErr;
+        }
+      }
+
+      // Also update party profile name (canonical source for worker display name)
+      if (form.full_name.trim()) {
+        const token = await AsyncStorage.getItem('userToken');
+        fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(partyId)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json', Accept: 'application/json',
+            ...(token ? {Authorization: `Bearer ${token}`} : {}),
+          },
+          body: JSON.stringify({name: form.full_name.trim()}),
+        }).catch(() => {});
+      }
+
+      // Update local worker cache with all changed fields including languages and work_history
+      try {
+        const storedPartyId = await AsyncStorage.getItem('partyId');
+        const cacheKey = storedPartyId
+          ? `broker_local_workers_${storedPartyId}`
+          : 'broker_local_workers_unknown';
+        const raw = await AsyncStorage.getItem(cacheKey);
+        if (raw) {
+          const newName = form.full_name.trim();
+          const workers = JSON.parse(raw);
+          const updated = workers.map(w =>
+            (w.party_id || w._id || w.id) === partyId
+              ? {
+                  ...w, ...dto,
+                  full_name: newName || w.full_name,
+                  name:      newName || w.name,
+                  languages: form.languages,
+                  // work_history unified in BackgroundCheckScreen - removed from local cache
+                  availability_status: form.availability_status,
+                  _liveStatus: form.availability_status,
+                }
+              : w
+          );
+          await AsyncStorage.setItem(cacheKey, JSON.stringify(updated));
+        }
+      } catch (_) {}
+
+      // Sync status override to local cache & backend for all status selections
+      const newStatus = form.availability_status;
+      updateWorkerAvailability(partyId, newStatus).catch(() => {});
+
+      let terminatedNotice = false;
+      // Only terminate contracts when worker becomes 'available' (ready for new placements)
+      if (newStatus === 'available') {
+        const activeContracts = Object.values(contracts || {}).filter(c => {
+          const wid = c.worker_id || c.worker_party_id;
+          const isWorker = String(wid) === String(partyId);
+          const isActive = ['active', 'contract_pending', 'pending_signature', 'pending'].includes((c.status || '').toLowerCase());
+          return isWorker && isActive;
+        });
+        activeContracts.forEach(c => {
+          const cid = c.id || c._id || c.contract_id;
+          if (cid) {
+            updateContractStatus(cid, 'terminated', {
+              reason: 'worker_left_household',
+              terminated_at: new Date().toISOString(),
+            });
+            terminatedNotice = true;
+          }
+        });
+      }
+
       setSaving(false);
-      Alert.alert('Saved', 'Worker profile updated successfully.', [
-        {text: 'OK', onPress: () => navigation.goBack()},
-      ]);
+      Alert.alert(
+        'Saved ✓',
+        terminatedNotice
+          ? 'Worker status updated. Active contract terminated.'
+          : `Worker status updated to ${newStatus === 'assigned' ? 'Placed' : 
+             newStatus === 'available' ? 'Available' : 
+             newStatus === 'on_hold' ? 'On Hold' : 'Unavailable'}.`,
+      );
     } catch (e) {
       setSaving(false);
       Alert.alert('Save Failed', e?.message || 'Could not update worker profile. Try again.');
@@ -125,11 +322,30 @@ export default function EditWorkerScreen({navigation, route}) {
 
   return (
     <View style={styles.root}>
-      <TransparentNav back title="Edit Worker Info" />
+      <StatusBar barStyle="light-content" backgroundColor={color.primary}/>
+      <LinearGradient colors={[color.primary, color.primary_mid, color.primary_light]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.gradHeader}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <MaterialCommunityIcons name="arrow-left" size={22} color="#fff"/>
+        </TouchableOpacity>
+        <View style={{flex:1, marginLeft:12}}>
+          <Text style={styles.gradTitle}>{worker?.full_name || worker?.name || 'Worker'}</Text>
+          <Text style={styles.gradSub}>Edit placement profile</Text>
+        </View>
+        {saving && <ActivityIndicator color="#fff" size="small"/>}
+      </LinearGradient>
+
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          <Text style={styles.workerName}>{worker?.full_name || worker?.name || 'Worker'}</Text>
-          <Text style={styles.subtitle}>Update placement preferences</Text>
+
+          {/* Name */}
+          <SectionHeader icon="account-outline" color="#3680E1" label="Worker Name" />
+          <Field
+            label="Full Name"
+            value={form.full_name}
+            onChange={v => set('full_name', v)}
+            placeholder="e.g. Tigist Bekele"
+            autoCapitalize="words"
+          />
 
           {/* Location & Pay */}
           <SectionHeader icon="map-marker-outline" color="#3680E1" label="Location & Salary" />
@@ -155,21 +371,6 @@ export default function EditWorkerScreen({navigation, route}) {
             keyboardType="numeric"
             autoCapitalize="none"
           />
-
-          {/* Employment Type */}
-          <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Employment Type" />
-          <View style={styles.chipRow}>
-            {EMPLOYMENT_TYPES.map(t => (
-              <TouchableOpacity
-                key={t}
-                style={[styles.chip, form.employment_type === t && styles.chipSelected]}
-                onPress={() => set('employment_type', t)}>
-                <Text style={[styles.chipText, form.employment_type === t && styles.chipTextSelected]}>
-                  {t}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
 
           {/* Employment Type */}
           <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Employment Type" />
@@ -230,19 +431,29 @@ export default function EditWorkerScreen({navigation, route}) {
           </View>
 
           {/* Availability */}
-          <SectionHeader icon="account-check-outline" color="#E91E63" label="Availability" />
+          <SectionHeader icon="account-check-outline" color="#E91E63" label="Availability Status" />
           <View style={styles.chipRow}>
-            {['available', 'unavailable', 'placed'].map(s => (
-              <TouchableOpacity
-                key={s}
-                style={[styles.chip, form.availability_status === s && styles.chipSelected]}
-                onPress={() => set('availability_status', s)}>
-                <Text style={[styles.chipText, form.availability_status === s && styles.chipTextSelected]}>
-                  {s}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {[
+              {id: 'available', label: 'Available', description: 'Ready for new placements'},
+              {id: 'assigned',  label: 'Placed', description: 'Currently with household'},
+              {id: 'on_hold',   label: 'On Hold', description: 'Temporarily unavailable'},
+              {id: 'unavailable', label: 'Unavailable', description: 'Not available for work'},
+            ].map(item => {
+              const isSelected = form.availability_status === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.chip, isSelected && styles.chipSelected]}
+                  onPress={() => set('availability_status', item.id)}>
+                  <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
+
+
 
           <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
             {saving ? (
@@ -270,23 +481,30 @@ function SectionHeader({icon, color: c, label}) {
 }
 
 const styles = StyleSheet.create({
-  root:          {flex: 1, backgroundColor: '#F4F6FB'},
+  root:          {flex: 1, backgroundColor: color.background},
+
+  // Gradient header
+  gradHeader:    {flexDirection:'row', alignItems:'center', paddingTop:16, paddingBottom:20, paddingHorizontal:20},
+  backBtn:       {width:40, height:40, borderRadius:20, backgroundColor:'rgba(255,255,255,0.15)', alignItems:'center', justifyContent:'center'},
+  gradTitle:     {fontFamily:'Nunito-Bold', fontSize:scale(18), color:'#fff'},
+  gradSub:       {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'rgba(255,255,255,0.75)', marginTop:2},
+
   scroll:        {padding: 16, paddingBottom: 40},
-  card:          {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2},
+  card:          {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2, shadowColor:'#000', shadowOpacity:0.05, shadowOffset:{width:0,height:4}, shadowRadius:10},
   workerName:    {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#111827', textAlign: 'center'},
   subtitle:      {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280', textAlign: 'center', marginBottom: 16},
-  sectionHeader: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#E5E7EB', paddingBottom: 6, marginTop: 16, marginBottom: 10},
+  sectionHeader: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#E5E7EB', paddingBottom: 8, marginTop: 18, marginBottom: 12},
   fieldGroup:    {marginBottom: 12},
   label:         {fontSize: scale(12), color: '#374151', marginBottom: 6, fontFamily: 'Nunito-Bold'},
-  input:         {borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: scale(13), backgroundColor: '#F9FAFB', color: '#111827'},
+  input:         {borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: scale(13), backgroundColor: '#F9FAFB', color: '#111827', fontFamily:'Kanit-Regular'},
   chipRow:       {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8},
-  chip:          {borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#F9FAFB'},
+  chip:          {borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: color.background},
   chipSelected:  {backgroundColor: color.primary, borderColor: color.primary},
-  chipText:      {fontSize: scale(11), color: '#374151', fontFamily: 'Kanit-Regular', textTransform: 'capitalize'},
+  chipText:      {fontSize: scale(11), color: '#64748B', fontFamily: 'Kanit-Regular', textTransform: 'capitalize'},
   chipTextSelected: {color: '#fff', fontFamily: 'Nunito-Bold'},
-  switchRow:     {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12},
-  saveBtn:       {marginTop: 20, backgroundColor: color.primary, borderRadius: 12, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
-  saveText:      {color: '#fff', fontSize: scale(14), fontFamily: 'Nunito-Bold'},
+  switchRow:     {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#F1F5F9', marginBottom: 8},
+  saveBtn:       {marginTop: 24, backgroundColor: color.primary, borderRadius: 14, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, elevation: 4, shadowColor: color.primary, shadowOpacity: 0.3, shadowOffset:{width:0,height:4}, shadowRadius:8},
+  saveText:      {color: '#fff', fontSize: scale(15), fontFamily: 'Nunito-Bold'},
   // Part-time schedule
   scheduleLabel: {fontSize: scale(12), color: '#374151', fontFamily: 'Nunito-Bold', marginBottom: 8, marginTop: 4},
   dayChip:       {width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center', backgroundColor:'#F3F4F6', borderWidth:1.5, borderColor:'#E5E7EB'},
@@ -296,4 +514,7 @@ const styles = StyleSheet.create({
   slotCheck:     {width:24, height:24, borderRadius:12, borderWidth:2, borderColor:'#CBD5E1', alignItems:'center', justifyContent:'center'},
   slotCheckOn:   {backgroundColor:'rgba(255,255,255,0.3)', borderColor:'#fff'},
   partTimeNote:  {flexDirection:'row', alignItems:'flex-start', backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginTop:4, marginBottom:8},
+  // Danger actions
+  dangerBtn:     {marginTop: 12, backgroundColor: '#DC2626', borderRadius: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#B91C1C'},
+  dangerBtnText: {color: '#fff', fontSize: scale(13), fontFamily: 'Nunito-Bold'},
 });

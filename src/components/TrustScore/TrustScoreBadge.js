@@ -11,13 +11,13 @@ import {scale} from 'react-native-size-matters';
  *  size      'sm' | 'md' | 'lg'   default 'md'
  *  showScore {boolean} default true
  */
-const TrustScoreBadge = ({score = 0, size = 'md', showScore = true}) => {
+const TrustScoreBadge = ({score = 0, size = 'md', showScore = true, showTierLabel = true}) => {
   const tierInfo = getTrustTier(score);
 
   const sizes = {
     sm: {badge: scale(9),  circle: scale(28), label: scale(8)},
     md: {badge: scale(11), circle: scale(36), label: scale(10)},
-    lg: {badge: scale(14), circle: scale(48), label: scale(12)},
+    lg: {badge: scale(18), circle: scale(52), label: scale(12)},
   };
   const s = sizes[size] || sizes.md;
 
@@ -46,15 +46,17 @@ const TrustScoreBadge = ({score = 0, size = 'md', showScore = true}) => {
         ) : null}
       </View>
       {/* Tier label */}
-      <View
-        style={[
-          styles.tierLabel,
-          {backgroundColor: tierInfo.bg, borderColor: tierInfo.color},
-        ]}>
-        <Text style={[{color: tierInfo.color, fontSize: s.label, fontFamily: 'Kanit-Regular'}]}>
-          {tierInfo.label}
-        </Text>
-      </View>
+      {showTierLabel && (
+        <View
+          style={[
+            styles.tierLabel,
+            {backgroundColor: tierInfo.bg, borderColor: tierInfo.color},
+          ]}>
+          <Text style={[{color: tierInfo.color, fontSize: s.label, fontFamily: 'Kanit-Regular'}]}>
+            {tierInfo.label}
+          </Text>
+        </View>
+      )}
     </View>
   );
 };

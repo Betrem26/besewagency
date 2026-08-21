@@ -1,26 +1,49 @@
-/**
- * MyWorkers — Broker's registered domestic workers
- * Professional roster with trust score, verification, services, and actions.
- */
-import React, {useContext, useEffect, useState, useCallback, useMemo} from 'react';
+import React, {useContext, useCallback, useState, useMemo, useEffect} from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, ActivityIndicator, RefreshControl, TextInput, FlatList,
+  View, Text, TouchableOpacity, Image,
+  StyleSheet, ActivityIndicator, RefreshControl, TextInput, FlatList, StatusBar,
 } from 'react-native';
-import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
+import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../../styles/Styles';
 import {scale} from 'react-native-size-matters';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
-import {getBrokerWorkers} from '../../../services/BrokerApiService';
-import {PartyContext} from '../../../Hooks/useContext/PartyContext';
+import {getBrokerWorkers, resolveWorkerName} from '../../../services/BrokerApiService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {useFocusEffect} from '@react-navigation/native';
 import {getUnifiedTrustScore, getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
 
-const getDisplayName = (w = {}) => {
-  const firstLast = [w.first_name, w.last_name].filter(Boolean).join(' ').trim();
-  return w.full_name || w.display_name || w.profile_name || w.name || firstLast || w.party_id || 'Worker';
+
+const getDisplayName = resolveWorkerName;
+
+// Helper function to get display label for worker status
+const getStatusDisplayLabel = (status) => {
+  const statusMap = {
+    // Unavailable statuses
+    'unavailable': 'Unavailable',
+    
+    // Assigned/Active statuses  
+    'assigned': 'Placed',
+    'active': 'Placed',
+    'placed': 'Placed',
+    
+    // Pending statuses - more descriptive labels
+    'proposal_sent': 'Proposal Sent',
+    'pending_proposal': 'Proposal Pending', 
+    'contract_pending': 'Contract Pending',
+    'contract_sent': 'Contract Sent',
+    'match_accepted': 'Match Accepted',
+    'interview_scheduled': 'Interview Scheduled',
+    'accepted': 'Accepted',
+    'pending': 'Pending',
+    
+    // Fallback for other statuses
+    'on_hold': 'On Hold'
+  };
+  
+  return statusMap[status] || 'On Hold';
 };
 
 const TABS = [
@@ -32,7 +55,6 @@ const TABS = [
 export default function MyWorkers({navigation}) {
   const {userInfo} = useContext(AuthContext);
   const {getScoreData, loadScoreData} = useContext(TrustScoreContext);
-  const {getPartyProfileById} = useContext(PartyContext);
   const [tab,        setTab]        = useState('available');
   const [available,  setAvailable]  = useState([]);
   const [assigned,   setAssigned]   = useState([]);
@@ -41,43 +63,54 @@ export default function MyWorkers({navigation}) {
   const [refreshing, setRefreshing] = useState(false);
   const [search,     setSearch]     = useState('');
   const [scoresReady, setScoresReady] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineMessage, setOfflineMessage] = useState('');
 
   const loadWorkers = useCallback(async () => {
-    if (!userInfo) { setIsLoading(false); return; }
     setIsLoading(true);
+    setOfflineMode(false);
+    setOfflineMessage('');
     try {
       const data = await getBrokerWorkers();
       const all  = Array.isArray(data) ? data : data?.employees || data?.data || [];
 
-      // Enrich workers missing full_name from their party profile (background, no-block)
-      const enriched = await Promise.all(all.map(async w => {
-        if (!w.full_name && !w.name && w.party_id) {
-          try {
-            const result = await getPartyProfileById(w.party_id);
-            if (result?.success && result?.data) {
-              const p = result.data;
-              const name = p.name || [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
-              if (name) return {...w, full_name: name};
-            }
-          } catch(_) {}
-        }
-        return w;
-      }));
-      setAvailable(enriched.filter(w => !w.availability_status || w.availability_status === 'available'));
-      setAssigned(enriched.filter(w => ['assigned','active'].includes(w.availability_status)));
-      setPending(enriched.filter(w => w.availability_status === 'pending_proposal'));
-      // Load all score data in parallel — don't block render
+      // Check if data is from offline cache
+      if (all.length > 0 && all[0]?._isOffline) {
+        setOfflineMode(true);
+        setOfflineMessage(all[0]._offlineMessage || 'Showing cached data - server unavailable');
+      }
+
+      // getBrokerWorkers() now returns workers with `_liveStatus` computed by cross-referencing
+      // live contracts and requests. Use `_liveStatus` as the source of truth for tab placement.
+      const PENDING_STATUSES = [
+        'pending_proposal', 'on_hold', 'unavailable', 'contract_pending', 'contract_sent', 
+        'match_accepted', 'interview_scheduled', 'proposal_sent', 'accepted', 'pending',
+      ];
+      const statusOf = (w) => w._liveStatus || w.availability_status || 'available';
+
+      setAvailable(all.filter(w => statusOf(w) === 'available'));
+      setAssigned(all.filter(w => ['assigned', 'active', 'placed'].includes(statusOf(w))));
+      setPending(all.filter(w => PENDING_STATUSES.includes(statusOf(w))));
+
+      // Load trust scores in background
       Promise.all(
-        enriched.map(w => { const id = w.party_id || w._id; return id ? loadScoreData(id) : null; })
+        all.map(w => { const id = w.party_id || w._id; return id ? loadScoreData(id) : null; })
       ).then(() => setScoresReady(true)).catch(() => setScoresReady(true));
-    } catch (_) {
+    } catch (error) {
+      // Show clear error message to user
+      setOfflineMode(true);
+      setOfflineMessage(error.message || 'Cannot load workers. Please check your connection.');
       setAvailable([]); setAssigned([]); setPending([]);
     } finally {
       setIsLoading(false);
     }
-  }, [userInfo, loadScoreData]);
+  }, [userInfo]);
 
-  useEffect(() => { loadWorkers(); }, [loadWorkers]);
+  useFocusEffect(
+    useCallback(() => {
+      loadWorkers();
+    }, [loadWorkers])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -101,7 +134,11 @@ export default function MyWorkers({navigation}) {
 
   return (
     <View style={s.root}>
-      <TransparentNav back={false} title="Worker Roster" />
+      <StatusBar barStyle="light-content" backgroundColor={color.primary}/>
+      {/* Gradient header */}
+      <LinearGradient colors={[color.primary, color.primary_mid, color.primary_light]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.gradHeader}>
+        <Text style={s.gradTitle}>Worker Roster</Text>
+      </LinearGradient>
 
       {/* Tab toggle */}
       <View style={s.tabRow}>
@@ -138,35 +175,41 @@ export default function MyWorkers({navigation}) {
         ) : null}
       </View>
 
+      {/* Offline Warning Banner */}
+      {offlineMode && (
+        <View style={s.offlineBanner}>
+          <MaterialCommunityIcons name="wifi-off" size={16} color="#D97706" />
+          <Text style={s.offlineText}>{offlineMessage}</Text>
+          <TouchableOpacity onPress={onRefresh} style={s.retryBtn}>
+            <MaterialCommunityIcons name="refresh" size={14} color={color.primary} />
+            <Text style={s.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {isLoading ? (
         <ActivityIndicator color={color.primary} style={{marginTop: 40}} />
       ) : currentList.length === 0 ? (
         <View style={s.empty}>
-          {tab === 'available' && !search && (
-            <TouchableOpacity
-              style={s.registerBtn}
-              onPress={() => navigation.navigate('register-domestic-worker')}>
-              <AntDesign name="pluscircleo" size={16} color={color.primary} />
-              <Text style={s.registerBtnText}>Register First Worker</Text>
-            </TouchableOpacity>
-          )}
           <MaterialCommunityIcons
             name={tab === 'available' ? 'account-off-outline' : 'briefcase-off-outline'}
             size={56} color={color.outline}
           />
           <Text style={s.emptyTitle}>
-            {search ? 'No workers match your search'
+            {search
+              ? 'No workers match your search'
               : tab === 'available' ? 'No available workers'
               : tab === 'pending'   ? 'No pending proposals'
               : 'No workers on assignment'}
           </Text>
           <Text style={s.emptySub}>
-            {search ? 'Try a different name or service'
+            {search
+              ? 'Try a different name or service'
               : tab === 'available'
-                ? 'Register domestic workers to build your roster'
+                ? 'All your workers are either pending or placed on assignment'
                 : tab === 'pending'
                   ? 'Workers appear here when you send a proposal to a household'
-                  : 'Workers appear here when a household accepts your proposal'}
+                  : 'Workers appear here when a contract is activated'}
           </Text>
         </View>
       ) : (
@@ -186,7 +229,6 @@ export default function MyWorkers({navigation}) {
                 savedScoreData={savedScoreData}
                 scoresReady={scoresReady}
                 onPress={()   => navigation.navigate('worker-profile', {worker: item})}
-                onTrust={()   => navigation.navigate('trust-score',    {candidateId: item.party_id || item._id, candidateName: name})}
                 onRefs={()    => navigation.navigate('references',     {candidateId: item.party_id || item._id, candidateName: name})}
                 onAssign={()  => navigation.navigate('assign-worker-from-roster', {worker: item})}
                 onEdit={()    => navigation.navigate('edit-worker',    {worker: item})}
@@ -211,216 +253,206 @@ export default function MyWorkers({navigation}) {
   );
 }
 
-function WorkerCard({worker: w, savedScoreData = {}, scoresReady = false, onPress, onTrust, onRefs, onAssign, onEdit}) {
-  const [expanded, setExpanded] = useState(false);
+function WorkerCard({worker: w, savedScoreData = {}, scoresReady = false, onPress, onRefs, onAssign, onEdit}) {
   const score = scoresReady ? getUnifiedTrustScore(w, savedScoreData) : null;
-  const tier  = score != null ? getUnifiedTrustTier(score) : {label: '—', color: '#9CA3AF', bg: '#F3F4F6', border: '#E5E7EB'};
-  const name  = getDisplayName(w);
+  const tier  = score != null ? getUnifiedTrustTier(score) : {label: 'Unrated', color: '#64748B', bg: '#F1F5F9', border: '#CBD5E1'};
+  const name  = resolveWorkerName(w);
 
   const idDone     = !!(w.id_verified || w.national_id_verified);
   const healthDone = !!(w.health_verified || w.medical_cert_valid);
   const bgDone     = !!(w.background_checked || w.criminal_record_clean);
-  const verCount   = [idDone, healthDone, bgDone].filter(Boolean).length;
-  const empType    = (w.employment_type || '').replace(/-/g, ' ');
-  const isPending  = w.availability_status === 'pending_proposal';
-  const isAssigned = ['assigned','active'].includes(w.availability_status);
+  const isVerified = idDone || healthDone || bgDone;
+
+  const empType    = (w.employment_type || w.offered_services?.[0] || 'Domestic Worker').replace(/-/g, ' ');
+  const status       = w._liveStatus || w.availability_status || 'available';
+  const isAvailable   = status === 'available';
+  const isAssigned    = ['assigned', 'active', 'placed'].includes(status);
+  const isUnavailable = status === 'unavailable';
+  const isOnHold      = status === 'on_hold';
+
+  // Photo — accept both remote http:// and local file:// URIs; also check AsyncStorage cache
+  const workerId = w.party_id || w._id;
+  const [cachedPhoto, setCachedPhoto] = useState(null);
+  useEffect(() => {
+    if (workerId) {
+      AsyncStorage.getItem(`worker_photo_${workerId}`).then(uri => {
+        if (uri) setCachedPhoto(uri);
+      }).catch(() => {});
+    }
+  }, [workerId]);
+
+  const rawPhoto = cachedPhoto ||
+    w.photo_url || w.profile_photo_url ||
+    w.photo || w.profile_picture || w.avatar || w.image || w.picture;
+  const photoUri = typeof rawPhoto === 'string' && (rawPhoto.startsWith('http') || rawPhoto.startsWith('file://') || rawPhoto.startsWith('/')) ? rawPhoto : null;
+  const initials = name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+
+  // Salary
+  const salaryStr = w.salary_expectation || w.expected_salary || w.monthly_salary || w.salary_budget || w.salary;
 
   return (
-    <TouchableOpacity activeOpacity={0.92} onPress={() => setExpanded(prev => !prev)} style={s.card}>
+    <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={s.card}>
 
-      {/* ── Top: avatar + name + score badge ── */}
+      {/* ── Top Header ─────────────────────────────────────────── */}
       <View style={s.cardTop}>
         {/* Avatar with tier ring */}
         <View style={[s.avatarWrap, {borderColor: tier.border}]}>
-          <MaterialCommunityIcons name="account" size={32} color={tier.color} />
-        </View>
-
-        {/* Name + meta */}
-        <View style={s.cardMeta}>
-          <View style={s.headerRow}>
-            <View style={{flex: 1}}>
-              <Text style={s.workerName} numberOfLines={1}>{name}</Text>
-              <Text style={{fontSize:scale(9), fontFamily:'Kanit-Regular', color:'#9CA3AF', marginBottom:2}}>
-                ID: {w.party_id || w._id || '—'}
-              </Text>
-              <View style={s.metaRow}>
-                {empType ? (
-                  <View style={[s.pill, {backgroundColor: '#EEF2FF'}]}>
-                    <Text style={[s.pillText, {color: '#3730A3'}]}>{empType}</Text>
-                  </View>
-                ) : null}
-                {w.experience_years > 0 && (
-                  <View style={[s.pill, {backgroundColor: '#F0FDF4'}]}>
-                    <Text style={[s.pillText, {color: '#15803D'}]}>{w.experience_years} yr{w.experience_years > 1 ? 's' : ''} exp</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={s.locationText} numberOfLines={1}>
-                <MaterialCommunityIcons name="map-marker-outline" size={11} color={color.textGray} />
-                {' '}{w.preferred_location || w.region || 'Location not set'}
-              </Text>
-            </View>
-            {(isAssigned || isPending) && (
-              <View style={[s.statusPill, isAssigned ? s.statusAssigned : s.statusPending]}>
-                <Text style={[s.statusLabel, isAssigned ? s.statusAssignedText : s.statusPendingText]}>
-                  {isAssigned ? 'Assigned' : 'Proposal Pending'}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Trust score badge */}
-        <View style={[s.scoreBadge, {backgroundColor: tier.bg, borderColor: tier.border}]}>
-          <Text style={[s.scoreNum, {color: tier.color}]}>{score != null ? score : '—'}</Text>
-          <Text style={[s.scoreTier, {color: tier.color}]}>{tier.label}</Text>
-        </View>
-
-        <View style={s.expandIconWrap}>
-          <MaterialCommunityIcons
-            name={expanded ? 'chevron-up' : 'chevron-down'}
-            size={22}
-            color={color.textGray}
-          />
-        </View>
-      </View>
-
-      {expanded && (
-        <>
-          {(w.offered_services || []).length > 0 && (
-            <View style={s.servicesRow}>
-              {(w.offered_services || []).slice(0, 5).map((sv, j) => (
-                <View key={j} style={s.serviceChip}>
-                  <Text style={s.serviceChipText}>{sv}</Text>
-                </View>
-              ))}
-              {(w.offered_services || []).length > 5 && (
-                <View style={[s.serviceChip, {backgroundColor: '#F3F4F6'}]}>
-                  <Text style={[s.serviceChipText, {color: color.textGray}]}>+{(w.offered_services || []).length - 5}</Text>
-                </View>
-              )}
+          {photoUri ? (
+            <Image source={{uri: photoUri}} style={s.avatarImg} />
+          ) : (
+            <View style={[s.avatarFallback, {backgroundColor: tier.bg}]}>
+              <Text style={[s.avatarInitials, {color: tier.color}]}>{initials || 'DW'}</Text>
             </View>
           )}
+          {isAvailable && <View style={s.onlineDot} />}
+        </View>
 
-          {/* ── Verification progress bar ── */}
-          <View style={s.verSection}>
-        <View style={s.verHeader}>
-          <Text style={s.verTitle}>Verification</Text>
-          <Text style={[s.verCount, {color: verCount === 3 ? color.green : color.textGray}]}>
-            {verCount}/3
-          </Text>
-        </View>
-        <View style={s.verBar}>
-          <View style={[s.verBarFill, {
-            width: `${(verCount / 3) * 100}%`,
-            backgroundColor: verCount === 3 ? color.green : verCount >= 2 ? '#FF9800' : '#EF4444',
-          }]} />
-        </View>
-        <View style={s.verBadges}>
-          {[
-            {icon: 'card-account-details-outline', label: 'ID',         done: idDone},
-            {icon: 'heart-pulse',                  label: 'Health',     done: healthDone},
-            {icon: 'shield-check-outline',         label: 'Background', done: bgDone},
-          ].map((b, j) => (
-            <View key={j} style={[s.verBadge, {backgroundColor: b.done ? '#E8F5E9' : '#F3F4F6'}]}>
-              <MaterialCommunityIcons name={b.icon} size={12} color={b.done ? '#2E7D32' : '#9CA3AF'} />
-              <Text style={[s.verBadgeText, {color: b.done ? '#2E7D32' : '#9CA3AF'}]}>
-                {b.label}
-              </Text>
-              <MaterialCommunityIcons
-                name={b.done ? 'check' : 'close'}
-                size={10}
-                color={b.done ? '#2E7D32' : '#9CA3AF'}
-              />
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* ── Rating row ── */}
-      {w.completed_assignments > 0 && (
-        <View style={s.ratingRow}>
-          <MaterialCommunityIcons name="star" size={13} color="#FFC107" />
-          <Text style={s.ratingText}>
-            {w.average_rating?.toFixed(1) || '0.0'} · {w.completed_assignments} placement{w.completed_assignments > 1 ? 's' : ''} completed
-          </Text>
-        </View>
-      )}
-
-      {/* ── Actions ── */}
-      <View style={s.actionRow}>
-        <TouchableOpacity style={s.actionBtn} onPress={onTrust}>
-          <MaterialCommunityIcons name="shield-star-outline" size={14} color="#FF9800" />
-          <Text style={[s.actionText, {color: '#FF9800'}]}>Trust</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={s.actionBtn} onPress={onRefs}>
-          <MaterialCommunityIcons name="account-multiple-check" size={14} color="#9C27B0" />
-          <Text style={[s.actionText, {color: '#9C27B0'}]}>Refs</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={s.actionBtn} onPress={onEdit}>
-          <MaterialCommunityIcons name="pencil-outline" size={14} color={color.textGray} />
-          <Text style={[s.actionText, {color: color.textGray}]}>Edit</Text>
-        </TouchableOpacity>
-        {/* Only show Assign if worker is free — not pending a proposal or already assigned */}
-        {!isPending && !isAssigned ? (
-          <TouchableOpacity style={[s.actionBtn, s.actionBtnPrimary]} onPress={onAssign}>
-            <MaterialCommunityIcons name="home-export-outline" size={14} color="#fff" />
-            <Text style={[s.actionText, {color: '#fff'}]}>Assign</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={[s.actionBtn, {backgroundColor: isPending ? '#FFF3E0' : '#E8F5E9', borderColor: isPending ? '#FFB74D' : '#81C784'}]}>
-            <MaterialCommunityIcons name={isPending ? 'clock-outline' : 'check-circle-outline'} size={14} color={isPending ? '#E65100' : '#2E7D32'} />
-            <Text style={[s.actionText, {color: isPending ? '#E65100' : '#2E7D32'}]}>{isPending ? 'Pending' : 'Assigned'}</Text>
+        {/* Worker Info */}
+        <View style={s.cardMeta}>
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 5}}>
+            <Text style={s.workerName} numberOfLines={1}>{name}</Text>
+            {isVerified && (
+              <MaterialCommunityIcons name="check-decagram" size={16} color="#2563EB" />
+            )}
           </View>
-        )}
+
+          <Text style={s.workerIdLoc} numberOfLines={1}>
+            {w.preferred_location || w.region || w.subcity || 'Addis Ababa'}
+          </Text>
+
+          {/* Key Metrics Pills */}
+          <View style={s.metaRow}>
+            <View style={[s.pill, {backgroundColor: '#EEF2FF', borderColor: '#E0E7FF'}]}>
+              <Text style={[s.pillText, {color: '#3730A3'}]}>{empType}</Text>
+            </View>
+            {w.experience_years > 0 ? (
+              <View style={[s.pill, {backgroundColor: '#F0FDF4', borderColor: '#DCFCE7'}]}>
+                <Text style={[s.pillText, {color: '#15803D'}]}>{w.experience_years} yrs exp</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Right Badge Column */}
+        <View style={s.rightBadgeCol}>
+          <View style={[s.scoreBadge, {backgroundColor: tier.bg, borderColor: tier.border}]}>
+            <MaterialCommunityIcons name="shield-check" size={13} color={tier.color} />
+            <Text style={[s.scoreNum, {color: tier.color}]}>{score != null ? score : '—'}</Text>
+            <Text style={[s.scoreTier, {color: tier.color}]}>{tier.label}</Text>
+          </View>
+
+          {/* Only render status badge if NOT available (removes redundancy in Available tab) */}
+          {!isAvailable && (
+            <View style={[
+              s.statusPill,
+              isUnavailable
+                ? {backgroundColor: '#F1F5F9', borderColor: '#CBD5E1'}
+                : (isAssigned ? s.statusAssigned : {backgroundColor: '#FEF3C7', borderColor: '#FDE68A'})
+            ]}>
+              <Text style={[
+                s.statusLabel,
+                isUnavailable
+                  ? {color: '#475569'}
+                  : (isAssigned ? s.statusAssignedText : {color: '#D97706'})
+              ]}>
+                {getStatusDisplayLabel(status)}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
-    </>
-  )}
+
+      {/* ── Footer Row ─────────────────────────────────────────── */}
+      <View style={s.cardFooter}>
+        <View style={s.actionRow}>
+          <TouchableOpacity style={s.iconBtn} onPress={onEdit} activeOpacity={0.8}>
+            <MaterialCommunityIcons name="pencil-outline" size={16} color="#475569" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={s.profileBtn} onPress={onPress} activeOpacity={0.8}>
+            <Text style={s.profileBtnText}>Profile</Text>
+            <MaterialCommunityIcons name="chevron-right" size={14} color="#475569" />
+          </TouchableOpacity>
+
+          {isAvailable && (
+            <TouchableOpacity style={s.assignBtnPrimary} onPress={onAssign} activeOpacity={0.85}>
+              <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#fff" />
+              <Text style={s.assignBtnText}>Assign</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
     </TouchableOpacity>
   );
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#F4F6FB'},
+  root: {flex: 1, backgroundColor: color.background},
 
-  summaryStrip: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: color.primary,
-    paddingVertical: 10, paddingHorizontal: 20,
-  },
-  summaryItem:    {flex: 1, alignItems: 'center'},
-  summaryNum:     {fontFamily: 'Nunito-Bold', fontSize: scale(20), color: '#fff'},
-  summaryLabel:   {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: 'rgba(255,255,255,0.8)', marginTop: 1},
-  summaryDivider: {width: 1, height: 30, backgroundColor: 'rgba(255,255,255,0.3)'},
+  // Gradient header
+  gradHeader:    {paddingTop:16, paddingBottom:20, paddingHorizontal:20},
+  gradTitle:     {fontFamily:'Nunito-Bold', fontSize:scale(22), color:'#fff', marginBottom:14},
+  gradStats:     {flexDirection:'row', backgroundColor:'rgba(255,255,255,0.12)', borderRadius:14, paddingVertical:12},
+  gradStat:      {flex:1, alignItems:'center'},
+  gradStatNum:   {fontFamily:'Nunito-Bold', fontSize:scale(20), color:'#fff'},
+  gradStatLabel: {fontFamily:'Kanit-Regular', fontSize:scale(10), color:'rgba(255,255,255,0.75)', marginTop:2},
+  gradStatDiv:   {width:1, backgroundColor:'rgba(255,255,255,0.2)'},
 
   tabRow: {
-    flexDirection: 'row', gap: 10,
+    flexDirection: 'row', gap: 8,
     backgroundColor: '#fff',
     paddingHorizontal: 14, paddingVertical: 10,
-    borderBottomWidth: 1, borderColor: color.light_primary,
+    borderBottomWidth: 1, borderColor: '#E2E8F0',
   },
   tabBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 9, borderRadius: 10, gap: 6,
-    backgroundColor: '#F3F4F6',
+    paddingVertical: 9, borderRadius: 12, gap: 6,
+    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
   },
-  tabBtnActive: {backgroundColor: color.primary},
-  tabText:      {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray},
-  tabTextActive:{fontFamily: 'Nunito-Bold',   fontSize: scale(12), color: '#fff'},
+  tabBtnActive: {backgroundColor: color.primary, borderColor: color.primary},
+  tabText:      {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray},
+  tabTextActive:{fontFamily: 'Nunito-Bold',   fontSize: scale(11), color: '#fff'},
 
   searchRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#fff', margin: 12, marginBottom: 4,
-    borderRadius: 12, borderWidth: 1, borderColor: color.light_primary,
-    paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: '#fff', margin: 14, marginBottom: 4,
+    borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+
+  // Offline Banner
+  offlineBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#FEF3C7', marginHorizontal: 14, marginBottom: 8,
+    borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#FCD34D',
+  },
+  offlineText: {
+    flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11),
+    color: '#92400E',
+  },
+  retryBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 8, borderWidth: 1, borderColor: color.primary,
+  },
+  retryText: {
+    fontFamily: 'Nunito-Bold', fontSize: scale(10), color: color.primary,
+  },
+
+  searchRow_OLD: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#fff', margin: 14, marginBottom: 4,
+    borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 14, paddingVertical: 10,
+    shadowColor: '#0F172A', shadowOpacity: 0.03, shadowRadius: 6, elevation: 1,
   },
   searchInput: {
     flex: 1, fontFamily: 'Kanit-Regular',
-    fontSize: scale(13), color: '#111827', paddingVertical: 0,
+    fontSize: scale(13), color: '#0F172A', paddingVertical: 0,
   },
 
   empty: {flex: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 32, paddingTop: 40},
-  emptyTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#111827', marginTop: 12},
+  emptyTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#0F172A', marginTop: 12},
   emptySub:   {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: color.textGray, textAlign: 'center', marginTop: 6, lineHeight: 18},
   registerBtn:{
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -433,94 +465,102 @@ const s = StyleSheet.create({
     position: 'absolute', bottom: 18, right: 16,
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: color.primary, borderRadius: 28,
-    paddingHorizontal: 18, paddingVertical: 13, elevation: 6,
+    paddingHorizontal: 20, paddingVertical: 14, elevation: 6,
+    shadowColor: color.primary, shadowOpacity: 0.35,
+    shadowOffset: {width: 0, height: 4}, shadowRadius: 8,
   },
   fabText: {color: '#fff', fontFamily: 'Nunito-Bold', fontSize: scale(13)},
 
   // ── Card ──────────────────────────────────────────────────────────────────
   card: {
-    backgroundColor: '#fff', borderRadius: 18,
-    padding: 16, marginBottom: 14, elevation: 4,
-    borderWidth: 1, borderColor: '#E5E7EB',
-    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: {width: 0, height: 4},
+    backgroundColor: '#fff', borderRadius: 16,
+    padding: 16, marginBottom: 14, elevation: 3,
+    borderWidth: 1, borderColor: '#E2E8F0',
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: {width: 0, height: 4},
   },
   cardTop:  {flexDirection: 'row', alignItems: 'center', marginBottom: 12},
   avatarWrap: {
-    width: 56, height: 56, borderRadius: 28,
+    width: 48, height: 48, borderRadius: 24,
     borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#F9FAFB', marginRight: 14,
+    backgroundColor: color.background, marginRight: 12, position: 'relative',
   },
-  cardMeta: {flex: 1, marginRight: 10},
-  expandIconWrap: {marginLeft: 10, justifyContent: 'center', alignItems: 'center'},
-  workerName: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: '#111827', marginBottom: 6},
-  metaRow:    {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6},
-  pill: {borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3},
-  pillText: {fontFamily: 'Kanit-Regular', fontSize: scale(10)},
-  locationText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray, marginTop: 0},
-  headerRow: {flexDirection: 'row', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between'},
-  statusPill: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, minWidth: 96, alignItems: 'center'},
-  statusLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(10), textTransform: 'uppercase'},
-  statusAvailable: {backgroundColor: '#E6FFFA'},
-  statusAvailableText: {color: '#0F766E'},
-  statusPending: {backgroundColor: '#FFFBEB'},
-  statusPendingText: {color: '#B45309'},
-  statusAssigned: {backgroundColor: '#ECFDF5'},
-  statusAssignedText: {color: '#166534'},
-  infoRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10},
-  infoBlock: {flex: 1, paddingVertical: 4},
-  infoLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginBottom: 2},
-  infoValue: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#111827'},
-  infoText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray},
+  avatarImg: {width: 44, height: 44, borderRadius: 22},
+  avatarFallback: {
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarInitials: {fontFamily: 'Nunito-Bold', fontSize: scale(14)},
+  onlineDot: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 12, height: 12, borderRadius: 6,
+    backgroundColor: '#10B981', borderWidth: 2, borderColor: '#fff',
+  },
+  cardMeta: {flex: 1, justifyContent: 'center'},
+  workerName: {fontFamily: 'Nunito-Bold', fontSize: scale(15), color: '#0F172A'},
+  workerIdLoc: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: '#64748B', marginTop: 1, marginBottom: 4},
+  metaRow:    {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
+  pill: {borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1},
+  pillText: {fontFamily: 'Kanit-Regular', fontSize: scale(9)},
 
+  rightBadgeCol: {alignItems: 'flex-end', justifyContent: 'center', gap: 6, marginLeft: 8},
   scoreBadge: {
-    alignItems: 'center', borderRadius: 10, borderWidth: 1.5,
-    paddingHorizontal: 10, paddingVertical: 6, minWidth: 58,
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    borderRadius: 8, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3,
   },
-  scoreNum:  {fontFamily: 'Nunito-Bold', fontSize: scale(20)},
-  scoreTier: {fontFamily: 'Kanit-Regular', fontSize: scale(9), textTransform: 'capitalize', marginTop: 1},
+  scoreNum:  {fontFamily: 'Nunito-Bold', fontSize: scale(12)},
+  scoreTier: {fontFamily: 'Kanit-Regular', fontSize: scale(9), textTransform: 'capitalize'},
 
-  servicesRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10},
+  statusPill: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0'},
+  statusLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(9), textTransform: 'uppercase'},
+  statusAvailable: {backgroundColor: '#DCFCE7', borderColor: '#86EFAC'},
+  statusAvailableText: {color: '#15803D'},
+  statusPending: {backgroundColor: '#FEF3C7', borderColor: '#FDE68A'},
+  statusPendingText: {color: '#B45309'},
+  statusAssigned: {backgroundColor: '#EEF2FF', borderColor: '#C7D2FE'},
+  statusAssignedText: {color: '#4338CA'},
+
+  servicesRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12},
   serviceChip: {
-    backgroundColor: color.light_primary, borderRadius: 8,
-    paddingHorizontal: 8, paddingVertical: 3,
+    backgroundColor: '#EEF2FF', borderRadius: 8,
+    paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: '#E0E7FF',
   },
   serviceChipText: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.primary, textTransform: 'capitalize'},
 
-  verSection: {marginBottom: 10},
-  verHeader:  {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4},
-  verTitle:   {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#374151'},
-  verCount:   {fontFamily: 'Nunito-Bold', fontSize: scale(11)},
-  verBar:     {height: 4, backgroundColor: '#F3F4F6', borderRadius: 2, marginBottom: 8, overflow: 'hidden'},
-  verBarFill: {height: '100%', borderRadius: 2},
-  verBadges:  {flexDirection: 'row', gap: 6},
-  verBadge:   {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, flex: 1, justifyContent: 'center',
+  verifRow: {
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8,
+    paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9', marginBottom: 6,
   },
-  verBadgeText: {fontFamily: 'Kanit-Regular', fontSize: scale(9)},
-
-  ratingRow: {
+  verifItem: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderColor: '#F3F4F6',
+    paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1,
   },
-  ratingText: {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray},
+  verifDone: {backgroundColor: '#ECFDF5', borderColor: '#A7F3D0'},
+  verifPending: {backgroundColor: color.background, borderColor: '#E2E8F0'},
+  verifText: {fontFamily: 'Kanit-Regular', fontSize: scale(9)},
+  cardFooter: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingTop: 10, marginTop: 10, borderTopWidth: 1, borderColor: '#F1F5F9',
+  },
+  salaryLabel: {fontFamily: 'Kanit-Regular', fontSize: scale(9), color: '#64748B'},
+  salaryText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#16A34A'},
 
-  actionRow: {
-    flexDirection: 'row', gap: 8,
-    borderTopWidth: 1, borderColor: '#E5E7EB', paddingTop: 12, marginTop: 10,
+  actionRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flex: 1, gap: 6},
+  iconBtn: {
+    width: 32, height: 32, borderRadius: 8,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
   },
-  actionBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', gap: 6,
-    backgroundColor: '#FAFAFA',
+  profileBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 8,
+    borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0',
   },
-  actionBtnPrimary: {
-    backgroundColor: color.primary,
-    borderColor: color.primary,
-    shadowColor: color.primary,
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: {width: 0, height: 3},
+  profileBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#475569'},
+  assignBtnPrimary: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: color.primary, paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 10, shadowColor: color.primary, shadowOpacity: 0.25,
+    shadowRadius: 6, shadowOffset: {width: 0, height: 2}, elevation: 2,
   },
-  actionText: {fontFamily: 'Nunito-Bold', fontSize: scale(11)},
+  assignBtnText: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#fff'},
 });

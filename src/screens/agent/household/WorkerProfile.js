@@ -15,8 +15,10 @@
 import React, {useCallback, useContext, useEffect, useState} from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  ActivityIndicator, Alert, RefreshControl, StatusBar,
+  ActivityIndicator, Alert, RefreshControl, StatusBar, Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AntDesign from 'react-native-vector-icons/AntDesign';
@@ -24,8 +26,9 @@ import {color} from '../../../styles/Styles';
 import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext, getTrustTier} from '../../../Hooks/useContext/TrustScoreContext';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
-import {getAssignmentsByWorker, updateWorkerAvailability, updateDomesticWorkerProfile} from '../../../services/BrokerApiService';
-import {getProposalCoverageItems} from './proposalCoverage';
+import {PartyContext} from '../../../Hooks/useContext/PartyContext';
+import {getAssignmentsByWorker, updateWorkerAvailability, saveWorkerLocally} from '../../../services/BrokerApiService';
+
 import {getUnifiedTrustScore, getUnifiedTrustTier} from '../../../utils/trustScoreCalculator';
 
 const TIER_COLORS = {Gold: '#FFD700', Silver: '#A8A9AD', Bronze: '#CD7F32', Probation: '#F44336'};
@@ -35,6 +38,7 @@ export default function WorkerProfile({navigation, route}) {
   const {worker: workerParam} = route.params || {};
   const {userInfo} = useContext(AuthContext);
   const {getScore, loadScoreData, getScoreData, updateScoreData} = useContext(TrustScoreContext);
+  const {updatePartyProfile} = useContext(PartyContext);
 
   const [worker, setWorker]         = useState(workerParam || {});
   const [assignments, setAssignments] = useState([]);
@@ -44,6 +48,76 @@ export default function WorkerProfile({navigation, route}) {
 
   const workerPartyId   = worker.party_id || worker._id;
   const workerName      = worker.full_name || worker.name || 'Worker';
+
+  const [workerPhotoUri, setWorkerPhotoUri] = useState(
+    worker.photo_url || worker.profile_photo_url || worker.photo || null
+  );
+
+  useEffect(() => {
+    if (workerPartyId) {
+      AsyncStorage.getItem(`worker_photo_${workerPartyId}`).then(uri => {
+        if (uri) setWorkerPhotoUri(uri);
+      }).catch(() => {});
+    }
+  }, [workerPartyId]);
+
+  const handleWorkerImageResponse = useCallback(async (response) => {
+    if (response?.didCancel) return;
+    if (response?.assets && response.assets.length > 0) {
+      const uri = response.assets[0].uri;
+      if (!uri) return;
+      setWorkerPhotoUri(uri);
+      try {
+        // Always save locally first so UI reflects the change immediately
+        if (workerPartyId) {
+          await AsyncStorage.setItem(`worker_photo_${workerPartyId}`, uri);
+          const updatedWorker = {...worker, photo_url: uri, profile_photo_url: uri, photo: uri};
+          setWorker(updatedWorker);
+          if (typeof saveWorkerLocally === 'function') {
+            await saveWorkerLocally(updatedWorker).catch(() => {});
+          }
+        }
+        // Upload to the party-service server via multipart (same as broker)
+        // Pass party_id in updates so updatePartyProfile targets the worker's party profile
+        if (typeof updatePartyProfile === 'function' && workerPartyId) {
+          const result = await updatePartyProfile(
+            {party_id: workerPartyId},
+            {photo: uri},
+          );
+          if (result?.success && result?.data?.photo) {
+            // Update cached URI with the server-returned photo URL
+            const serverPhoto = result.data.photo;
+            await AsyncStorage.setItem(`worker_photo_${workerPartyId}`, serverPhoto);
+            setWorkerPhotoUri(serverPhoto);
+          }
+        }
+        Alert.alert('Success', 'Worker photo updated successfully!');
+      } catch (_) {
+        Alert.alert('Saved', 'Worker photo saved on device!');
+      }
+    }
+  }, [workerPartyId, worker, updatePartyProfile]);
+
+  const handlePickWorkerPhoto = useCallback(() => {
+    Alert.alert(
+      'Worker Photo',
+      'Select photo source for domestic worker:',
+      [
+        {
+          text: '📷 Take Photo',
+          onPress: () => launchCamera({mediaType: 'photo', quality: 0.8}, handleWorkerImageResponse),
+        },
+        {
+          text: '🖼️ Choose from Gallery',
+          onPress: () => launchImageLibrary({mediaType: 'photo', quality: 0.8}, handleWorkerImageResponse),
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+      ],
+    );
+  }, [handleWorkerImageResponse]);
   const scoreData = getScoreData(workerPartyId || 'unknown');
   const unifiedScore = getUnifiedTrustScore(worker, scoreData);
   const unifiedTier = getUnifiedTrustTier(unifiedScore);
@@ -113,43 +187,54 @@ export default function WorkerProfile({navigation, route}) {
     setRefreshing(false);
   };
 
-  const handleMarkUnavailable = () => {
-    Alert.alert(
-      'Mark as Unavailable',
-      `Set ${workerName} as unavailable?`,
-      [
-        {text: 'Cancel', style: 'cancel'},
-        {text: 'Yes', onPress: async () => {
-          await updateWorkerAvailability(workerPartyId, 'unavailable').catch(() => {});
-          setWorker(w => ({...w, availability_status: 'unavailable'}));
-        }},
-      ],
-    );
-  };
-
   const isAvailable = !worker.availability_status || worker.availability_status === 'available';
+  const currentStatus = worker.availability_status || worker._liveStatus || 'available';
   const activeAssignment = assignments.find(a => a.status === 'active');
 
-  // Verification checklist items — all items route to their verification screens
+  // Verification checklist items — matches UNIFIED scoring system (trustScoreCalculator.js)
+  // Show the HIGHER-value option to encourage completing best verification
   const checks = [
-    {key: 'id',         label: 'National ID Verified',     done: scoreData.national_id_verified || worker.id_verified,  pts: 10, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'card-account-details-outline', color: '#3680E1'},
-    {key: 'health',     label: 'Health Certificate',       done: scoreData.medical_cert_valid   || worker.health_verified, pts: 10, route: 'worker-verification', routeParams: {initialTab: 1}, icon: 'heart-pulse',                   color: '#E91E63'},
-    {key: 'background', label: 'Background Check',         done: scoreData.criminal_record_clean || worker.background_checked, pts: 5, route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'shield-check-outline',         color: '#4CAF50'},
-    {key: 'refs',       label: 'References (2+)',          done: scoreData.employer_refs_positive, pts: 10, route: 'references', routeParams: {}, icon: 'account-multiple-check',  color: '#9C27B0'},
-    {key: 'training',   label: 'Training Completed',       done: scoreData.training_completed,     pts: 3,  route: 'training',   routeParams: {workerId: workerPartyId, workerName}, icon: 'school-outline',           color: '#FF7043'},
+    {key: 'id',         label: scoreData.fayda_id_verified ? 'Fayda ID Verified' : 'National ID Verified',     
+     done: scoreData.fayda_id_verified || scoreData.national_id_verified || worker.id_verified,  
+     pts: scoreData.fayda_id_verified ? 30 : 15, 
+     route: 'worker-verification', routeParams: {initialTab: 0}, icon: 'card-account-details-outline', color: '#3680E1'},
+    
+    {key: 'health',     label: scoreData.full_medical_cert ? 'Full Medical Certificate' : 'Health Certificate',       
+     done: scoreData.full_medical_cert || scoreData.medical_cert_valid || worker.health_verified, 
+     pts: scoreData.full_medical_cert ? 25 : 12, 
+     route: 'worker-verification', routeParams: {initialTab: 1}, icon: 'heart-pulse', color: '#E91E63'},
+    
+    {key: 'guarantor',  label: 'Guarantor Verified',       
+     done: scoreData.guarantor_verified || scoreData.family_refs_verified, 
+     pts: 20, route: 'references', routeParams: {}, icon: 'account-multiple-check',  color: '#9C27B0'},
+    
+    {key: 'background', label: 'Police Clearance',
+     done: scoreData.police_clearance || scoreData.criminal_record_clean || worker.background_checked,
+     pts: 10, route: 'worker-verification', routeParams: {candidateId: workerPartyId, candidateName: workerName, initialTab: 0}, icon: 'shield-check-outline', color: '#4CAF50'},
+
+    {key: 'work_ref',   label: 'Work Reference',
+     done: scoreData.work_reference_verified || scoreData.employer_refs_positive,
+     pts: 5, route: 'references', routeParams: {candidateId: workerPartyId, candidateName: workerName}, icon: 'briefcase-check-outline', color: '#00897B'},
+    
+    {key: 'training',   label: 'Training Certificate',       
+     done: scoreData.training_certified || scoreData.training_completed || scoreData.first_aid_certified,     
+     pts: 10,  
+     route: 'training',   routeParams: {workerId: workerPartyId, workerName}, icon: 'school-outline', color: '#FF7043'},
   ];
 
   const completedChecks = checks.filter(c => c.done).length;
-  const totalPtsGained  = checks.filter(c => c.done).reduce((s, c) => s + c.pts, 0);
-  const totalPtsMax     = checks.reduce((s, c) => s + c.pts, 0);
-  const coverageItems   = getProposalCoverageItems({worker, scoreData, assignments});
+  // Use actual breakdown from unified calculator instead of summing checklist pts
+  const {breakdown: scoreBreakdown} = scoreResult;
+  const totalPtsGained  = (scoreBreakdown?.identity || 0) + (scoreBreakdown?.health || 0) + (scoreBreakdown?.guarantor || 0) + (scoreBreakdown?.background || 0) + (scoreBreakdown?.skills || 0);
+  const totalPtsMax     = 100;
 
-  // Primary Actions — keep only broker-relevant actions
+
+  // Primary Actions — keep only broker-relevant actions for worker evaluation
   const ACTIONS = [
     {label: 'Contract',     icon: 'file-document-outline',        color: '#4CAF50', bg: '#E8F5E9',
      onPress: () => navigation.navigate('create-contract', {workerId: workerPartyId, workerName, householdId: worker?.household_party_id || worker?.household_id, householdName: worker?.household_name || 'Household'})},
-    {label: 'Dispute',      icon: 'alert-circle-outline',         color: '#F44336', bg: '#FFEBEE',
-     onPress: () => navigation.navigate('dispute', {workerId: workerPartyId, workerName})},
+    {label: 'Ratings',      icon: 'star-outline',                  color: '#F59E0B', bg: '#FFFBEB',
+     onPress: () => navigation.navigate('feedback-history', {workerId: workerPartyId, workerName})},
   ];
 
   return (
@@ -176,7 +261,16 @@ export default function WorkerProfile({navigation, route}) {
 
         {/* ── Hero card ── */}
         <View style={s.heroCard}>
-          <TrustScoreBadge score={unifiedScore} size="lg" />
+          <TouchableOpacity onPress={handlePickWorkerPhoto} style={s.workerAvatarWrap} activeOpacity={0.85}>
+            {workerPhotoUri ? (
+              <Image source={{uri: workerPhotoUri}} style={s.workerAvatarImg} />
+            ) : (
+              <TrustScoreBadge score={unifiedScore} size="lg" showTierLabel={false} />
+            )}
+            <View style={s.workerCamBadge}>
+              <MaterialCommunityIcons name="camera" size={11} color="#fff" />
+            </View>
+          </TouchableOpacity>
           <View style={{flex: 1, marginLeft: 14}}>
             <Text style={s.heroName}>{workerName}</Text>
             <Text style={s.heroSub}>📍 {worker.preferred_location || worker.region || 'Location not set'}</Text>
@@ -185,9 +279,17 @@ export default function WorkerProfile({navigation, route}) {
                 🕒 {worker.working_days?.length ? worker.working_days.join(', ') : worker.employment_type}{worker.available_hours ? ` · ${worker.available_hours}` : ''}
               </Text>
             )}
-            <Text style={s.heroSub}>
-              ⭐ {worker.average_rating?.toFixed(1) ?? '0.0'} · {worker.completed_assignments ?? assignments.filter(a => a.status === 'completed').length} jobs completed
-            </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('feedback-history', {workerId: workerPartyId, workerName})} activeOpacity={0.7}>
+              <Text style={[s.heroSub, {textDecorationLine: worker.average_rating > 0 ? 'underline' : 'none'}]}>
+                ⭐ {worker.average_rating?.toFixed(1) ?? '0.0'} · {worker.completed_assignments ?? assignments.filter(a => a.status === 'completed').length} jobs completed
+                {worker.average_rating > 0 ? '  →' : ''}
+              </Text>
+            </TouchableOpacity>
+            {!!(worker.salary_expectation || worker.expected_salary || worker.monthly_salary || worker.salary_budget || worker.salary) && (
+              <Text style={s.heroSub}>
+                💵 Expected Salary: {Number(worker.salary_expectation || worker.expected_salary || worker.monthly_salary || worker.salary_budget || worker.salary).toLocaleString()} ETB/mo
+              </Text>
+            )}
             {/* Services */}
             <View style={s.servicesRow}>
               {(worker.offered_services || []).slice(0, 4).map((sv, i) => (
@@ -200,16 +302,30 @@ export default function WorkerProfile({navigation, route}) {
         </View>
 
         {/* ── Status banner ── */}
-        <View style={[s.statusBanner, {backgroundColor: isAvailable ? color.light_green : '#FFF3E0'}]}>
+        <View style={[s.statusBanner, {
+          backgroundColor: currentStatus === 'available' ? color.light_green :
+                          currentStatus === 'assigned' ? '#E3F2FD' :
+                          currentStatus === 'on_hold' ? '#FFF3E0' : '#FFEBEE'
+        }]}>
           <MaterialCommunityIcons
-            name={isAvailable ? 'check-circle-outline' : 'clock-outline'}
+            name={currentStatus === 'available' ? 'check-circle-outline' :
+                  currentStatus === 'assigned' ? 'briefcase-outline' :
+                  currentStatus === 'on_hold' ? 'pause-circle-outline' : 'close-circle-outline'}
             size={18}
-            color={isAvailable ? color.green : '#FF9800'}
+            color={currentStatus === 'available' ? color.green :
+                   currentStatus === 'assigned' ? '#1976D2' :
+                   currentStatus === 'on_hold' ? '#FF9800' : '#F44336'}
           />
-          <Text style={[s.statusText, {color: isAvailable ? color.green : '#FF9800'}]}>
-            {isAvailable ? 'Available for assignment' : `Currently ${worker.availability_status || 'unavailable'}`}
+          <Text style={[s.statusText, {
+            color: currentStatus === 'available' ? color.green :
+                   currentStatus === 'assigned' ? '#1976D2' :
+                   currentStatus === 'on_hold' ? '#FF9800' : '#F44336'
+          }]}>
+            {currentStatus === 'available' ? 'Available for assignment' :
+             currentStatus === 'assigned' ? 'Currently placed with household' :
+             currentStatus === 'on_hold' ? 'On hold - temporarily unavailable' : 'Unavailable for work'}
           </Text>
-          {isAvailable && (
+          {currentStatus === 'available' && (
             <TouchableOpacity
               style={s.assignNowBtn}
               onPress={() => navigation.navigate('broker-requests')}>
@@ -231,16 +347,54 @@ export default function WorkerProfile({navigation, route}) {
             </TouchableOpacity>
           </View>
 
-          {/* Progress */}
-          <View style={s.progressWrap}>
-            <View style={s.progressTrack}>
-              <View style={[s.progressFill, {
-                width: `${totalPtsMax > 0 ? (totalPtsGained / totalPtsMax) * 100 : 0}%`,
-                backgroundColor: tierColor,
-              }]} />
+          {/* Professional Score Cards */}
+          <View style={s.scoreCardsRow}>
+            {/* Trust Score Card */}
+            <View style={[s.scoreCard, {borderColor: tierColor + '40', backgroundColor: tierBg}]}>
+              <View style={[s.circularProgress, {borderColor: tierColor + '20'}]}>
+                <View style={[s.circularProgressInner, {
+                  borderTopColor: tierColor,
+                  borderRightColor: tierColor,
+                  borderBottomColor: unifiedScore >= 50 ? tierColor : 'transparent',
+                  borderLeftColor: unifiedScore >= 75 ? tierColor : 'transparent',
+                  transform: [{rotate: '-45deg'}]
+                }]} />
+                <View style={s.circularProgressCenter}>
+                  <Text style={[s.scoreCardNumber, {color: tierColor}]}>{unifiedScore || 0}</Text>
+                  <Text style={[s.scoreCardLabel, {color: tierColor}]}>Score</Text>
+                </View>
+              </View>
+              <Text style={[s.scoreCardTier, {color: tierColor}]}>{tierLabel}</Text>
             </View>
-            <Text style={s.progressText}>
-              {completedChecks}/{checks.length} verified · {totalPtsGained}/{totalPtsMax} pts
+
+            {/* Profile Completion Card */}
+            <View style={[s.scoreCard, {borderColor: '#E0E7FF', backgroundColor: '#F8FAFF'}]}>
+              <View style={[s.circularProgress, {borderColor: '#E0E7FF'}]}>
+                <View style={[s.circularProgressInner, {
+                  borderTopColor: color.primary,
+                  borderRightColor: color.primary,
+                  borderBottomColor: completedChecks >= checks.length/2 ? color.primary : 'transparent',
+                  borderLeftColor: completedChecks >= checks.length*0.75 ? color.primary : 'transparent',
+                  transform: [{rotate: '-45deg'}]
+                }]} />
+                <View style={s.circularProgressCenter}>
+                  <Text style={[s.scoreCardNumber, {color: color.primary}]}>
+                    {checks.length > 0 ? Math.round((completedChecks/checks.length)*100) : 0}%
+                  </Text>
+                  <Text style={[s.scoreCardLabel, {color: color.primary}]}>Done</Text>
+                </View>
+              </View>
+              <Text style={[s.scoreCardTier, {color: color.primary}]}>
+                {completedChecks}/{checks.length} Verified
+              </Text>
+            </View>
+          </View>
+
+          {/* Points Summary Bar */}
+          <View style={s.pointsSummary}>
+            <MaterialCommunityIcons name="star-circle" size={16} color="#F59E0B" />
+            <Text style={s.pointsSummaryText}>
+              <Text style={s.pointsSummaryBold}>{totalPtsGained} points</Text> earned of {totalPtsMax} possible
             </Text>
           </View>
 
@@ -265,43 +419,38 @@ export default function WorkerProfile({navigation, route}) {
               <View style={{flex: 1, marginLeft: 10}}>
                 <Text style={[s.checkLabel, {color: chk.done ? '#111827' : color.textGray}]}>
                   {chk.label}
+                  {chk.key === 'training' && scoreData.completed_trainings?.length > 0 
+                    ? ` (${scoreData.completed_trainings.length})` 
+                    : ''}
                 </Text>
                 <Text style={s.checkSub}>
                   {chk.done
-                    ? 'Verified ✓'
-                    : chk.route
-                      ? 'Tap to complete'
-                      : 'Collected at registration'}{' '}· +{chk.pts} pts
+                    ? chk.key === 'training'
+                      ? `${scoreData.completed_trainings?.length || 1} training${(scoreData.completed_trainings?.length || 1) > 1 ? 's' : ''} recorded · Tap to add more`
+                      : 'Verified ✓'
+                    : chk.key === 'training'
+                      ? 'Add training certificate'
+                      : chk.route
+                        ? 'Tap to complete'
+                        : 'Pending verification'}{chk.done && chk.key === 'training' ? '' : ' · up to '}{chk.done ? '+' : '+'}{chk.pts} pts
                 </Text>
               </View>
-              {chk.done
-                ? <MaterialCommunityIcons name="check-circle" size={18} color={chk.color} />
-                : chk.route
-                  ? <AntDesign name="arrowright" size={14} color={color.primary} />
-                  : null}
+              {chk.done ? (
+                <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
+                  <View style={{borderWidth: 1, borderColor: chk.color, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: chk.color + '15'}}>
+                    <Text style={{fontFamily: 'Nunito-Bold', fontSize: scale(9), color: chk.color}}>
+                      {['work_ref', 'background', 'training'].includes(chk.key) ? '+ Add / Edit' : 'Edit / View'}
+                    </Text>
+                  </View>
+                  <MaterialCommunityIcons name="check-circle" size={16} color={chk.color} />
+                </View>
+              ) : chk.route ? (
+                <AntDesign name="arrowright" size={14} color={color.primary} />
+              ) : null}
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* ── Proposal coverage overview ── */}
-        <View style={s.section}>
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Proposal Coverage</Text>
-            <Text style={s.sectionLink}>Lifecycle check</Text>
-          </View>
-          <View style={s.coverageGrid}>
-            {coverageItems.map(item => (
-              <View key={item.key} style={[s.coverageTile, {borderColor: item.done ? item.color : '#E5E7EB'}]}>
-                <MaterialCommunityIcons name={item.icon} size={18} color={item.done ? item.color : color.outline} />
-                <Text style={s.coverageTitle}>{item.label}</Text>
-                <Text style={s.coverageDesc}>{item.description}</Text>
-                <Text style={[s.coverageStatus, {color: item.done ? color.green : color.textGray}]}> 
-                  {item.done ? 'Covered' : 'Pending'}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
 
         {/* ── Quick Actions — only non-registration actions ── */}
         <View style={s.section}>
@@ -332,14 +481,6 @@ export default function WorkerProfile({navigation, route}) {
             ))
           )}
         </View>
-
-        {/* ── Danger zone ── */}
-        {isAvailable && (
-          <TouchableOpacity style={s.dangerBtn} onPress={handleMarkUnavailable}>
-            <MaterialCommunityIcons name="account-off-outline" size={16} color="#F44336" />
-            <Text style={s.dangerText}>Mark as Unavailable</Text>
-          </TouchableOpacity>
-        )}
 
         <View style={{height: 30}} />
       </ScrollView>
@@ -405,6 +546,31 @@ const s = StyleSheet.create({
     backgroundColor: color.white, borderRadius: 16, padding: 16,
     flexDirection: 'row', alignItems: 'flex-start', elevation: 2,
   },
+  workerAvatarWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  workerAvatarImg: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2,
+    borderColor: color.primary,
+  },
+  workerCamBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    backgroundColor: '#F97316',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroName: {fontFamily: 'Nunito-Bold', fontSize: scale(16), color: '#111827'},
   heroSub:  {fontFamily: 'Kanit-Regular', fontSize: scale(11), color: color.textGray, marginTop: 2},
   servicesRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6},
@@ -429,6 +595,49 @@ const s = StyleSheet.create({
   sectionTitle:  {fontFamily: 'Nunito-Bold', fontSize: scale(14), color: '#111827'},
   sectionLink:   {fontFamily: 'Nunito-Bold', fontSize: scale(12), color: color.primary},
 
+  // Professional Score Cards (replaces progress bar)
+  scoreCardsRow: {
+    flexDirection: 'row', gap: 12, marginBottom: 16,
+  },
+  scoreCard: {
+    flex: 1, borderRadius: 16, borderWidth: 2,
+    padding: 16, alignItems: 'center', gap: 10,
+    elevation: 1, shadowColor: '#000', shadowOpacity: 0.05,
+    shadowOffset: {width: 0, height: 2}, shadowRadius: 4,
+  },
+  circularProgress: {
+    width: 80, height: 80, borderRadius: 40,
+    borderWidth: 6, alignItems: 'center', justifyContent: 'center',
+    position: 'relative',
+  },
+  circularProgressInner: {
+    position: 'absolute', width: 68, height: 68, borderRadius: 34,
+    borderWidth: 6, borderColor: 'transparent',
+  },
+  circularProgressCenter: {
+    alignItems: 'center', justifyContent: 'center',
+  },
+  scoreCardNumber: {
+    fontFamily: 'Nunito-Bold', fontSize: scale(20),
+  },
+  scoreCardLabel: {
+    fontFamily: 'Kanit-Regular', fontSize: scale(9), marginTop: -2,
+  },
+  scoreCardTier: {
+    fontFamily: 'Nunito-Bold', fontSize: scale(12), textAlign: 'center',
+  },
+  pointsSummary: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#FFFBEB', borderRadius: 10, padding: 12,
+    marginBottom: 16, borderWidth: 1, borderColor: '#FDE68A',
+  },
+  pointsSummaryText: {
+    flex: 1, fontFamily: 'Kanit-Regular', fontSize: scale(11), color: '#92400E',
+  },
+  pointsSummaryBold: {
+    fontFamily: 'Nunito-Bold', color: '#B45309',
+  },
+
   progressWrap: {marginBottom: 12},
   progressTrack: {
     height: 6, backgroundColor: '#E5E7EB', borderRadius: 3, overflow: 'hidden',
@@ -447,14 +656,7 @@ const s = StyleSheet.create({
   checkLabel: {fontFamily: 'Nunito-Bold', fontSize: scale(13)},
   checkSub:   {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 1},
 
-  coverageGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  coverageTile: {
-    width: '48%', borderWidth: 1.2, borderRadius: 12, padding: 10,
-    backgroundColor: '#FAFAFA',
-  },
-  coverageTitle: {fontFamily: 'Nunito-Bold', fontSize: scale(11), color: '#111827', marginTop: 6},
-  coverageDesc: {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 2, lineHeight: 14},
-  coverageStatus: {fontFamily: 'Nunito-Bold', fontSize: scale(10), marginTop: 6},
+
   actionsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4},
   actionTile: {
     width: '30%', alignItems: 'center', paddingVertical: 14,
@@ -478,11 +680,4 @@ const s = StyleSheet.create({
   assignDate:      {fontFamily: 'Kanit-Regular', fontSize: scale(10), color: color.textGray, marginTop: 1},
   assignChip: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8},
   assignChipText: {fontFamily: 'Kanit-Regular', fontSize: scale(9)},
-
-  dangerBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderWidth: 1.5, borderColor: '#F44336', borderRadius: 12,
-    paddingVertical: 12, backgroundColor: color.white,
-  },
-  dangerText: {fontFamily: 'Nunito-Bold', fontSize: scale(13), color: '#F44336'},
 });

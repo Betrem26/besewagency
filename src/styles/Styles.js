@@ -12,6 +12,9 @@ export const color = {
 
   // Primary — deep indigo (matches web header gradient end)
   primary:       '#3730A3',
+  primary_mid:   '#4F46E5',   // mid indigo for gradients
+  primary_light: '#6D5FFA',   // lighter indigo for gradient end
+  primary_dark:  '#1E2A5E',   // darker indigo for deep gradients
   // Slightly lighter for hover/active states
   light_primary: '#EEF2FF',   // very light indigo tint (was white_primary)
   white_primary: '#EEF2FF',

@@ -3,19 +3,16 @@
  * Shows two tabs: National ID Verification + Health Verification
  */
 import React, {useContext, useEffect, useState} from 'react';
-import {View, ScrollView, StyleSheet, Text, TouchableOpacity} from 'react-native';
-import {color, textStyles} from '../../../styles/Styles';
-import {scale} from 'react-native-size-matters';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import AntDesign from 'react-native-vector-icons/AntDesign';
+import {View, StyleSheet} from 'react-native';
+import {color} from '../../../styles/Styles';
 import TransparentNav from '../../../components/TopNavigation/TransparentNav/TransparentNav';
 import TrustScoreBadge from '../../../components/TrustScore/TrustScoreBadge';
 import {TrustScoreContext} from '../../../Hooks/useContext/TrustScoreContext';
-
-const TABS = ['id_verification', 'health_verification'];
+import IDVerificationForm from './IDVerificationForm';
+import HealthVerificationForm from './HealthVerificationForm';
 
 export default function WorkerVerification({navigation, route}) {
-  const {candidateId, candidateName, initialTab, hideTabs} = route?.params || {};
+  const {candidateId, candidateName, initialTab} = route?.params || {};
   const {getScore, loadScoreData} = useContext(TrustScoreContext);
   const [activeTab, setActiveTab] = useState(
     typeof initialTab === 'number'
@@ -39,19 +36,19 @@ export default function WorkerVerification({navigation, route}) {
         backLabel="back"
         title={titleText}
         rightBtns={
-          <TrustScoreBadge score={total} size="sm" />
+          <TrustScoreBadge score={total} size="sm" showTierLabel={false} />
         }
       />
 
       {/* Content */}
       {activeTab === 0 ? (
-        <IDVerificationTab
+        <IDVerificationForm
           candidateId={candidateId}
           candidateName={candidateName}
           navigation={navigation}
         />
       ) : (
-        <HealthVerificationTab
+        <HealthVerificationForm
           candidateId={candidateId}
           candidateName={candidateName}
           navigation={navigation}
@@ -60,30 +57,6 @@ export default function WorkerVerification({navigation, route}) {
     </View>
   );
 }
-
-/* ─────────────────────────────────────────────────────────────────────────── */
-/*  ID Verification Tab                                                        */
-/* ─────────────────────────────────────────────────────────────────────────── */
-import IDVerificationForm from './IDVerificationForm';
-const IDVerificationTab = ({candidateId, candidateName, navigation}) => (
-  <IDVerificationForm
-    candidateId={candidateId}
-    candidateName={candidateName}
-    navigation={navigation}
-  />
-);
-
-/* ─────────────────────────────────────────────────────────────────────────── */
-/*  Health Verification Tab                                                    */
-/* ─────────────────────────────────────────────────────────────────────────── */
-import HealthVerificationForm from './HealthVerificationForm';
-const HealthVerificationTab = ({candidateId, candidateName, navigation}) => (
-  <HealthVerificationForm
-    candidateId={candidateId}
-    candidateName={candidateName}
-    navigation={navigation}
-  />
-);
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: color.white},

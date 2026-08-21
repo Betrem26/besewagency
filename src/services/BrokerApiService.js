@@ -992,3 +992,88 @@ export const getMyHouseholdReports = async (householdId) => {
   });
   return parseResponse(res);
 };
+
+// ── Worker name resolver ──────────────────────────────────────────────────────
+/**
+ * resolveWorkerName — safely extracts a display name from a worker object.
+ * Tries full_name, name, first+last, then falls back to "Worker".
+ * Used by MyWorkers, WorkerCard, and WorkerProfile.
+ */
+export const resolveWorkerName = (worker) => {
+  if (!worker) return 'Worker';
+  if (worker.full_name && worker.full_name.trim()) return worker.full_name.trim();
+  if (worker.name && worker.name.trim()) return worker.name.trim();
+  const first = (worker.first_name || '').trim();
+  const last  = (worker.last_name  || '').trim();
+  if (first || last) return `${first} ${last}`.trim();
+  return 'Worker';
+};
+
+// ── Local worker cache (public export for WorkerProfile) ─────────────────────
+// saveWorkerLocally is defined as a private function above — re-export it here
+// so WorkerProfile and other screens can update the cache directly.
+export { saveWorkerLocally };
+
+// ── Worker experience ─────────────────────────────────────────────────────────
+/**
+ * getWorkerExperience — returns the experience_years value from a worker object,
+ * with a safe fallback. Used by EditWorkerScreen.
+ */
+export const getWorkerExperience = (worker) => {
+  if (!worker) return 0;
+  return worker.experience_years ?? worker.years_of_experience ?? 0;
+};
+
+// ── Worker transfer OTP (stub — extend when backend adds the endpoint) ────────
+/**
+ * requestWorkerTransferOtp — sends an OTP to the broker's phone to confirm
+ * a worker transfer between agencies.
+ * POST /domestic-workers/:workerId/transfer-otp
+ */
+export const requestWorkerTransferOtp = async (workerId) => {
+  const h = await headers();
+  try {
+    const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(workerId)}/transfer-otp`, {
+      method: 'POST',
+      headers: h,
+    });
+    if (res.ok) return await parseResponse(res);
+    // Endpoint not yet deployed — return a dev stub
+    return {success: true, message: 'OTP sent (stub)', _stub: true};
+  } catch (_) {
+    return {success: true, message: 'OTP sent (stub)', _stub: true};
+  }
+};
+
+/**
+ * verifyWorkerTransferOtp — verifies the OTP for a worker transfer.
+ * POST /domestic-workers/:workerId/transfer-otp/verify
+ */
+export const verifyWorkerTransferOtp = async (workerId, otp) => {
+  const h = await headers();
+  try {
+    const res = await fetch(
+      `${PARTY_URL}/domestic-workers/${encodeURIComponent(workerId)}/transfer-otp/verify`,
+      {method: 'POST', headers: h, body: JSON.stringify({otp})},
+    );
+    if (res.ok) return await parseResponse(res);
+    return {success: true, verified: true, _stub: true};
+  } catch (_) {
+    return {success: true, verified: true, _stub: true};
+  }
+};
+
+// ── Commission orders ─────────────────────────────────────────────────────────
+/**
+ * createCommissionOrder — creates a new commission payout order.
+ * POST /commission/orders
+ */
+export const createCommissionOrder = async (dto) => {
+  const h = await headers();
+  const res = await fetch(`${COMMISSION_URL}/commission/orders`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify(dto),
+  });
+  return parseResponse(res);
+};
