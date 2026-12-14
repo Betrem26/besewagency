@@ -1,9 +1,10 @@
-// ── Production cloud services ─────────────────────────────────────────────
+// ── API base URLs ─────────────────────────────────────────────────────────────
+// Production direct-to-service URLs.
 const ACCOUNT_URL    = 'https://account.besewonline.com';
 const PARTY_URL      = 'https://party.besewonline.com';
-const JOB_URL        = 'https://jobs.besewonline.com';
-const COMMISSION_URL = 'https://commission.besewonline.com/api';
-const MATCHING_URL   = 'https://matching.besewonline.com';
+const JOB_URL        = 'https://job.besewonline.com';
+const COMMISSION_URL = 'https://account.besewonline.com';   // no dedicated commission service yet
+const MATCHING_URL   = 'https://account.besewonline.com';   // no dedicated matching service yet
 const AGENCY_URL     = 'https://agency.besewonline.com';
 const CANDIDATE_URL  = 'https://candidate.besewonline.com';
 

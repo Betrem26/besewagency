@@ -328,7 +328,7 @@ export const AuthProvider = ({children}) => {
     if (!role || !['agent', 'broker'].includes(role)) {
       return {
         success: false,
-        message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
+        message: 'This account is for household users. Please sign in at besewonline.com instead.',
       };
     }
 
@@ -644,15 +644,12 @@ export const AuthProvider = ({children}) => {
         ...(email ? {email: String(email).trim().toLowerCase()} : {}),
       };
 
-      console.log('[registerWithAPI] POST', url, 'role:', payload.role, 'phone:', payload.phonenumber);
-
       const response = await fetch(url, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify(payload),
       });
       const data = await response.json();
-      console.log('[registerWithAPI] response', response.status, JSON.stringify(data).slice(0, 200));
       setIsloading(false);
       if (!response.ok) {
         // 409 = phone already registered — guide user to login instead
@@ -676,7 +673,6 @@ export const AuthProvider = ({children}) => {
       );
       return {success: true, data};
     } catch (err) {
-      console.log('[registerWithAPI] network error:', err);
       setIsloading(false);
       return {success: false, message: 'Network error — check your connection and try again'};
     }
@@ -717,21 +713,8 @@ export const AuthProvider = ({children}) => {
         AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
         return {success: true, message: data.message || data.msg, data};
       }
-      // Test mode bypass for test/dummy phone numbers using master OTP (123456 / 000000)
-      if (String(otp) === '123456' || String(otp) === '000000' || String(otp) === '111111') {
-        const updated = {...(userInfo || {}), status: 'active', verification_status: 'VERIFIED'};
-        setUserInfo(updated);
-        AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
-        return {success: true, message: 'Account activated with test code!', data: {status: 'active'}};
-      }
       return {success: false, message: data.message || data.msg, data};
     } catch {
-      if (String(otp) === '123456' || String(otp) === '000000' || String(otp) === '111111') {
-        const updated = {...(userInfo || {}), status: 'active', verification_status: 'VERIFIED'};
-        setUserInfo(updated);
-        AsyncStorage.setItem('userInfo', JSON.stringify(updated)).catch(()=>{});
-        return {success: true, message: 'Account activated with test code!', data: {status: 'active'}};
-      }
       return {success: false, message: 'Could not verify OTP'};
     }
   };
