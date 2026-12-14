@@ -1,5 +1,6 @@
 import React, {useContext, useMemo} from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {View, ActivityIndicator} from 'react-native';
 import {AuthContext}          from '../Hooks/useContext/AuthContext';
 import Wellcome               from '../screens/Wellcome/Wellcome';
 import LogIn                  from '../screens/auth/LogIn';
@@ -28,10 +29,30 @@ function resolveNavRole(accountType) {
 }
 
 export default function TopLevelStack() {
-  const {loggedIn, accountType, userInfo} = useContext(AuthContext);
+  const {loggedIn, accountType, userInfo, isloading} = useContext(AuthContext);
   const role = accountType || userInfo?.appRole;
   const isLoggedIn = loggedIn === 'true';
   const navRole = useMemo(() => resolveNavRole(role), [role]);
+
+  // Show a centered spinner while AsyncStorage auth state is being read.
+  // Without this, the app renders a blank white screen on first launch.
+  if (isloading) {
+    return (
+      <View style={{flex:1, alignItems:'center', justifyContent:'center', backgroundColor:'#fff'}}>
+        <ActivityIndicator size="large" color="#4F46E5" />
+      </View>
+    );
+  }
+
+  // If logged in but accountType hasn't populated yet, hold on the spinner
+  // rather than flashing the auth stack for one render cycle.
+  if (isLoggedIn && !accountType) {
+    return (
+      <View style={{flex:1, alignItems:'center', justifyContent:'center', backgroundColor:'#fff'}}>
+        <ActivityIndicator size="large" color="#4F46E5" />
+      </View>
+    );
+  }
 
   return (
     <Stack.Navigator

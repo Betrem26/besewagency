@@ -125,7 +125,7 @@ function Field({
 }
 
 export default function SignUp({navigation}) {
-  const {registerWithAPI} = useContext(AuthContext);
+  const {registerWithAPI, sendOTP, verifyOTP} = useContext(AuthContext);
   const {translate} = useLocalization();
   const t = (k) => translate(`auth.${k}`);
 
@@ -147,6 +147,9 @@ export default function SignUp({navigation}) {
   const [role, setRole] = useState(null);
   const [isLoading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [registeredPhone, setRegisteredPhone] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [modal, setModal] = useState({
     visible: false,
     fail: false,
@@ -207,8 +210,8 @@ export default function SignUp({navigation}) {
       }
     }
     if (step === 2) {
-      if (!form.password || form.password.length < 6) {
-        showErr('Password must be at least 6 characters.');
+      if (!form.password || form.password.length < 8) {
+        showErr('Password must be at least 8 characters.');
         return false;
       }
       if (form.password !== form.confirm) {
@@ -254,17 +257,39 @@ export default function SignUp({navigation}) {
         }),
       );
 
-      // Account created — OTP verification happens in the profile section after sign-in.
-      // Send user to login now; they'll verify phone from their profile/account screen.
-      showOk(t('account_created_msg'), true);
+      // Send OTP to verify the registered phone, then advance to OTP step.
+      setRegisteredPhone(phonenumber);
+      await sendOTP(phonenumber);
+      setOtp('');
+      setOtpError('');
+      setStep(3);
     } catch {
       showErr('Network error. Please check your connection.');
     }
     setLoading(false);
   };
 
-  const handleModalClose = () => {
-    const goLogin = modal.goLogin;
+  const handleVerifyOtp = async () => {
+    if (!otp || otp.length < 4) {
+      setOtpError('Please enter the OTP code sent to your phone.');
+      return;
+    }
+    setLoading(true);
+    setOtpError('');
+    try {
+      const result = await verifyOTP(registeredPhone, otp);
+      if (result.success) {
+        showOk(t('account_created_msg'), true);
+      } else {
+        setOtpError(result.message || 'Incorrect OTP. Please try again.');
+      }
+    } catch {
+      setOtpError('Network error. Please check your connection.');
+    }
+    setLoading(false);
+  };
+
+  const handleModalClose = () => {    const goLogin = modal.goLogin;
     setModal(p => ({...p, visible: false, goLogin: false}));
     if (goLogin) navigation.navigate('login');
   };
@@ -470,7 +495,7 @@ export default function SignUp({navigation}) {
             <>
               <Text style={s.cardTitle}>Verify Phone</Text>
               <Text style={s.cardSub}>
-                An OTP code was sent to {fullPhone()}.{'\n'}Enter it below to activate your account.
+                An OTP code was sent to {registeredPhone || fullPhone()}.{'\n'}Enter it below to activate your account.
               </Text>
               <View style={s.field}>
                 <MaterialCommunityIcons name="message-text-outline" size={18} color="#9CA3AF"/>
@@ -479,16 +504,21 @@ export default function SignUp({navigation}) {
                   placeholder="000000"
                   placeholderTextColor="#9CA3AF"
                   value={otp}
-                  onChangeText={v => setOtp(v.replace(/\D/g,'').slice(0,6))}
+                  onChangeText={v => { setOtp(v.replace(/\D/g,'').slice(0,6)); setOtpError(''); }}
                   keyboardType="number-pad"
                   maxLength={6}
                 />
               </View>
+              {!!otpError && (
+                <Text style={{color: 'red', fontSize: scale(12), fontFamily: 'Kanit-Regular', marginBottom: 8}}>
+                  {otpError}
+                </Text>
+              )}
               <TouchableOpacity
                 style={{alignSelf:'flex-end', marginBottom:8}}
                 onPress={async () => {
                   setLoading(true);
-                  await sendOTP(fullPhone());
+                  await sendOTP(registeredPhone || fullPhone());
                   setLoading(false);
                   showOk('OTP resent to your phone.', false);
                 }}>

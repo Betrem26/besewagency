@@ -400,12 +400,12 @@ export const AuthProvider = ({children}) => {
 
     setUserInfo(normalizedUserInfo);
     await AsyncStorage.setItem('userInfo', JSON.stringify(normalizedUserInfo));
-    await AsyncStorage.setItem('loggedIn', 'true');
-    setLoggedIn('true');
-    setWellcomeShown('true');
     await AsyncStorage.setItem('accountType', role);
     await AsyncStorage.setItem('appRole', role);
     setaccountType(role);
+    await AsyncStorage.setItem('loggedIn', 'true');
+    setLoggedIn('true');
+    setWellcomeShown('true');
 
     const token = data.access_token || data.token || data.accessToken;
     if (token) {
@@ -444,6 +444,27 @@ export const AuthProvider = ({children}) => {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(locationPayload),
+        });
+      } catch (_) {} // best-effort — never block login
+    }
+
+    if (resolvedPartyId && token && role === 'agent') {
+      const agentPartyPayload = {
+        entity_type: 'AGENCY',
+        party_type:  {id: 2, name: 'agency'},
+        region:      pendingRegion  || normalizedUserInfo.region  || undefined,
+        subcity:     pendingSubcity || normalizedUserInfo.subcity || undefined,
+        woreda:      pendingWoreda  || normalizedUserInfo.woreda  || undefined,
+      };
+      try {
+        await fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(resolvedPartyId)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(agentPartyPayload),
         });
       } catch (_) {} // best-effort — never block login
     }
@@ -506,7 +527,7 @@ export const AuthProvider = ({children}) => {
       ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
 
       const serverRoleIsTrusted =
-        explicitServerRole && ['broker', 'agency', 'agent', 'broker'].includes(
+        explicitServerRole && ['broker', 'agency', 'agent'].includes(
           String(explicitServerRole).toLowerCase(),
         );
 
