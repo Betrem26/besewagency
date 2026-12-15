@@ -49,7 +49,7 @@ export default function LogIn({navigation}) {
       showError(t('enter_password_error'));
       return;
     }
-    if (password.trim().length < 6) {
+    if (password.trim().length < 8) {
       showError(t('password_min_length'));
       return;
     }

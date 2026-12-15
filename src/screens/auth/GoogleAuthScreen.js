@@ -105,6 +105,24 @@ export default function GoogleAuthScreen({navigation}) {
     }
   };
 
+  const onWebViewError = (syntheticEvent) => {
+    const {nativeEvent} = syntheticEvent;
+    // ERR_TIMED_OUT (-8) or any connection error — the emulator has no internet
+    // Show a friendly message and go back instead of a broken white page
+    setLoading(false);
+    showError(
+      'Google sign-in is not available in this environment.\n\nPlease use phone + password to sign in instead.',
+    );
+  };
+
+  const onHttpError = (syntheticEvent) => {
+    const {nativeEvent} = syntheticEvent;
+    if (nativeEvent.statusCode >= 500) {
+      setLoading(false);
+      showError('Google sign-in is temporarily unavailable. Please use phone + password.');
+    }
+  };
+
   const onShouldStart = (request) => {
     const url = request?.url || '';
     const auth = extractAuthFromUrl(url);
@@ -141,6 +159,8 @@ export default function GoogleAuthScreen({navigation}) {
         onLoadEnd={() => setLoading(false)}
         onNavigationStateChange={onNavChange}
         onShouldStartLoadWithRequest={onShouldStart}
+        onError={onWebViewError}
+        onHttpError={onHttpError}
         startInLoadingState
         javaScriptEnabled
         domStorageEnabled
@@ -157,7 +177,7 @@ export default function GoogleAuthScreen({navigation}) {
         message={modal.message}
         handleClose={() => {
           setModal(p => ({...p, visible: false}));
-          navigation.goBack();
+          if (modal.fail) navigation.goBack();
         }}
       />
     </View>
