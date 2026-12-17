@@ -94,7 +94,8 @@ const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
   if (!appRole && accountRole) {
     if (accountRole === 'broker') appRole = 'broker';
     else if (accountRole === 'agency') appRole = 'agent';
-    else if (accountRole === 'employee') appRole = 'broker';
+    // NOTE: 'employee' maps to 'employee' in backend app-role.mapper.ts, NOT to 'broker'.
+    // Do NOT escalate employee → broker here; that account type is not valid in this app.
     else if (accountRole === 'user' || accountRole === 'household') {
       appRole = 'household';
     }

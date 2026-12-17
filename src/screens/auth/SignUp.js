@@ -258,7 +258,9 @@ export default function SignUp({navigation}) {
       );
 
       // Send OTP to verify the registered phone, then advance to OTP step.
+      // Persist so Resend OTP works if the component remounts (back-stack, low-memory kill).
       setRegisteredPhone(phonenumber);
+      await AsyncStorage.setItem('pendingOtpPhone', phonenumber);
       await sendOTP(phonenumber);
       setOtp('');
       setOtpError('');
@@ -279,6 +281,7 @@ export default function SignUp({navigation}) {
     try {
       const result = await verifyOTP(registeredPhone, otp);
       if (result.success) {
+        AsyncStorage.removeItem('pendingOtpPhone').catch(() => {});
         showOk(t('account_created_msg'), true);
       } else {
         setOtpError(result.message || 'Incorrect OTP. Please try again.');
@@ -517,8 +520,14 @@ export default function SignUp({navigation}) {
               <TouchableOpacity
                 style={{alignSelf:'flex-end', marginBottom:8}}
                 onPress={async () => {
+                  // If the component remounted (back-stack, low-memory kill), registeredPhone
+                  // state resets to ''. Fall back to the persisted AsyncStorage value so the
+                  // OTP is delivered to the correct number and not to an empty string.
+                  const phone = registeredPhone ||
+                    (await AsyncStorage.getItem('pendingOtpPhone')) ||
+                    fullPhone();
                   setLoading(true);
-                  await sendOTP(registeredPhone || fullPhone());
+                  await sendOTP(phone);
                   setLoading(false);
                   showOk('OTP resent to your phone.', false);
                 }}>

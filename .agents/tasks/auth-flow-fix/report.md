@@ -2,7 +2,32 @@
 
 **Date**: 2025  
 **Branch**: Betre  
-**Files changed**: `src/Hooks/useContext/AuthContext.js`
+**Files changed**: `src/Hooks/useContext/AuthContext.js`, `src/config/api.js`, `src/screens/auth/SignUp.js`
+
+---
+
+## Review Findings Fixed (round 2 — review.json CHANGES_REQUESTED)
+
+### Finding 1 — employee→broker role escalation (Fixed)
+
+`resolveAppRoleFromLogin` previously mapped `role: 'employee'` to `appRole: 'broker'`. The backend's `app-role.mapper.ts` maps `employee → employee`, not `employee → broker`. An account with `role: 'employee'` receives `app_role: 'employee'` in the JWT and in `SecureLoginResponseDto.user.app_role`. When tier 1 resolves to `'employee'`, the trust check (`['broker','agency','agent'].includes(...)`) rejects it, and the code fell through to the tier-2 branch where `employee → broker` incorrectly granted broker access.
+
+**Fix** (`src/Hooks/useContext/AuthContext.js`): Removed the `else if (accountRole === 'employee') appRole = 'broker'` branch and replaced with a comment explaining the backend contract. Employee accounts will now correctly be blocked (the final `!['agent','broker'].includes(appRole)` guard handles them).
+
+### Finding 2 — COMMISSION_URL and MATCHING_URL stubs not marked (Fixed)
+
+Both were aliased to `account.besewonline.com` without any indication they were stubs. Any screen calling a commission or matching path gets a 404 silently.
+
+**Fix** (`src/config/api.js`): Added explicit `// STUB` comments on both constants documenting that no dedicated services are deployed yet and that callers will receive a 404 for service-specific paths.
+
+### Finding 3 — OTP Resend loses phone on session-restore (Fixed)
+
+The Resend OTP button in SignUp called `sendOTP(registeredPhone || fullPhone())`. If the component remounts (Android back-stack, low-memory kill), `registeredPhone` resets to `''` and `fullPhone()` returns `+251` (empty local part), so the OTP is sent to a non-existent number.
+
+**Fix** (`src/screens/auth/SignUp.js`):
+- After registration succeeds and before `sendOTP`, added `AsyncStorage.setItem('pendingOtpPhone', phonenumber)` to persist the phone number.
+- Resend button now reads `registeredPhone || AsyncStorage.getItem('pendingOtpPhone') || fullPhone()` so after a remount it always has the correct number.
+- After successful OTP verification, `AsyncStorage.removeItem('pendingOtpPhone')` cleans up the persisted value.
 
 ---
 
