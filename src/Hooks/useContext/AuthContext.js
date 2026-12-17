@@ -499,8 +499,8 @@ export const AuthProvider = ({children}) => {
         body: JSON.stringify(body),
       });
       const data = await response.json();
-      setIsloading(false);
       if (!response.ok) {
+        setIsloading(false);
         return {
           success: false,
           message: data.message || data.msg || data.error || 'Invalid credentials',
@@ -541,6 +541,7 @@ export const AuthProvider = ({children}) => {
 
       // If still unresolved, block — this app is broker/agency only
       if (!appRole || !['agent', 'broker'].includes(appRole)) {
+        setIsloading(false);
         return {
           success: false,
           message: 'Invalid credentials. This app is for licensed brokers and agencies only.',
@@ -552,7 +553,9 @@ export const AuthProvider = ({children}) => {
         userObject.phonenumber ||
         userObject.phone_number ||
         (isPhone ? normalizePhone(trimmed) : null) ||
-        null;      const loginResult = await login({
+        null;
+
+      const loginResult = await login({
         ...userObject,
         ...accountInfo,
         access_token: accessToken,
@@ -569,6 +572,7 @@ export const AuthProvider = ({children}) => {
         phone_number: accountPhone,
         account_type: appRole === 'broker' ? 2 : appRole === 'household' ? 4 : 1,
       });
+      setIsloading(false);
       if (loginResult && loginResult.success === false) {
         return loginResult;
       }
