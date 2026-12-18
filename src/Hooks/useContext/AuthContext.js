@@ -94,6 +94,8 @@ const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
   if (!appRole && accountRole) {
     if (accountRole === 'broker') appRole = 'broker';
     else if (accountRole === 'agency') appRole = 'agent';
+    // admin has agency-level access on besewonline.com — map to agent dashboard
+    else if (accountRole === 'admin') appRole = 'agent';
     // NOTE: 'employee' maps to 'employee' in backend app-role.mapper.ts, NOT to 'broker'.
     // Do NOT escalate employee → broker here; that account type is not valid in this app.
     else if (accountRole === 'user' || accountRole === 'household') {
@@ -525,17 +527,20 @@ export const AuthProvider = ({children}) => {
         accountInfo.appRole,
         userObject.role,       // account-service 'broker' role is reliable
         accountInfo.role,
-      ].find(value => ['agent', 'agency', 'broker', 'household'].includes(String(value || '').toLowerCase()));
+      ].find(value => ['agent', 'agency', 'broker', 'household', 'admin'].includes(String(value || '').toLowerCase()));
 
       const serverRoleIsTrusted =
-        explicitServerRole && ['broker', 'agency', 'agent'].includes(
+        explicitServerRole && ['broker', 'agency', 'agent', 'admin'].includes(
           String(explicitServerRole).toLowerCase(),
         );
 
+      // Map admin → agent for app navigation (admin has agency-level access)
+      const mappedServerRole = explicitServerRole === 'admin' ? 'agency' : explicitServerRole;
+
       let appRole = serverRoleIsTrusted
-        ? getRoleFromAccountType(explicitServerRole)          // server app_role is authoritative
+        ? getRoleFromAccountType(mappedServerRole)            // server app_role is authoritative
         : getRoleFromAccountType(storedAppRole) ||            // stored signup choice fallback
-          getRoleFromAccountType(explicitServerRole);         // last resort
+          getRoleFromAccountType(mappedServerRole);           // last resort
 
       // Clear storedAppRole after use — prevents leaking between accounts on same device
       await AsyncStorage.removeItem('appRole').catch(() => {});
