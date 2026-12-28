@@ -25,10 +25,7 @@ const getRoleFromAccountType = (accountType) => {
   if (accountType == 1 || accountType === 'agent') return 'agent';
   if (accountType == 2 || accountType === 'broker') return 'broker';
   if (accountType == 3 || accountType === 'agency' || accountType === 'employee') return 'agent';
-  if (accountType == 4 || accountType === 'household') return 'household';
-  // NOTE: 'user' is intentionally NOT mapped to household here.
-  // account-service uses role:'user' for both brokers AND households.
-  // The actual app role must come from AsyncStorage 'appRole' set at signup.
+  if (accountType == 4 || accountType === 'household' || accountType === 'user') return 'agent';
   return null;
 };
 
@@ -96,11 +93,8 @@ const resolveAppRoleFromLogin = (userObject = {}, accessToken) => {
     else if (accountRole === 'agency') appRole = 'agent';
     // admin has agency-level access on besewonline.com — map to agent dashboard
     else if (accountRole === 'admin') appRole = 'agent';
-    // NOTE: 'employee' maps to 'employee' in backend app-role.mapper.ts, NOT to 'broker'.
-    // Do NOT escalate employee → broker here; that account type is not valid in this app.
-    else if (accountRole === 'user' || accountRole === 'household') {
-      appRole = 'household';
-    }
+    // household/user accounts from besewonline.com go to agent dashboard
+    else if (accountRole === 'user' || accountRole === 'household') appRole = 'agent';
   }
   if (!appRole && accessToken) {
     const claims = decodeJwtPayload(accessToken) || {};
@@ -327,11 +321,11 @@ export const AuthProvider = ({children}) => {
       getRoleFromAccountType(storedAppRole) ||
       null;
 
-    // Only broker and agent allowed — block everything else
+    // Only broker and agent allowed — block everything else (employee etc.)
     if (!role || !['agent', 'broker'].includes(role)) {
       return {
         success: false,
-        message: 'This account is for household users. Please sign in at besewonline.com instead.',
+        message: 'Access denied. Please contact support.',
       };
     }
 
@@ -527,15 +521,18 @@ export const AuthProvider = ({children}) => {
         accountInfo.appRole,
         userObject.role,       // account-service 'broker' role is reliable
         accountInfo.role,
-      ].find(value => ['agent', 'agency', 'broker', 'household', 'admin'].includes(String(value || '').toLowerCase()));
+      ].find(value => ['agent', 'agency', 'broker', 'household', 'admin', 'user'].includes(String(value || '').toLowerCase()));
 
       const serverRoleIsTrusted =
-        explicitServerRole && ['broker', 'agency', 'agent', 'admin'].includes(
+        explicitServerRole && ['broker', 'agency', 'agent', 'admin', 'household', 'user'].includes(
           String(explicitServerRole).toLowerCase(),
         );
 
-      // Map admin → agent for app navigation (admin has agency-level access)
-      const mappedServerRole = explicitServerRole === 'admin' ? 'agency' : explicitServerRole;
+      // Map admin/household/user → agent for app navigation
+      const mappedServerRole =
+        (explicitServerRole === 'admin' || explicitServerRole === 'household' || explicitServerRole === 'user')
+          ? 'agency'
+          : explicitServerRole;
 
       let appRole = serverRoleIsTrusted
         ? getRoleFromAccountType(mappedServerRole)            // server app_role is authoritative

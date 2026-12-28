@@ -112,7 +112,8 @@ export default function BrokerRequestFeed({navigation, route}) {
            return;
          }
          const claimedReq = {...req, status:REQUEST_STATUS.ASSIGNED, agency_id:brokerId, agency_name:brokerName};
-         navigation.navigate('assign-worker', {request: claimedReq});
+         // Open new detail screen (Accept & Upload flow) instead of legacy assign-worker
+         navigation.navigate('request-detail', {request: claimedReq});
        }}]);
   };
 
@@ -158,7 +159,7 @@ export default function BrokerRequestFeed({navigation, route}) {
           <View style={styles.targetedBadge}>
             <MaterialCommunityIcons name="target" size={11} color="#fff"/>
             <Text style={{color:'#fff',fontSize:scale(9),fontFamily:'Nunito-Bold',marginLeft:3}}>
-              Sent to you
+              {req.worker_name_hint ? 'Worker Requested' : 'Sent to you'}
             </Text>
           </View>
         )}
@@ -174,6 +175,12 @@ export default function BrokerRequestFeed({navigation, route}) {
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
               📍 {String(req.region || '—')}{req.woreda ? ` · ${req.woreda}` : ''} · {String(req.experience_level || '—')}
             </Text>
+            {/* Worker-first: show requested worker hint */}
+            {req.worker_name_hint ? (
+              <Text style={{fontSize:scale(10),fontFamily:'Nunito-Bold',color:'#4F46E5',marginTop:2}}>
+                👤 Requested: {String(req.worker_name_hint)}{req.preferred_start_date ? `  ·  ${req.preferred_start_date}` : ''}
+              </Text>
+            ) : null}
             {req.schedule && (
               <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
                 📅 {String(req.schedule)}
@@ -200,11 +207,19 @@ export default function BrokerRequestFeed({navigation, route}) {
               <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>Claim & Find Worker</Text>
             </TouchableOpacity>
           )}
+          {/* Targeted request — skip claim step, go straight to accept & upload */}
+          {req.status===REQUEST_STATUS.PENDING && req.agency_id===brokerId && (
+            <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#16A34A',marginTop:4}]}
+              onPress={()=>navigation.navigate('request-detail', {request: req})}>
+              <MaterialCommunityIcons name="file-upload-outline" size={14} color={color.white}/>
+              <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>View & Accept Request</Text>
+            </TouchableOpacity>
+          )}
           {isMine && req.status===REQUEST_STATUS.ASSIGNED && (
-            <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#9C27B0'}]}
-              onPress={()=>navigation.navigate('assign-worker', {request: req})}>
-              <MaterialCommunityIcons name="account-search-outline" size={14} color={color.white}/>
-              <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>Select Worker</Text>
+            <TouchableOpacity style={[styles.claimBtn,{backgroundColor:'#16A34A'}]}
+              onPress={()=>navigation.navigate('request-detail', {request: req})}>
+              <MaterialCommunityIcons name="file-upload-outline" size={14} color={color.white}/>
+              <Text style={[{color:color.white,fontSize:scale(11),fontFamily:'Nunito-Bold',marginLeft:4}]}>Accept & Upload Contract</Text>
             </TouchableOpacity>
           )}
           {isMine && [REQUEST_STATUS.PROPOSAL_SENT, REQUEST_STATUS.MATCH_ACCEPTED].includes(req.status) && (

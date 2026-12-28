@@ -24,7 +24,7 @@ import {AuthContext} from '../../../Hooks/useContext/AuthContext';
 import {TrustScoreContext, calculateTrustScore} from '../../../Hooks/useContext/TrustScoreContext';
 import {WORKING_DAYS} from '../../../Hooks/useContext/JobRequestContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile, requestWorkerTransferOtp, verifyWorkerTransferOtp} from '../../../services/BrokerApiService';
+import {registerDomesticWorker, getBrokerWorkers, registerWorkerPartyProfile, requestWorkerTransferOtp, verifyWorkerTransferOtp, uploadWorkerPhoto} from '../../../services/BrokerApiService';
 import OTPVerification from '../../../components/OTPVerification';
 import {PARTY_URL} from '../../../config/api';
 import {parseDateParts, buildDateString, validateDateParts} from './dateUtils';
@@ -779,6 +779,24 @@ export default function RegisterDomesticWorker({navigation}) {
       if (regResult?._note === 'already_registered' || regResult?._existing) {
         promptWorkerTransfer(phone);
         return;
+      }
+
+      // Step 3 — Upload worker photo to their PartyProfile (best-effort, non-blocking)
+      // This makes the photo visible on the web find-workers page.
+      if (photoUri && workerPartyId) {
+        uploadWorkerPhoto(workerPartyId, photoUri)
+          .then(serverUrl => {
+            if (serverUrl) {
+              // Update local cache with the server photo URL
+              saveWorkerLocally({
+                ...payload,
+                photo_url: serverUrl,
+                profile_photo_url: serverUrl,
+                _source: 'service',
+              }).catch(() => {});
+            }
+          })
+          .catch(() => {}); // never throw — photo upload is optional
       }
 
       // Update TrustScoreContext with the same verification flags

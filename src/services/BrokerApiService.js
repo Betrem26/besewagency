@@ -389,6 +389,9 @@ export const registerDomesticWorker = async (dto) => {
   // Build the CreateDomesticWorkerProfileDto — only fields the server accepts
   const workerPayload = {
     party_id:            dto.party_id,
+    full_name:           dto.full_name,           // ← worker display name
+    broker_party_id:     dto.broker_party_id,
+    photo_url:           dto.photo_url || dto.profile_photo_url || dto.photo || undefined, // ← worker photo
     offered_services:    dto.offered_services,
     employment_type:     dto.employment_type,
     availability_status: dto.availability_status || 'available',
@@ -398,13 +401,11 @@ export const registerDomesticWorker = async (dto) => {
     salary_currency:     dto.salary_currency || 'ETB',
     accepts_live_in:     dto.accepts_live_in,
     special_skills:      dto.special_skills || [],
-    broker_party_id:     dto.broker_party_id,
+    languages:           dto.languages || [],
+    gender:              dto.gender,
+    age:                 dto.age,
     available_days:      dto.available_days,
     available_slots:     dto.available_slots,
-    verification_status: 'VERIFIED',
-    status:              'active',
-    is_active:           true,
-    verified:            true,
   };
   // Remove undefined fields
   Object.keys(workerPayload).forEach(k => {
@@ -440,6 +441,47 @@ export const registerDomesticWorker = async (dto) => {
 };
 
 /**
+ * Upload a photo for a domestic worker's PartyProfile.
+ * Uses multipart/form-data PUT /party-profiles/:partyId
+ * Returns the server photo URL or null on failure.
+ */
+export const uploadWorkerPhoto = async (workerPartyId, photoUri) => {
+  if (!workerPartyId || !photoUri) return null;
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) return null;
+
+    // Build file object from local URI
+    const clean = String(photoUri).split('?')[0];
+    const ext = (clean.split('.').pop() || 'jpg').toLowerCase();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const fileObj = { uri: photoUri, type: mime, name: `worker_photo.${ext === 'jpeg' ? 'jpg' : ext}` };
+
+    const formData = new FormData();
+    formData.append('photo', fileObj);
+
+    const res = await fetch(`${PARTY_URL}/party-profiles/${encodeURIComponent(workerPartyId)}`, {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token.replace(/^Bearer\s+/i, '').trim()}`,
+        // Do NOT set Content-Type — let fetch set multipart boundary automatically
+      },
+      body: formData,
+    });
+
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const serverPhotoUrl = data?.photo || data?.data?.photo || null;
+      return serverPhotoUrl;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Search verified domestic workers in Party Service.
  * GET /domestic-workers/search
  */
@@ -471,13 +513,25 @@ export const getDomesticWorkerProfile = async (partyId) => {
 export const updateDomesticWorkerProfile = async (partyId, dto) => {
   const h = await headers();
   // Only send fields the UpdateDomesticWorkerProfileDto accepts
-  const allowed = ['offered_services','employment_type','availability_status',
-    'preferred_location','experience_years','salary_expectation','salary_currency',
-    'accepts_live_in','special_skills','trust_score','trust_tier',
-    'id_verified','health_verified','background_checked',
-    'family_refs_verified','employer_refs_positive','community_ref_verified','peer_refs_verified',
-    'family_references','employer_references','community_reference','training_reference','peer_references',
-    'available_days','available_slots','multi_household'];
+  const allowed = [
+    'full_name', 'phone_number', 'photo_url',
+    'offered_services', 'employment_type', 'availability_status',
+    'preferred_location', 'experience_years', 'salary_expectation', 'salary_currency',
+    'accepts_live_in', 'special_skills', 'languages',
+    'available_days', 'available_slots', 'multi_household',
+    'trust_score', 'trust_tier',
+    // Verification flags
+    'id_verified', 'fayda_id_verified',
+    'health_verified', 'full_medical_cert',
+    'background_checked', 'police_clearance',
+    'guarantor_verified', 'work_reference_verified',
+    'training_certified',
+    // References
+    'family_refs_verified', 'employer_refs_positive',
+    'community_ref_verified', 'peer_refs_verified',
+    'family_references', 'employer_references',
+    'community_reference', 'training_reference', 'peer_references',
+  ];
   const clean = {};
   allowed.forEach(k => { if (dto[k] !== undefined) clean[k] = dto[k]; });
   const res = await fetch(`${PARTY_URL}/domestic-workers/${encodeURIComponent(partyId)}`, {

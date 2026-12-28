@@ -11,6 +11,7 @@ import CreateContractScreen from '../../../../screens/agent/contracts/CreateCont
 import BrokerWallet         from '../../../../screens/broker/BrokerWallet';
 import BrokerReportsScreen  from '../../../../screens/broker/BrokerReportsScreen';
 import BrokerEditProfileScreen from '../../../../screens/broker/BrokerEditProfileScreen';
+import TransactionHistoryScreen from '../../../../screens/broker/TransactionHistoryScreen';
 
 const Stack = createNativeStackNavigator();
 export default function BrokerAccountStack() {
@@ -31,6 +32,8 @@ export default function BrokerAccountStack() {
       <Stack.Screen name="broker-reports"    component={BrokerReportsScreen}/>
       {/* Edit profile */}
       <Stack.Screen name="edit-profile"      component={BrokerEditProfileScreen}/>
+      {/* Transaction history */}
+      <Stack.Screen name="transaction-history" component={TransactionHistoryScreen}/>
     </Stack.Navigator>
   );
 }

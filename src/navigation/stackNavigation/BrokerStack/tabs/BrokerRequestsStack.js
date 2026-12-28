@@ -1,6 +1,7 @@
 ﻿import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import BrokerRequestFeed          from '../../../../screens/broker/BrokerRequestFeed';
+import RequestDetailSheet         from '../../../../screens/broker/RequestDetailSheet';
 import CreateContractScreen       from '../../../../screens/agent/contracts/CreateContractScreen';
 import ContractDetailScreen       from '../../../../screens/agent/contracts/ContractDetailScreen';
 import RegisterDomesticWorker     from '../../../../screens/agent/household/RegisterDomesticWorker';
@@ -16,10 +17,13 @@ const Stack = createNativeStackNavigator();
 export default function BrokerRequestsStack() {
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
-      {/* Requests feed ΓÇö claim ΓåÆ match ΓåÆ proposal */}
+      {/* Requests feed */}
       <Stack.Screen name="broker-req-home"          component={BrokerRequestFeed}/>
 
-      {/* Contract creation after proposal accepted */}
+      {/* ── NEW: Accept & Upload signed contract (replaces legacy proposal flow) ── */}
+      <Stack.Screen name="request-detail"           component={RequestDetailSheet}/>
+
+      {/* Contract management */}
       <Stack.Screen name="create-contract"          component={CreateContractScreen}/>
       <Stack.Screen name="contract-detail"          component={ContractDetailScreen}/>
 

@@ -168,9 +168,9 @@ export default function EnhancedHomeScreen({navigation}) {
             : allWorkers;
           candidateCount = String(myWorkers.length);
 
-          // Placements = workers with availability_status === 'placed'
+          // Placements = workers currently assigned/placed with a household
           const placed = myWorkers.filter(
-            w => (w.availability_status || '').toLowerCase() === 'placed',
+            w => ['assigned', 'active', 'placed'].includes((w.availability_status || '').toLowerCase()),
           ).length;
           placementCount = String(placed);
         }

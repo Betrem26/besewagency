@@ -8,6 +8,7 @@ import ContractDetailScreen from '../../../../screens/agent/contracts/ContractDe
 import SalaryTrackerScreen  from '../../../../screens/agent/payments/SalaryTrackerScreen';
 import DisputeScreen        from '../../../../screens/agent/disputes/DisputeScreen';
 import BrokerWallet         from '../../../../screens/broker/BrokerWallet';
+import TransactionHistoryScreen from '../../../../screens/broker/TransactionHistoryScreen';
 
 const Stack = createNativeStackNavigator();
 export default function BrokerContractsStack() {
@@ -25,8 +26,9 @@ export default function BrokerContractsStack() {
       <Stack.Screen name="contract-detail"    component={ContractDetailScreen}/>
       <Stack.Screen name="create-contract"    component={CreateContractScreen}/>
       {/* ── Other ── */}
-      <Stack.Screen name="salary-tracker"     component={SalaryTrackerScreen}/>
-      <Stack.Screen name="dispute"            component={DisputeScreen}/>
+      <Stack.Screen name="salary-tracker"       component={SalaryTrackerScreen}/>
+      <Stack.Screen name="dispute"             component={DisputeScreen}/>
+      <Stack.Screen name="transaction-history" component={TransactionHistoryScreen}/>
     </Stack.Navigator>
   );
 }

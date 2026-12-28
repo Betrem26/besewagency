@@ -14,6 +14,7 @@ export function navigateBroker(navigation, target) {
     'broker-requests':       {tab: 'broker-req-tab'},
     'broker-req-tab':        {tab: 'broker-req-tab'},
     'household-requests':    {tab: 'broker-req-tab'},
+    'request-detail':        {tab: 'broker-req-tab', screen: 'request-detail'},
 
     // ── Candidates tab ────────────────────────────────────────────────
     'broker-candidates':     {tab: 'broker-cand-tab'},
@@ -32,9 +33,12 @@ export function navigateBroker(navigation, target) {
     'training':              {tab: 'broker-cand-tab', screen: 'training'},
 
     // ── Commission / contracts tab ────────────────────────────────────
+    // NOTE: 'broker-contracts' intentionally NOT in this map.
+    // My Contracts quick action on the Account tab navigates within
+    // its own stack (BrokerAccountStack has BrokerContractsList registered).
+    // This prevents the Commission screen from flashing when opening Contracts.
     'broker-commissions':    {tab: 'broker-cont-tab', screen: 'broker-commissions'},
-    'broker-contracts':      {tab: 'broker-cont-tab'},                          // lands on list (initial screen)
-    'broker-cont-tab':       {tab: 'broker-cont-tab'},
+    'broker-cont-tab':       {tab: 'broker-cont-tab'},   // lands on Commissions (initial)
     'create-contract':       {tab: 'broker-cont-tab', screen: 'create-contract'},
     'contract-detail':       {tab: 'broker-cont-tab', screen: 'contract-detail'},
     'salary-tracker':        {tab: 'broker-cont-tab', screen: 'salary-tracker'},

@@ -17,6 +17,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {scale} from 'react-native-size-matters';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {PartyContext} from '../../Hooks/useContext/PartyContext';
+import {getBrokerWorkers} from '../../services/BrokerApiService';
 import {hh, hhShadow} from '../../styles/householdTheme';
 import {
   loadCandidateTrustMap,
@@ -53,11 +54,11 @@ const tierColor = tier => {
 };
 
 const statusMeta = status => {
-  const s = String(status || 'active').toLowerCase();
+  const s = String(status || 'available').toLowerCase();
   if (s === 'pending') return {label: 'Pending', bg: t.warningSoft, fg: t.warning};
-  if (s === 'inactive' || s === 'removed')
-    return {label: 'Inactive', bg: t.dangerSoft, fg: t.danger};
-  return {label: 'Active', bg: t.successSoft, fg: t.success};
+  if (s === 'unavailable' || s === 'on_hold' || s === 'inactive' || s === 'removed')
+    return {label: s === 'on_hold' ? 'On Hold' : 'Unavailable', bg: t.dangerSoft, fg: t.danger};
+  return {label: 'Available', bg: t.successSoft, fg: t.success};
 };
 
 const initials = name => {
@@ -81,10 +82,12 @@ function TrustBadge({score, tier}) {
 
 function CandidateRow({item, trust, onPress}) {
   const name = item.full_name || item.display_name || item.name || 'Candidate';
-  const role = item.position || item.job_type || item.department || 'Domestic worker';
-  const place = item.location || item.city || item.region || '';
-  const phone = item.phone || item.loginPhone || item.phone_number || '';
-  const meta = statusMeta(item.roster_status || item.status);
+  const role = Array.isArray(item.offered_services) && item.offered_services.length
+    ? item.offered_services.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')
+    : item.position || item.job_type || 'Domestic Worker';
+  const place = item.preferred_location || item.location || item.city || item.region || '';
+  const phone = item.phone_number || item.phone || item.loginPhone || '';
+  const meta = statusMeta(item.availability_status || item.roster_status || item.status);
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
@@ -148,7 +151,7 @@ function CandidateRow({item, trust, onPress}) {
 }
 
 export default function BrokerCandidates({navigation}) {
-  const {getMyCandidates} = useContext(PartyContext);
+  const {} = useContext(PartyContext); // keep context mounted for other uses
   const [list, setList] = useState([]);
   const [trustMap, setTrustMap] = useState({});
   const [query, setQuery] = useState('');
@@ -158,15 +161,18 @@ export default function BrokerCandidates({navigation}) {
 
   const load = useCallback(async () => {
     setError('');
-    const [res, map] = await Promise.all([getMyCandidates(), loadCandidateTrustMap()]);
+    const [workers, map] = await Promise.all([
+      getBrokerWorkers().catch(() => []),
+      loadCandidateTrustMap(),
+    ]);
     setTrustMap(map || {});
-    if (res?.success) {
-      setList(Array.isArray(res.data) ? res.data : []);
+    if (Array.isArray(workers) && workers.length > 0) {
+      setList(workers);
     } else {
       setList([]);
-      setError(res?.message || 'Could not load candidates from Party API.');
+      if (!Array.isArray(workers)) setError('Could not load workers from Party Service.');
     }
-  }, [getMyCandidates]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -208,8 +214,7 @@ export default function BrokerCandidates({navigation}) {
           <Text style={styles.title}>Candidates</Text>
           <Text style={styles.subtitle}>
             {list.length} on roster · trust score shown on the right
-          </Text>
-        </View>
+          </Text>        </View>
         <TouchableOpacity style={styles.addBtn} onPress={goAdd} activeOpacity={0.9}>
           <MaterialCommunityIcons name="plus" size={20} color="#fff" />
           <Text style={styles.addBtnText}>Add</Text>

@@ -9,7 +9,7 @@
 import React, {useState, useContext} from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  TextInput, Alert, ActivityIndicator, Switch, StatusBar,
+  TextInput, Alert, ActivityIndicator, Switch, StatusBar, Image,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {color} from '../../../styles/Styles';
@@ -104,14 +104,24 @@ export default function EditWorkerScreen({navigation, route}) {
   };
 
   const [saving, setSaving] = useState(false);
+  const [photoUri, setPhotoUri] = useState(
+    worker?.photo_url || worker?.profile_photo_url || worker?.photo || null
+  );
 
-  // Work history unified in BackgroundCheckScreen - removed from here
-  // const [workHistory, setWorkHistory] = useState([]);
-  // const [whEmployer, setWhEmployer] = useState('');
-  // const [whPosition, setWhPosition] = useState('');
-  // const [whYears, setWhYears] = useState('');
-
-  // Load languages from server on mount if not provided or empty
+  const handlePickPhoto = () => {
+    const {launchCamera, launchImageLibrary} = require('react-native-image-picker');
+    Alert.alert('Update Worker Photo', 'Choose photo source:', [
+      {text: '📷 Take Photo', onPress: () =>
+        launchCamera({mediaType:'photo', quality:0.8}, res => {
+          if (res?.assets?.[0]?.uri) setPhotoUri(res.assets[0].uri);
+        })},
+      {text: '🖼️ Choose from Gallery', onPress: () =>
+        launchImageLibrary({mediaType:'photo', quality:0.8}, res => {
+          if (res?.assets?.[0]?.uri) setPhotoUri(res.assets[0].uri);
+        })},
+      {text:'Cancel', style:'cancel'},
+    ]);
+  };
   React.useEffect(() => {
     if (!partyId) return;
     Promise.all([
@@ -240,6 +250,18 @@ export default function EditWorkerScreen({navigation, route}) {
         }
       }
 
+      // Upload photo if changed
+      if (photoUri && photoUri !== (worker?.photo_url || worker?.profile_photo_url || worker?.photo)) {
+        try {
+          const {uploadWorkerPhoto} = require('../../../services/BrokerApiService');
+          const serverUrl = await uploadWorkerPhoto(partyId, photoUri);
+          if (serverUrl) {
+            await updateDomesticWorkerProfile(partyId, {photo_url: serverUrl});
+            setPhotoUri(serverUrl);
+          }
+        } catch (_) { /* best-effort */ }
+      }
+
       // Also update party profile name (canonical source for worker display name)
       if (form.full_name.trim()) {
         const token = await AsyncStorage.getItem('userToken');
@@ -323,66 +345,58 @@ export default function EditWorkerScreen({navigation, route}) {
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={color.primary}/>
-      <LinearGradient colors={[color.primary, color.primary_mid, color.primary_light]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.gradHeader}>
+      <LinearGradient colors={[color.primary, color.primary_mid || '#4C6EF5', color.primary_light || '#748FFC']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.gradHeader}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <MaterialCommunityIcons name="arrow-left" size={22} color="#fff"/>
         </TouchableOpacity>
         <View style={{flex:1, marginLeft:12}}>
-          <Text style={styles.gradTitle}>{worker?.full_name || worker?.name || 'Worker'}</Text>
-          <Text style={styles.gradSub}>Edit placement profile</Text>
+          <Text style={styles.gradTitle} numberOfLines={1}>{form.full_name || worker?.full_name || worker?.name || 'Worker'}</Text>
+          <Text style={styles.gradSub}>Edit worker profile</Text>
         </View>
         {saving && <ActivityIndicator color="#fff" size="small"/>}
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+
+        {/* ── Photo Section ── */}
+        <View style={styles.photoSection}>
+          <TouchableOpacity style={styles.avatarWrap} onPress={handlePickPhoto} activeOpacity={0.8}>
+            {photoUri ? (
+              <View style={styles.avatarImg}>
+                <Image source={{uri: photoUri}} style={{width:80,height:80,borderRadius:40}} />
+              </View>
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarInitials}>
+                  {(form.full_name || worker?.full_name || worker?.name || '?').slice(0,2).toUpperCase()}
+                </Text>
+              </View>
+            )}
+            <View style={styles.cameraBadge}>
+              <MaterialCommunityIcons name="camera" size={14} color="#fff"/>
+            </View>
+          </TouchableOpacity>
+          <Text style={styles.photoHint}>Tap to update photo</Text>
+        </View>
+
         <View style={styles.card}>
 
           {/* Name */}
-          <SectionHeader icon="account-outline" color="#3680E1" label="Worker Name" />
-          <Field
-            label="Full Name"
-            value={form.full_name}
-            onChange={v => set('full_name', v)}
-            placeholder="e.g. Tigist Bekele"
-            autoCapitalize="words"
-          />
+          <SectionHeader icon="account-edit-outline" color="#3680E1" label="Worker Name" />
+          <Field label="Full Name" value={form.full_name} onChange={v => set('full_name', v)} placeholder="e.g. Tigist Bekele" autoCapitalize="words"/>
 
           {/* Location & Pay */}
           <SectionHeader icon="map-marker-outline" color="#3680E1" label="Location & Salary" />
-          <Field
-            label="Preferred Location"
-            value={form.preferred_location}
-            onChange={v => set('preferred_location', v)}
-            placeholder="e.g. Addis Ababa, Bole"
-          />
-          <Field
-            label="Expected Monthly Salary (ETB)"
-            value={form.salary_expectation}
-            onChange={v => set('salary_expectation', v)}
-            placeholder="e.g. 4000"
-            keyboardType="numeric"
-            autoCapitalize="none"
-          />
-          <Field
-            label="Years of Experience"
-            value={form.experience_years}
-            onChange={v => set('experience_years', v)}
-            placeholder="e.g. 2"
-            keyboardType="numeric"
-            autoCapitalize="none"
-          />
+          <Field label="Preferred Location" value={form.preferred_location} onChange={v => set('preferred_location', v)} placeholder="e.g. Addis Ababa, Bole"/>
+          <Field label="Expected Monthly Salary (ETB)" value={form.salary_expectation} onChange={v => set('salary_expectation', v)} placeholder="e.g. 4000" keyboardType="numeric" autoCapitalize="none"/>
+          <Field label="Years of Experience" value={form.experience_years} onChange={v => set('experience_years', v)} placeholder="e.g. 2" keyboardType="numeric" autoCapitalize="none"/>
 
           {/* Employment Type */}
           <SectionHeader icon="briefcase-outline" color="#9C27B0" label="Employment Type" />
           <View style={styles.chipRow}>
             {EMPLOYMENT_TYPES.map(t => (
-              <TouchableOpacity
-                key={t}
-                style={[styles.chip, form.employment_type === t && styles.chipSelected]}
-                onPress={() => set('employment_type', t)}>
-                <Text style={[styles.chipText, form.employment_type === t && styles.chipTextSelected]}>
-                  {t}
-                </Text>
+              <TouchableOpacity key={t} style={[styles.chip, form.employment_type === t && styles.chipSelected]} onPress={() => set('employment_type', t)}>
+                <Text style={[styles.chipText, form.employment_type === t && styles.chipTextSelected]}>{t}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -390,26 +404,17 @@ export default function EditWorkerScreen({navigation, route}) {
           {/* Accepts Live-in */}
           <View style={styles.switchRow}>
             <Text style={styles.label}>Accepts Live-in</Text>
-            <Switch
-              value={form.accepts_live_in}
-              onValueChange={v => set('accepts_live_in', v)}
-              trackColor={{false: '#E5E7EB', true: color.primary}}
-              thumbColor="#fff"
-            />
+            <Switch value={form.accepts_live_in} onValueChange={v => set('accepts_live_in', v)} trackColor={{false: '#E5E7EB', true: color.primary}} thumbColor="#fff"/>
           </View>
 
           {/* Services */}
-          <SectionHeader icon="tools" color="#FF9800" label="Services Offered" />
+          <SectionHeader icon="wrench-outline" color="#FF9800" label="Services Offered" />
           <View style={styles.chipRow}>
             {ALL_SERVICES.map(sv => {
               const on = form.offered_services.includes(sv);
               return (
-                <TouchableOpacity key={sv}
-                  style={[styles.chip, on && styles.chipSelected]}
-                  onPress={() => toggleService(sv)}>
-                  <Text style={[styles.chipText, on && styles.chipTextSelected]}>
-                    {sv}
-                  </Text>
+                <TouchableOpacity key={sv} style={[styles.chip, on && styles.chipSelected]} onPress={() => toggleService(sv)}>
+                  <Text style={[styles.chipText, on && styles.chipTextSelected]}>{sv}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -419,13 +424,8 @@ export default function EditWorkerScreen({navigation, route}) {
           <SectionHeader icon="translate" color="#4CAF50" label="Languages Spoken" />
           <View style={styles.chipRow}>
             {LANGUAGES.map(lang => (
-              <TouchableOpacity
-                key={lang}
-                style={[styles.chip, form.languages.includes(lang) && styles.chipSelected]}
-                onPress={() => toggleLanguage(lang)}>
-                <Text style={[styles.chipText, form.languages.includes(lang) && styles.chipTextSelected]}>
-                  {lang}
-                </Text>
+              <TouchableOpacity key={lang} style={[styles.chip, form.languages.includes(lang) && styles.chipSelected]} onPress={() => toggleLanguage(lang)}>
+                <Text style={[styles.chipText, form.languages.includes(lang) && styles.chipTextSelected]}>{lang}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -434,36 +434,40 @@ export default function EditWorkerScreen({navigation, route}) {
           <SectionHeader icon="account-check-outline" color="#E91E63" label="Availability Status" />
           <View style={styles.chipRow}>
             {[
-              {id: 'available', label: 'Available', description: 'Ready for new placements'},
-              {id: 'assigned',  label: 'Placed', description: 'Currently with household'},
-              {id: 'on_hold',   label: 'On Hold', description: 'Temporarily unavailable'},
-              {id: 'unavailable', label: 'Unavailable', description: 'Not available for work'},
+              {id:'available',   label:'Available',   icon:'check-circle-outline'},
+              {id:'assigned',    label:'Placed',      icon:'home-outline'},
+              {id:'on_hold',     label:'On Hold',     icon:'pause-circle-outline'},
+              {id:'unavailable', label:'Unavailable', icon:'close-circle-outline'},
             ].map(item => {
               const isSelected = form.availability_status === item.id;
               return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.chip, isSelected && styles.chipSelected]}
-                  onPress={() => set('availability_status', item.id)}>
-                  <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                    {item.label}
-                  </Text>
+                <TouchableOpacity key={item.id} style={[styles.statusChip, isSelected && styles.statusChipSelected]} onPress={() => set('availability_status', item.id)}>
+                  <MaterialCommunityIcons name={item.icon} size={14} color={isSelected ? '#fff' : '#6B7280'} />
+                  <Text style={[styles.chipText, isSelected && styles.chipTextSelected, {marginLeft:4}]}>{item.label}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-
-
+          {/* Save */}
           <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
-            {saving ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
+            {saving ? <ActivityIndicator color="#fff"/> : (
               <>
-                <MaterialCommunityIcons name="content-save-outline" size={18} color="#fff" />
+                <MaterialCommunityIcons name="content-save-check-outline" size={20} color="#fff"/>
                 <Text style={styles.saveText}>Save Changes</Text>
               </>
             )}
+          </TouchableOpacity>
+
+          {/* Remove worker — danger zone */}
+          <TouchableOpacity
+            style={styles.dangerBtn}
+            onPress={() => Alert.alert('Remove Worker', `Remove ${form.full_name || 'this worker'} from your roster? Active contracts will be terminated.`, [
+              {text:'Cancel', style:'cancel'},
+              {text:'Remove', style:'destructive', onPress: handleRemoveWorker},
+            ])}>
+            <MaterialCommunityIcons name="account-remove-outline" size={18} color="#DC2626"/>
+            <Text style={styles.dangerBtnText}>Remove from Roster</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -481,40 +485,46 @@ function SectionHeader({icon, color: c, label}) {
 }
 
 const styles = StyleSheet.create({
-  root:          {flex: 1, backgroundColor: color.background},
-
-  // Gradient header
-  gradHeader:    {flexDirection:'row', alignItems:'center', paddingTop:16, paddingBottom:20, paddingHorizontal:20},
-  backBtn:       {width:40, height:40, borderRadius:20, backgroundColor:'rgba(255,255,255,0.15)', alignItems:'center', justifyContent:'center'},
-  gradTitle:     {fontFamily:'Nunito-Bold', fontSize:scale(18), color:'#fff'},
+  root:          {flex: 1, backgroundColor: '#F4F6FB'},
+  gradHeader:    {flexDirection:'row', alignItems:'center', paddingTop:48, paddingBottom:20, paddingHorizontal:20},
+  backBtn:       {width:40, height:40, borderRadius:20, backgroundColor:'rgba(255,255,255,0.2)', alignItems:'center', justifyContent:'center'},
+  gradTitle:     {fontFamily:'Nunito-Bold', fontSize:scale(17), color:'#fff'},
   gradSub:       {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'rgba(255,255,255,0.75)', marginTop:2},
 
+  // Photo section
+  photoSection:  {alignItems:'center', paddingVertical:20, backgroundColor:'#fff', borderBottomWidth:1, borderColor:'#F1F5F9'},
+  avatarWrap:    {position:'relative', marginBottom:8},
+  avatarPlaceholder: {width:80, height:80, borderRadius:40, backgroundColor:color.primary, alignItems:'center', justifyContent:'center', elevation:4, shadowColor:color.primary, shadowOpacity:0.3, shadowOffset:{width:0,height:4}, shadowRadius:8},
+  avatarImg:     {width:80, height:80, borderRadius:40, overflow:'hidden', elevation:4},
+  avatarInitials:{fontFamily:'Nunito-Bold', fontSize:scale(26), color:'#fff'},
+  cameraBadge:   {position:'absolute', right:-2, bottom:-2, width:26, height:26, borderRadius:13, backgroundColor:'#F97316', borderWidth:2, borderColor:'#fff', alignItems:'center', justifyContent:'center'},
+  photoHint:     {fontFamily:'Kanit-Regular', fontSize:scale(11), color:'#9CA3AF'},
+
   scroll:        {padding: 16, paddingBottom: 40},
-  card:          {backgroundColor: '#fff', borderRadius: 16, padding: 18, elevation: 2, shadowColor:'#000', shadowOpacity:0.05, shadowOffset:{width:0,height:4}, shadowRadius:10},
-  workerName:    {fontFamily: 'Nunito-Bold', fontSize: scale(18), color: '#111827', textAlign: 'center'},
-  subtitle:      {fontFamily: 'Kanit-Regular', fontSize: scale(12), color: '#6B7280', textAlign: 'center', marginBottom: 16},
-  sectionHeader: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#E5E7EB', paddingBottom: 8, marginTop: 18, marginBottom: 12},
-  fieldGroup:    {marginBottom: 12},
-  label:         {fontSize: scale(12), color: '#374151', marginBottom: 6, fontFamily: 'Nunito-Bold'},
-  input:         {borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: scale(13), backgroundColor: '#F9FAFB', color: '#111827', fontFamily:'Kanit-Regular'},
-  chipRow:       {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8},
-  chip:          {borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: color.background},
-  chipSelected:  {backgroundColor: color.primary, borderColor: color.primary},
-  chipText:      {fontSize: scale(11), color: '#64748B', fontFamily: 'Kanit-Regular', textTransform: 'capitalize'},
-  chipTextSelected: {color: '#fff', fontFamily: 'Nunito-Bold'},
-  switchRow:     {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#F1F5F9', marginBottom: 8},
-  saveBtn:       {marginTop: 24, backgroundColor: color.primary, borderRadius: 14, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, elevation: 4, shadowColor: color.primary, shadowOpacity: 0.3, shadowOffset:{width:0,height:4}, shadowRadius:8},
-  saveText:      {color: '#fff', fontSize: scale(15), fontFamily: 'Nunito-Bold'},
-  // Part-time schedule
-  scheduleLabel: {fontSize: scale(12), color: '#374151', fontFamily: 'Nunito-Bold', marginBottom: 8, marginTop: 4},
+  card:          {backgroundColor:'#fff', borderRadius:20, padding:20, elevation:2, shadowColor:'#000', shadowOpacity:0.06, shadowOffset:{width:0,height:4}, shadowRadius:12},
+  sectionHeader: {flexDirection:'row', alignItems:'center', borderBottomWidth:1, borderColor:'#F1F5F9', paddingBottom:10, marginTop:20, marginBottom:14},
+  fieldGroup:    {marginBottom:14},
+  label:         {fontSize:scale(12), color:'#374151', marginBottom:6, fontFamily:'Nunito-Bold'},
+  input:         {borderWidth:1.5, borderColor:'#E2E8F0', borderRadius:12, paddingHorizontal:14, paddingVertical:12, fontSize:scale(13), backgroundColor:'#F9FAFB', color:'#111827', fontFamily:'Kanit-Regular'},
+  chipRow:       {flexDirection:'row', flexWrap:'wrap', gap:8, marginBottom:8},
+  chip:          {borderWidth:1.5, borderColor:'#E2E8F0', borderRadius:20, paddingHorizontal:14, paddingVertical:8, backgroundColor:'#F9FAFB'},
+  chipSelected:  {backgroundColor:color.primary, borderColor:color.primary},
+  chipText:      {fontSize:scale(11), color:'#64748B', fontFamily:'Kanit-Regular', textTransform:'capitalize'},
+  chipTextSelected: {color:'#fff', fontFamily:'Nunito-Bold'},
+  statusChip:    {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E2E8F0', borderRadius:20, paddingHorizontal:12, paddingVertical:8, backgroundColor:'#F9FAFB'},
+  statusChipSelected: {backgroundColor:color.primary, borderColor:color.primary},
+  switchRow:     {flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingVertical:12, borderBottomWidth:1, borderColor:'#F1F5F9', marginBottom:8},
+  saveBtn:       {marginTop:24, backgroundColor:color.primary, borderRadius:14, paddingVertical:16, flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8, elevation:4, shadowColor:color.primary, shadowOpacity:0.35, shadowOffset:{width:0,height:4}, shadowRadius:10},
+  saveText:      {color:'#fff', fontSize:scale(15), fontFamily:'Nunito-Bold'},
+  dangerBtn:     {marginTop:12, borderWidth:1.5, borderColor:'#DC2626', borderRadius:14, paddingVertical:13, flexDirection:'row', alignItems:'center', justifyContent:'center', gap:8, backgroundColor:'#FFF5F5'},
+  dangerBtnText: {color:'#DC2626', fontSize:scale(13), fontFamily:'Nunito-Bold'},
+  // Part-time schedule (kept for future use)
+  scheduleLabel: {fontSize:scale(12), color:'#374151', fontFamily:'Nunito-Bold', marginBottom:8, marginTop:4},
   dayChip:       {width:44, height:44, borderRadius:22, alignItems:'center', justifyContent:'center', backgroundColor:'#F3F4F6', borderWidth:1.5, borderColor:'#E5E7EB'},
-  dayChipOn:     {backgroundColor: color.primary, borderColor: color.primary},
+  dayChipOn:     {backgroundColor:color.primary, borderColor:color.primary},
   slotRow:       {flexDirection:'row', alignItems:'center', borderWidth:1.5, borderColor:'#E5E7EB', borderRadius:12, padding:12, marginBottom:8, backgroundColor:'#F9FAFB'},
-  slotRowOn:     {backgroundColor: color.primary, borderColor: color.primary},
+  slotRowOn:     {backgroundColor:color.primary, borderColor:color.primary},
   slotCheck:     {width:24, height:24, borderRadius:12, borderWidth:2, borderColor:'#CBD5E1', alignItems:'center', justifyContent:'center'},
   slotCheckOn:   {backgroundColor:'rgba(255,255,255,0.3)', borderColor:'#fff'},
   partTimeNote:  {flexDirection:'row', alignItems:'flex-start', backgroundColor:'#EEF2FF', borderRadius:10, padding:10, marginTop:4, marginBottom:8},
-  // Danger actions
-  dangerBtn:     {marginTop: 12, backgroundColor: '#DC2626', borderRadius: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#B91C1C'},
-  dangerBtnText: {color: '#fff', fontSize: scale(13), fontFamily: 'Nunito-Bold'},
 });

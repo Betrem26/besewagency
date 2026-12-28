@@ -67,10 +67,11 @@ export function trustOf(candidate, map = {}) {
 }
 
 export function tierFromScore(score) {
+  // Must match backend domestic-trust-score.utility.ts thresholds exactly
   const n = Number(score) || 0;
-  if (n >= 80) return 'Gold';
-  if (n >= 60) return 'Silver';
-  if (n >= 40) return 'Bronze';
+  if (n >= 85) return 'Gold';
+  if (n >= 70) return 'Silver';
+  if (n >= 55) return 'Bronze';
   return 'Probation';
 }
 

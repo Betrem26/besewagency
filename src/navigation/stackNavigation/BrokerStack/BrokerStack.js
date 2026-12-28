@@ -21,6 +21,7 @@ import BrokerEditProfileScreen from '../../../screens/broker/BrokerEditProfileSc
 import EscrowStatusScreen   from '../../../screens/broker/EscrowStatusScreen';
 import ReportsAnalyticsScreen from '../../../screens/broker/ReportsAnalyticsScreen';
 import BrokerReportsScreen  from '../../../screens/broker/BrokerReportsScreen';
+import TransactionHistoryScreen from '../../../screens/broker/TransactionHistoryScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -51,6 +52,7 @@ export default function BrokerStack() {
       <Stack.Screen name="escrow-status"       component={EscrowStatusScreen}/>
       <Stack.Screen name="reports-analytics"   component={ReportsAnalyticsScreen}/>
       <Stack.Screen name="broker-reports"      component={BrokerReportsScreen}/>
+      <Stack.Screen name="transaction-history" component={TransactionHistoryScreen}/>
       {/* Household rating is a household task — not exposed to brokers */}
     </Stack.Navigator>
   );

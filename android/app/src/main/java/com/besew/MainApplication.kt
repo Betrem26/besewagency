@@ -9,7 +9,6 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.load
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
-import com.facebook.react.flipper.ReactNativeFlipper
 import com.facebook.soloader.SoLoader
 
 class MainApplication : Application(), ReactApplication {
@@ -40,6 +39,15 @@ class MainApplication : Application(), ReactApplication {
       // If you opted-in for the New Architecture, we load the native entry point for this app.
       load()
     }
-    ReactNativeFlipper.initializeFlipper(this, reactNativeHost.reactInstanceManager)
+    // Flipper is a debug-only tool — only initialize in debug builds
+    if (BuildConfig.DEBUG) {
+      try {
+        val flipperClass = Class.forName("com.facebook.react.flipper.ReactNativeFlipper")
+        flipperClass.getMethod("initializeFlipper", android.content.Context::class.java, com.facebook.react.ReactInstanceManager::class.java)
+          .invoke(null, this, reactNativeHost.reactInstanceManager)
+      } catch (_: Exception) {
+        // Flipper not available in release builds — safe to ignore
+      }
+    }
   }
 }
