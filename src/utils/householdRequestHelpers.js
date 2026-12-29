@@ -58,11 +58,13 @@ export const normalizeHouseholdRequest = req => {
   if (!req || typeof req !== 'object') return req;
   const id = requestIdOf(req);
   const offered =
-    req.offered_salary != null
-      ? Number(req.offered_salary)
-      : req.salary_range != null && !Number.isNaN(Number(req.salary_range))
-        ? Number(req.salary_range)
-        : null;
+    req.salary_budget != null
+      ? Number(req.salary_budget)
+      : req.offered_salary != null
+        ? Number(req.offered_salary)
+        : req.salary_range != null && !Number.isNaN(Number(req.salary_range))
+          ? Number(req.salary_range)
+          : null;
   const currency = req.currency || 'ETB';
   const salary_range =
     req.salary_range ||

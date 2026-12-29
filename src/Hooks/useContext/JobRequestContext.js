@@ -664,11 +664,11 @@ export const JobRequestProvider = ({children}) => {
       const serverNormalized = result.data.map(r => ({
         id:               r._id || r.id,
         household_id:     r.household_id || householdId,
-        job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
-        arrangement:      r.arrangement || r.employment_type || '—',
-        offered_salary:   r.offered_salary || r.salary_budget,
-        salary_range:     r.offered_salary
-                            ? `${r.offered_salary} ${r.currency || 'ETB'}`
+        job_type:         r.job_type || (r.required_services?.[0]) || 'Worker Request',
+        arrangement:      r.employment_type || r.arrangement || '—',
+        offered_salary:   r.salary_budget || r.offered_salary,
+        salary_range:     r.salary_budget
+                            ? `${r.salary_budget} ${r.currency || 'ETB'}`
                             : r.salary_range || '—',
         status:           (() => {
                             const s = String(r.status || '').toLowerCase().trim();
@@ -687,7 +687,7 @@ export const JobRequestProvider = ({children}) => {
         woreda:           r.woreda,
         created_at:       r.created_at || r.createdAt || new Date().toISOString(),
         updated_at:       r.updated_at || r.updatedAt || new Date().toISOString(),
-        required_services: r.job_types || r.roles || [],
+        required_services: r.job_types || r.required_services || [],
         agency_id:        r.agency_id || null,
         agency_name:      r.agency_name || null,
         proposal:         r.proposal || null,
@@ -727,25 +727,25 @@ export const JobRequestProvider = ({children}) => {
           id:               serverId,
           household_id:     r.household_id,
           household_name:   r.household_name || null,
-          job_type:         r.job_type || (r.roles?.[0]) || 'Worker Request',
-          arrangement:      r.arrangement || r.employment_type || '—',
-          salary_range:     r.offered_salary
-                              ? `${r.offered_salary} ${r.currency || 'ETB'}`
+          job_type:         r.job_type || (r.required_services?.[0]) || 'Worker Request',
+          arrangement:      r.employment_type || r.arrangement || '—',
+          salary_range:     r.salary_budget
+                              ? `${r.salary_budget} ${r.currency || 'ETB'}`
                               : r.salary_range || '—',
-          salary_budget:    r.offered_salary,
+          salary_budget:    r.salary_budget,
           salary_currency:  r.currency || 'ETB',
           region:           r.location_summary || r.subcity || r.region || 'Addis Ababa',
           subcity:          r.subcity,
           woreda:           r.woreda,
           location_summary: r.location_summary,
           experience_level: r.experience_level || '—',
-          preferred_language: r.languages?.[0] || r.preferred_language,
+          preferred_language: r.preferred_language || r.languages?.[0],
           schedule:         r.working_days?.join(', ') || r.schedule,
           accommodation_provided: r.accommodation_provided || false,
           meals_provided:   r.meals_provided || false,
           notes:            r.notes || r.special_instructions || '',
-          required_services: r.job_types || r.roles || [r.job_type].filter(Boolean),
-          employment_type:  r.arrangement || r.employment_type,
+          required_services: r.job_types || r.required_services || [r.job_type].filter(Boolean),
+          employment_type:  r.employment_type || r.arrangement,
           status:           (() => {
                               const s = String(r.status || '').toLowerCase().trim();
                               if (s === 'pending') return REQUEST_STATUS.PENDING;
@@ -855,15 +855,15 @@ export const JobRequestProvider = ({children}) => {
         id:            r._id || r.id || generateRequestId(),
         household_id:  householdId,
         job_type:      r.job_type || payload.job_type,
-        arrangement:   r.arrangement || payload.arrangement,
-        offered_salary: r.offered_salary || payload.offered_salary,
-        salary_range:  r.offered_salary ? `${r.offered_salary} ${r.currency || 'ETB'}` : '—',
+        arrangement:   r.employment_type || r.arrangement || payload.arrangement,
+        offered_salary: r.salary_budget || r.offered_salary || payload.offered_salary,
+        salary_range:  r.salary_budget ? `${r.salary_budget} ${r.currency || 'ETB'}` : '—',
         status:        REQUEST_STATUS.PENDING,
         location_summary: r.location_summary || payload.location_summary,
         subcity:       r.subcity || payload.subcity,
         region:        r.region || payload.region,
         woreda:        r.woreda || payload.woreda,
-        required_services: r.job_types || r.roles || [payload.job_type].filter(Boolean),
+        required_services: r.job_types || r.required_services || [payload.job_type].filter(Boolean),
         created_at:    r.created_at || r.createdAt || new Date().toISOString(),
         updated_at:    new Date().toISOString(),
         agency_id:     null,

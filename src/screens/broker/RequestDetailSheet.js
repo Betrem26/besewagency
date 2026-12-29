@@ -300,7 +300,7 @@ export default function RequestDetailSheet({navigation, route}) {
         requestId,
         workerPartyId:      selectedWorker.party_id,
         workerName:         selectedWorker.full_name || selectedWorker.name || '',
-        grossSalary:        request?.offered_salary || request?.salary_budget,
+        grossSalary:        request?.salary_budget || request?.offered_salary,
         brokerSignatureUrl: contractMode === 'template' ? brokerSignatureUrl : null,
         fileUri:            contractMode === 'upload' ? docUri : null,
         fileName:           contractMode === 'upload' ? docName : null,
@@ -358,9 +358,11 @@ export default function RequestDetailSheet({navigation, route}) {
   }, [declineReason, request]);
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const salary = request?.offered_salary
-    ? `${Number(request.offered_salary).toLocaleString()} ETB/mo`
-    : request?.salary_range || '—';
+  const salary = request?.salary_budget
+    ? `${Number(request.salary_budget).toLocaleString()} ETB/mo`
+    : request?.offered_salary
+      ? `${Number(request.offered_salary).toLocaleString()} ETB/mo`
+      : request?.salary_range || '—';
 
   const isTargeted = request?.agency_id === brokerId || request?.broker_party_id === brokerId;
 
@@ -417,11 +419,11 @@ export default function RequestDetailSheet({navigation, route}) {
           <View style={s.divider}/>
 
           <InfoRow icon="home-outline"       label="Household"   value={request?.household_name || 'Household'}/>
-          <InfoRow icon="briefcase-outline"  label="Arrangement" value={request?.arrangement}/>
+          <InfoRow icon="briefcase-outline"  label="Arrangement" value={request?.employment_type || request?.arrangement}/>
           <InfoRow icon="cash-multiple"      label="Salary"      value={salary} accent="#16A34A"/>
           <InfoRow icon="map-marker-outline" label="Location"    value={[request?.region, request?.subcity, request?.woreda].filter(Boolean).join(', ')}/>
           <InfoRow icon="account-clock"      label="Experience"  value={request?.experience_level}/>
-          <InfoRow icon="translate"          label="Languages"   value={(request?.languages || []).join(', ') || 'Amharic'}/>
+          <InfoRow icon="translate"          label="Languages"   value={request?.preferred_language || (request?.languages || []).join(', ') || 'Amharic'}/>
           <InfoRow icon="calendar-clock"     label="Start Date"  value={request?.preferred_start_date}/>
 
           {/* Worker-first hint */}

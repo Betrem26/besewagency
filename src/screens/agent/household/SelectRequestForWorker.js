@@ -100,7 +100,7 @@ export default function SelectRequestForWorker({route, navigation}) {
                   <View style={{flex: 1, marginLeft: 10}}>
                     <Text style={s.reqTitle}>{req.job_type || 'Worker Request'}</Text>
                     <Text style={s.reqSub}>
-                      {req.arrangement || req.employment_type || '—'} · {req.salary_range || (req.salary_budget ? `${req.salary_budget} ETB/mo` : '—')}
+                      {req.employment_type || req.arrangement || '—'} · {req.salary_range || (req.salary_budget ? `${req.salary_budget} ETB/mo` : '—')}
                     </Text>
                     <Text style={s.reqSub}>
                       📍 {req.region || '—'}{req.woreda ? ` · ${req.woreda}` : ''}

@@ -170,7 +170,7 @@ export default function BrokerRequestFeed({navigation, route}) {
           <View style={{flex:1,marginLeft:10}}>
             <Text style={[textStyles.text_Bold,{fontSize:scale(14)}]}>{String(req.job_type || 'Worker Request')}</Text>
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(11)}]}>
-              {String(req.arrangement || '—')} · {String(req.salary_range || '—')}
+              {String(req.employment_type || req.arrangement || '—')} · {String(req.salary_range || '—')}
             </Text>
             <Text style={[textStyles.text_regular_gray,{fontSize:scale(10)}]}>
               📍 {String(req.region || '—')}{req.woreda ? ` · ${req.woreda}` : ''} · {String(req.experience_level || '—')}
@@ -371,7 +371,7 @@ export default function BrokerRequestFeed({navigation, route}) {
                       householdId: req.household_id || '',
                       householdName: req.household_name || 'Household Head',
                       jobType: req.job_type || 'Full-Time Live-In',
-                      salary: firstProp.proposed_salary_amount || firstProp.proposed_salary || req.offered_salary || '',
+                      salary: firstProp.proposed_salary_amount || firstProp.proposed_salary || req.salary_budget || '',
                       requestId: req.id,
                     });
                   }}>

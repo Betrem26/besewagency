@@ -275,13 +275,15 @@ export default function IncomingJobRequests({navigation}) {
             </Text>
             {[
               ['Job Type', selectedRequest.job_type],
-              ['Arrangement', selectedRequest.arrangement],
+              ['Arrangement', selectedRequest.employment_type || selectedRequest.arrangement],
               [
                 'Salary',
                 selectedRequest.salary_range ||
-                  (selectedRequest.offered_salary != null
-                    ? `${Number(selectedRequest.offered_salary).toLocaleString()} ETB`
-                    : null),
+                  (selectedRequest.salary_budget != null
+                    ? `${Number(selectedRequest.salary_budget).toLocaleString()} ETB`
+                    : selectedRequest.offered_salary != null
+                      ? `${Number(selectedRequest.offered_salary).toLocaleString()} ETB`
+                      : null),
               ],
               ['Experience', selectedRequest.experience_level],
               [
@@ -702,11 +704,13 @@ export default function IncomingJobRequests({navigation}) {
                         textStyles.text_regular_gray,
                         {fontSize: scale(11)},
                       ]}>
-                      {req.arrangement} ·{' '}
+                      {req.employment_type || req.arrangement} ·{' '}
                       {req.salary_range ||
-                        (req.offered_salary != null
-                          ? `${Number(req.offered_salary).toLocaleString()} ETB`
-                          : '—')}
+                        (req.salary_budget != null
+                          ? `${Number(req.salary_budget).toLocaleString()} ETB`
+                          : req.offered_salary != null
+                            ? `${Number(req.offered_salary).toLocaleString()} ETB`
+                            : '—')}
                     </Text>
                     <Text
                       style={[

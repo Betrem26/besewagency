@@ -192,13 +192,14 @@ export const ContractProvider = ({children}) => {
 
   /**
    * POST /contracts/:id/sign
-   * Body: { signer: "household" | "worker" }
+   * Body: { signer: "broker" | "worker" }
    */
   const signContract = useCallback(
     async (contractId, signerType, workerConsentMethod) => {
-      const signer = signerType === 'household' || signerType === 'worker'
-        ? signerType
-        : 'household';
+      // The mobile app is operated by the broker.
+      // When signerType is 'household', the broker is countersigning on behalf of the household party,
+      // so the API receives 'broker' as the signer value.
+      const signer = signerType === 'worker' ? 'worker' : 'broker';
       const body = signer === 'worker'
         ? {signer, worker_consent_method: workerConsentMethod || 'in_person'}
         : {signer};
